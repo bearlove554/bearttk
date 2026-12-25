@@ -1,0 +1,37 @@
+export const MAX_FACILITY_LEVEL = 10;
+
+export const FACILITY_DEFS = [
+  { id: 'teslaGrid', icon: '⚡', name: '高压电网', shortName: '高压电网', unlockCost: 260, maxLevel: MAX_FACILITY_LEVEL },
+  { id: 'sentryTurret', icon: '🔫', name: '哨戒机枪副炮', shortName: '哨戒副炮', unlockCost: 420, maxLevel: MAX_FACILITY_LEVEL },
+  { id: 'repairDrone', icon: '🛸', name: '维修无人机', shortName: '维修无人机', unlockCost: 680, maxLevel: MAX_FACILITY_LEVEL },
+] as const;
+
+export type FacilityDef = typeof FACILITY_DEFS[number];
+export type FacilityId = FacilityDef['id'];
+export type FacilityLevels = Record<FacilityId, number>;
+
+export function facilityUpgradeCost(def: FacilityDef, level: number): number {
+  if (!Number.isInteger(level) || level < 0 || level >= def.maxLevel) return Infinity;
+  return Math.round(def.unlockCost * 1.48 ** level);
+}
+
+const statsByLevel = Array.from({ length: MAX_FACILITY_LEVEL + 1 }, (_, level) => ({
+  teslaGrid: {
+    targets: level ? 2 + Math.floor(level / 3) : 0,
+    interval: level ? (260 - level * 12) / 100 : 0,
+    damage: level ? 30 + 18 * level : 0,
+    slowMs: level ? 700 : 0,
+  },
+  sentryTurret: {
+    shotsPerSecond: level ? (180 + level * 35) / 100 : 0,
+    damage: level ? 8 + 5 * level : 0,
+  },
+  repairDrone: {
+    interval: level ? Math.max(70, 180 - level * 11) / 10 : 0,
+    repairHp: level >= 6 ? 2 : level ? 1 : 0,
+  },
+} as const));
+
+export function getFacilityStats<Id extends FacilityId>(id: Id, level: number) {
+  return statsByLevel[Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(level) || 0))][id];
+}

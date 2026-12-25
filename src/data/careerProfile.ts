@@ -1,0 +1,65 @@
+import type { Progress } from '@/engine/save';
+import { getCollectionMastery } from './collectionMastery';
+import { ACHIEVEMENT_DEFS } from './eventsAndAchievements';
+import { STAGE_NAMES } from './towerData';
+import { activeSynergies, type SynergyUnits } from './synergies';
+
+export interface CareerStats {
+  highestStageIndex: number;
+  bestEndlessWave: number;
+  totalKills: number;
+  bossKills: number;
+  maxComboRecord: number;
+  claimedAchievements: readonly string[];
+  units: SynergyUnits;
+  relicLevels: Record<string, number>;
+}
+
+const ranks = [
+  { name: '新兵列兵', threshold: 0 }, { name: '前线班长', threshold: 100 },
+  { name: '战术中尉', threshold: 300 }, { name: '防线校官', threshold: 650 },
+  { name: '末日上将', threshold: 1100 }, { name: '无限传奇', threshold: 1800 },
+] as const;
+const safe = (value: number) => Number.isFinite(value) && value > 0 ? value : 0;
+
+type RankStats = Pick<CareerStats, 'highestStageIndex' | 'bestEndlessWave' | 'totalKills' | 'bossKills' | 'claimedAchievements'>;
+
+export function getCommanderRank(stats: RankStats) {
+  const score = safe(stats.highestStageIndex) * 80 + safe(stats.bestEndlessWave) * 5 + safe(stats.totalKills) / 20 +
+    safe(stats.bossKills) * 30 + stats.claimedAchievements.length * 45;
+  let index = 0;
+  while (index < ranks.length - 1 && score >= ranks[index + 1].threshold) index++;
+  const current = ranks[index];
+  const next = ranks[index + 1];
+  return {
+    rank: current.name,
+    index,
+    progress: next ? (score - current.threshold) / (next.threshold - current.threshold) : 1,
+    score: Math.floor(score),
+    nextRank: next?.name ?? null,
+  };
+}
+
+export function careerSummary(stats: CareerStats) {
+  const stageIndex = Math.min(STAGE_NAMES.length - 1, Math.floor(safe(stats.highestStageIndex)));
+  return {
+    stage: STAGE_NAMES[stageIndex].split(' ')[1],
+    synergies: activeSynergies(stats.units).map(synergy => synergy.name),
+    relicTotal: Object.values(stats.relicLevels).reduce((sum, level) => sum + level, 0),
+    achievements: `${stats.claimedAchievements.length}/${ACHIEVEMENT_DEFS.length}`,
+  };
+}
+
+export function formatBattleReport(stats: Progress, collectionPct = getCollectionMastery(stats).percent): string {
+  const { stage, synergies, relicTotal, achievements } = careerSummary(stats);
+  const medals = stats.prestigeMedals > 0 ? `　军功勋章：${stats.prestigeMedals} 枚` : '';
+  return [
+    `🏅 五雄末日高楼 · ${getCommanderRank(stats).rank}战报`,
+    `最高防区：${stage}　无尽纪录：${stats.bestEndlessWave} 波`,
+    `累计击杀：${stats.totalKills}　首领击杀：${stats.bossKills}`,
+    `最高连杀：${stats.maxComboRecord}　遗物总等级：${relicTotal}`,
+    `激活羁绊：${synergies.length} 组${synergies.length ? `（${synergies.join('、')}）` : ''}`,
+    `图鉴收藏：${collectionPct}%${medals}`,
+    `成就：${achievements}　这座楼还在，你能守到第几波？`,
+  ].join('\n');
+}

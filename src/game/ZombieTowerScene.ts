@@ -1,0 +1,1784 @@
+import Phaser from 'phaser';
+import {
+  ACTIVE_SKILLS,
+  HERO_BUFF_SKILLS,
+  UNIT_DEFS,
+  combatStats,
+  formatNum,
+  skillMultiplier,
+  unitAttack,
+  wallHeightMeters,
+  type ActiveSkillDef,
+  type BuffId,
+  type HeroId,
+  type UnitDef,
+} from '@/data/towerData';
+import { useTowerStore, type TowerGameState } from '@/store/towerStore';
+import { playSfx } from '@/engine/sfx';
+import { BOSS_DEFS, targetDamage } from '@/data/relics';
+import { getFacilityStats } from '@/data/facilities';
+import { battleWave, isEliteWave } from '@/data/stages';
+import { nextStory } from '@/data/storyComics';
+import { applyStatusDamage, synergyBonuses } from '@/data/synergies';
+import { chipBonuses } from '@/data/tacticalChips';
+import { computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
+import { WEAPON_RARITIES, type Weapon } from '@/data/weapons';
+import { SupplyDrop } from './SupplyDrop';
+import { drawDrone, drawGrid, drawTurret } from './facilityVisuals';
+import { getProjectileVisualTier, getWallVisualTier, PROJECTILE_COLORS, SKILL_CALLOUTS } from './combatVisuals';
+
+export { getProjectileVisualTier, SKILL_CALLOUTS } from './combatVisuals';
+
+const battleOverlayOpen = (state: TowerGameState) => state.titleSplashOpen || !!state.activeStoryId || !!nextStory(state);
+const battlePaused = (state: TowerGameState) => state.gameOver || !!state.offline || state.chipOptions.length > 0 || document.hidden;
+
+const W = 440;
+const H = 430;
+const GROUND_Y = 406;
+const TOWER_LEFT = 76;
+const TOWER_W = 58;
+const WALL_RIGHT = TOWER_LEFT + TOWER_W; // 134
+const TURRET_X = WALL_RIGHT + 10;
+const TURRET_HIT = { splash: 0, knockback: 0, slowMs: 0, corrosion: 1, execute: 1, bossDamage: 1, healEvery: 0 };
+const DEFAULT_DROP_POINT = { x: (WALL_RIGHT + W) / 2, y: GROUND_Y - 18 };
+const PX_PER_METER = 10.6; // 30m = 318px tall!
+
+const CONTAINER_COLORS = [0x2c6e91, 0x2f7d57, 0x623b82, 0xb88628, 0x993232, 0xc26327, 0x2b5d8a, 0x3b7a4f, 0x733b7a, 0xb36b24, 0x2e6f73];
+const CHAPTERS = [
+  { background: 'bg_oldtown', sheet: 'boss_ch1_hd', flip: false, weather: 'embers' },
+  { background: 'bg_harbor', sheet: 'boss_ch2_hd', flip: true, weather: 'rain' },
+  { background: 'bg_refinery', sheet: 'boss_ch3_hd', flip: true, weather: 'forge' },
+  { background: 'bg_dam', sheet: 'boss_ch4_hd', flip: true, weather: 'snow' },
+];
+const MOBS = {
+  walker: { name: '行尸', hp: 58, speed: 48, gold: 10, size: 40, flip: true, fps: 7 },
+  runner: { name: '疾行尸', hp: 42, speed: 76, gold: 10, size: 36, flip: true, fps: 12 },
+  brute: { name: '巨尸', hp: 140, speed: 32, gold: 22, size: 55, flip: true, fps: 5 },
+  shield: { name: '防爆盾尸', hp: 96, speed: 34, gold: 18, size: 47, flip: false, fps: 6 },
+  spitter: { name: '酸液自爆尸', hp: 64, speed: 54, gold: 14, size: 42, flip: false, fps: 8 },
+  flyer: { name: '尖啸飞蝠', hp: 38, speed: 65, gold: 14, size: 46, flip: true, fps: 11 },
+};
+const AURAS: Record<HeroId, string> = {
+  yanxiong: 'aura_might', laopeng: 'aura_bulwark', laosi: 'aura_zealot',
+  xiaoshuo: 'aura_fire', wangmengxin: 'aura_verdict',
+};
+const ESCORTS = [['runner', 'runner'], ['runner', 'shield'], ['shield', 'spitter'], ['flyer', 'shield']] as const;
+const ASH_SHEETS = [
+  ...UNIT_DEFS.map(({ heroId }) => ({ key: `hero_${heroId}_hd`, size: 96, fps: 6 })),
+  ...Object.entries(MOBS).map(([kind, { fps }]) => ({ key: `mob_${kind}_hd`, size: 96, fps })),
+  ...CHAPTERS.map(({ sheet }) => ({ key: sheet, size: 144, fps: 5 })),
+];
+const PIXEL_FONT = 'FusionPixel, Consolas, Microsoft YaHei, monospace';
+const POPUP_LIMIT = { high: 24, smooth: 12 };
+const POPUP_PRIORITY = { normal: 0, zap: 1, slayer: 2, reward: 3, heavy: 3, notice: 4 };
+type PopupKind = keyof typeof POPUP_PRIORITY;
+type HitEffect = 'normal' | 'zap' | 'execute' | 'slayer';
+
+interface CombatPopup {
+  label: Phaser.GameObjects.Text;
+  priority: number;
+  startY: number;
+  age: number;
+  duration: number;
+  punch: boolean;
+}
+const SKILL_FX = {
+  missile: { fps: 16, originX: 0.5, originY: 0.79 },
+  lightning: { fps: 13, originX: 0.59, originY: 0.89 },
+  barrage: { fps: 16, originX: 0.5, originY: 0.7 },
+  frost: { fps: 17, originX: 0.5, originY: 0.59 },
+  shockwave: { fps: 16, originX: 0.5, originY: 0.5 },
+};
+type SkillFx = keyof typeof SKILL_FX;
+type VisualTier = ReturnType<typeof getProjectileVisualTier>;
+const SHOT_SOUNDS: Record<string, Parameters<typeof playSfx>[0]> = {
+  rifleman: 'rifle', shotgunner: 'shotgun', frostmage: 'frost', rocket: 'rocket', sniper: 'sniper',
+};
+
+interface GunEffect {
+  golden: boolean;
+  x: number;
+  y: number;
+  angle: number;
+  age: number;
+  velocity: number;
+}
+
+interface RoofHero {
+  unitId: string;
+  heroId: HeroId;
+  sprite: Phaser.GameObjects.Sprite;
+  aura: Phaser.GameObjects.Sprite;
+  fireTimer: number;
+}
+
+interface Zombie {
+  id: number;
+  kind: keyof typeof MOBS | 'boss';
+  isBoss: boolean;
+  elite?: { aura: Phaser.GameObjects.Graphics; tag: Phaser.GameObjects.Text };
+  enraged: boolean;
+  sprite: Phaser.GameObjects.Sprite;
+  hpBar: Phaser.GameObjects.Graphics;
+  x: number;
+  y: number;
+  vy: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  gold: number;
+  slowUntil: number;
+  frozenUntil: number;
+  chillUntil: number;
+  flashUntil: number;
+  burnUntil: number;
+  alive: boolean;
+}
+
+interface Bullet {
+  unitId: string;
+  tier: VisualTier;
+  gfx: Phaser.GameObjects.Image;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  damage: number;
+  critical: boolean;
+  attack: Pick<ReturnType<typeof unitAttack>, 'damage' | keyof typeof TURRET_HIT>;
+  hitsLeft: number;
+  hitIds: Set<number>;
+  color: number;
+  life: number;
+}
+
+interface FlyingCoin {
+  gfx: Phaser.GameObjects.Graphics;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+}
+
+type DropPoint = { x: number; y: number };
+
+export class ZombieTowerScene extends Phaser.Scene {
+  private backdrop!: Phaser.GameObjects.Image;
+  private weather!: Phaser.GameObjects.Graphics;
+  private graphicsQuality?: TowerGameState['graphicsQuality'];
+  private nextWeatherFrame = 0;
+  private nextFacilityFrame = 0;
+  private gunGfx!: Phaser.GameObjects.Graphics;
+  private gunEffects: GunEffect[] = [];
+  private sparks: { x: number; y: number; color: number; age: number }[] = [];
+  private boss?: Zombie;
+  private nextBossSync = 0;
+  private wallGfx!: Phaser.GameObjects.Graphics;
+  private facilityGfx!: Phaser.GameObjects.Graphics;
+  private gridTimer = 0;
+  private turretTimer = 0;
+  private repairTimer = 0;
+  private turretAngle = 0.25;
+  private zapPoints: DropPoint[] = [];
+  private zapUntil = 0;
+  private beamUntil = 0;
+  private nextCritNova = 0;
+  private nextCritBurst = 0;
+  private nextLegendBurst = 0;
+  private skillEffects!: Phaser.GameObjects.Group;
+  private readonly skillTimers = new Set<Phaser.Time.TimerEvent>();
+  private callouts!: HTMLDivElement;
+  private ultimateBanner?: HTMLDivElement;
+  private calloutRows = 1;
+  private sniperKills = 0;
+  private spotlightGfx!: Phaser.GameObjects.Graphics;
+  private energyGfx!: Phaser.GameObjects.Graphics;
+  private nextEnergyFrame = 0;
+  private rulerTexts: Phaser.GameObjects.Text[] = [];
+  private roofHeroes: RoofHero[] = [];
+  private zombies: Zombie[] = [];
+  private zombiesDirty = false;
+  private bullets: Bullet[] = [];
+  private coins: FlyingCoin[] = [];
+  private pileHeightText!: Phaser.GameObjects.Text;
+
+  private nextZombieId = 1;
+  private spawnTimer = 0.05;
+  private openingWave = false;
+  private wave = battleWave(0, 0, 0);
+  private drop?: SupplyDrop;
+  private dropTimer = 0;
+  private lastKillPoint?: DropPoint;
+  private weaponDrops: { weapon: Weapon; point: DropPoint }[] = [];
+  private weaponFx?: { beam: Phaser.GameObjects.Graphics; label: Phaser.GameObjects.Text; color: number; age: number };
+  private waveZombiesSpawned = 0;
+  private autoCastTimer = 0.8;
+  private autoUpgradeElapsed = 0;
+  private activePopups: CombatPopup[] = [];
+  private popupPool: Phaser.GameObjects.Text[] = [];
+  private pendingDamage: Record<string, number> | null = null;
+  private nextDamageSync = 0;
+
+  public constructor() {
+    super('ZombieTowerScene');
+  }
+
+  public preload(): void {
+    const assets = `${import.meta.env.BASE_URL}assets`;
+    for (const { background } of CHAPTERS) {
+      this.load.image(background, `${assets}/bg/${background}.png`);
+    }
+    for (const { key, size } of ASH_SHEETS) {
+      this.load.spritesheet(key, `${assets}/ash/sprites/${key}.webp`, { frameWidth: size, frameHeight: size });
+    }
+    for (const key of Object.values(AURAS)) {
+      const frame = key === 'aura_bulwark' ? { frameWidth: 72, frameHeight: 22 } : { frameWidth: 60, frameHeight: 18 };
+      this.load.spritesheet(key, `${assets}/ash/fx/${key}.webp`, frame);
+    }
+    this.load.spritesheet('nova_impact', `${assets}/ash/fx/nova_impact.webp`, { frameWidth: 456, frameHeight: 144 });
+    for (const name of Object.keys(SKILL_FX)) {
+      this.load.spritesheet(`fx-${name}`, `${assets}/ash/fx/fx_${name}.webp`, { frameWidth: 128, frameHeight: 128 });
+    }
+  }
+
+  public create(): void {
+    for (const { key, fps } of ASH_SHEETS) this.createAnimation(key, fps);
+    for (const key of Object.values(AURAS)) this.createAnimation(key, 10);
+    this.createAnimation('nova_impact', 10, 0);
+    for (const [name, { fps }] of Object.entries(SKILL_FX)) this.createAnimation(`fx-${name}`, fps, 0);
+    this.skillEffects = this.add.group();
+    this.callouts = document.createElement('div');
+    this.callouts.className = 'skill-callouts';
+    this.game.canvas.parentElement?.append(this.callouts);
+    const chapter = CHAPTERS[0];
+    this.backdrop = this.add.image(0, 0, chapter.background).setOrigin(0).setDisplaySize(W, H).setDepth(-100);
+    this.weather = this.add.graphics().setDepth(-90);
+    this.gunGfx = this.add.graphics().setDepth(46);
+    this.spotlightGfx = this.add.graphics().setDepth(12).setBlendMode(Phaser.BlendModes.ADD);
+    this.wallGfx = this.add.graphics().setDepth(20);
+    this.energyGfx = this.add.graphics().setDepth(28).setBlendMode(Phaser.BlendModes.ADD);
+    this.facilityGfx = this.add.graphics().setDepth(41);
+    this.pileHeightText = this.add
+      .text(WALL_RIGHT + 14, GROUND_Y - 14, '', {
+        color: '#fde68a',
+        fontFamily: PIXEL_FONT,
+        fontSize: '10px',
+        fontStyle: 'bold',
+        stroke: '#0d121a',
+        strokeThickness: 3,
+      })
+      .setDepth(55);
+
+    const engine: TowerGameState['engine'] = {
+      onWallUpgraded: () => {
+        this.rebuildContainerWall();
+        this.spawnBlast(TOWER_LEFT + TOWER_W / 2, this.getRoofY(), 78, 0xffcd32, true);
+      },
+      onUnitsChanged: () => {
+        const { units } = useTowerStore.getState();
+        if (UNIT_DEFS.some(def => units[def.id]?.unlocked && !this.roofHeroes.some(actor => actor.unitId === def.id))) {
+          this.rebuildRoofSquad();
+        }
+      },
+      onSkill: (skillId) => this.executeActiveSkill(skillId),
+      onHeroBuff: (buffId) => this.showHeroBuff(buffId),
+      onUltimate: () => this.executeUltimate(),
+      onWeaponDrop: (weapon, point = DEFAULT_DROP_POINT) => this.weaponDrops.push({ weapon, point }),
+      onRestart: () => this.resetScene(),
+      onResetDamage: () => this.flushDamage(),
+    };
+    useTowerStore.getState().registerEngine(engine);
+
+    const detach = () => {
+      this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);
+      this.events.off(Phaser.Scenes.Events.DESTROY, detach);
+      const state = useTowerStore.getState();
+      if (state.engine === engine) {
+        this.flushDamage();
+        if (state.bossHud) state.setBossHud(undefined);
+        state.registerEngine({});
+      }
+      this.releaseBattle();
+      this.roofHeroes.length = this.rulerTexts.length = 0;
+      this.callouts.remove();
+    };
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, detach);
+    this.events.once(Phaser.Scenes.Events.DESTROY, detach);
+    this.resetScene();
+    void document.fonts.ready.then(() => {
+      if (useTowerStore.getState().engine !== engine) return;
+      for (const label of this.rulerTexts) {
+        if (label.active) label.updateText();
+      }
+    });
+  }
+
+  private createAnimation(key: string, frameRate: number, repeat = -1): void {
+    if (!this.anims.exists(key)) {
+      this.anims.create({ key, frames: this.anims.generateFrameNumbers(key), frameRate, repeat });
+    }
+  }
+
+  public update(time: number, delta: number): void {
+    const state = useTowerStore.getState();
+    const chapter = this.wave.chapter;
+    const texture = CHAPTERS[chapter].background;
+    if (this.backdrop.texture.key !== texture) {
+      this.backdrop.setTexture(texture).setDisplaySize(W, H);
+      this.weather.clear();
+      this.nextWeatherFrame = 0;
+    }
+    const smooth = state.graphicsQuality === 'smooth';
+    const qualityChanged = this.graphicsQuality !== state.graphicsQuality;
+    if (qualityChanged) {
+      this.graphicsQuality = state.graphicsQuality;
+      this.nextEnergyFrame = this.nextWeatherFrame = this.nextFacilityFrame = 0;
+      if (smooth) {
+        this.cameras.main.shakeEffect.reset();
+        this.clearCoins();
+        this.gunEffects.length = this.sparks.length = 0;
+        this.gunGfx.clear();
+      }
+    }
+    this.updatePopups(delta, POPUP_LIMIT[state.graphicsQuality]);
+    const overlayOpen = battleOverlayOpen(state);
+    const showWeather = overlayOpen || !smooth;
+    if (this.weather.visible !== showWeather) {
+      this.weather.setVisible(showWeather).clear();
+      this.nextWeatherFrame = 0;
+    }
+    const paused = battlePaused(state);
+    if (this.pendingDamage && (paused || overlayOpen)) this.flushDamage();
+    if (overlayOpen) {
+      const drift = 4 + 3 * Math.sin(time / 4000);
+      this.backdrop.setDisplaySize(W + 8, H + 8).setPosition(-drift, -4);
+    } else {
+      if (this.backdrop.x !== 0) this.backdrop.setDisplaySize(W, H).setPosition(0, 0);
+      if (paused && !qualityChanged) return;
+    }
+    if (showWeather && time >= this.nextWeatherFrame) {
+      this.drawWeather(chapter, time / 1000);
+      this.nextWeatherFrame = time + (smooth ? 100 : 33);
+    }
+    this.updateRoofEffects(time, smooth, delta);
+    if (getWallVisualTier(state.wallLevel) === 3 && time >= this.nextEnergyFrame) this.drawEnergyWall(time, smooth);
+    if (overlayOpen || paused) {
+      this.drawFacilities(smooth);
+      return;
+    }
+
+    const seconds = Math.min(0.05, delta / 1000);
+    const dt = seconds * state.gameSpeed;
+
+    this.updateWeaponDrops(seconds, smooth);
+    this.updateSupply(seconds);
+    this.updateSpawning(dt);
+    const current = useTowerStore.getState();
+    if (current !== state && (battleOverlayOpen(current) || battlePaused(current))) {
+      this.flushDamage();
+      return;
+    }
+    this.updateWallFacilities(dt);
+    this.updateRoofFiring(dt);
+    this.drawFacilities(smooth);
+    this.drawGunEffects(delta / 1000, smooth);
+    this.updateBullets(dt);
+    this.updateZombieMountain(dt);
+    if (useTowerStore.getState().gameOver) {
+      this.flushDamage();
+      return;
+    }
+    if (this.coins.length) this.updateCoins(delta / 1000);
+    this.updateAutoCast(dt);
+    this.autoUpgradeElapsed = state.autoUpgradeEnabled ? this.autoUpgradeElapsed + seconds : 0;
+    if (this.autoUpgradeElapsed >= 2.5) {
+      this.autoUpgradeElapsed = 0;
+      state.runAutoUpgrade();
+    }
+    if (this.pendingDamage && time >= this.nextDamageSync) {
+      this.flushDamage();
+      this.nextDamageSync = time + 250;
+    }
+    if (this.boss && time >= this.nextBossSync) this.syncBossHud();
+  }
+
+  private drawEnergyWall(time: number, smooth: boolean): void {
+    this.nextEnergyFrame = time + (smooth ? 100 : 33);
+    const glow = this.energyGfx.clear();
+    const roofY = this.getRoofY();
+    const mast = this.getPlatformLeft() - 4;
+    const dish = roofY - 39;
+    const sweep = Math.cos(time / 1350);
+    glow.lineStyle(2, 0x97cae0, 0.9).lineBetween(mast, roofY - 6, mast, dish);
+    glow.fillStyle(0x42dfee, 0.6).fillTriangle(mast - 8 * sweep, dish - 4, mast + 8 * sweep, dish - 4, mast, dish + 2);
+    glow.lineStyle(1, 0xd9ffff).lineBetween(mast, dish, mast + 6 * sweep, dish - 8);
+    glow.fillStyle(0xffbd43).fillCircle(mast + 6 * sweep, dish - 8, 1.7);
+
+    const front = WALL_RIGHT + 5;
+    const pulse = 0.5 + 0.5 * Math.sin(time / 480);
+    glow.fillStyle(0x28caff, 0.05 + pulse * 0.05).fillRect(WALL_RIGHT, roofY, 6, GROUND_Y - roofY);
+    glow.lineStyle(1, 0x67e8f9, 0.22 + pulse * 0.23).lineBetween(front, roofY, front, GROUND_Y);
+    if (!smooth) {
+      for (let top = roofY + (time / 38) % 36; top < GROUND_Y; top += 36) {
+        glow.lineStyle(2, 0x9ffaff, 0.45).lineBetween(front, top, front, Math.min(top + 9, GROUND_Y));
+      }
+    }
+  }
+
+  private drawWeather(chapter: number, seconds: number): void {
+    const kind = CHAPTERS[chapter].weather;
+    const weather = this.weather.clear();
+    if (kind === 'rain') {
+      weather.lineStyle(1, 0x7ceaff, 0.48);
+      for (let index = 0; index < 32; index++) {
+        const left = (index * 79 + seconds * 52) % W;
+        const top = (index * 113 + seconds * 260) % GROUND_Y;
+        weather.lineBetween(left, top, left + 3, top + 12);
+      }
+      return;
+    }
+
+    const snow = kind === 'snow';
+    const forge = kind === 'forge';
+    const count = snow ? 32 : forge ? 28 : 18;
+    weather.fillStyle(snow ? 0xe0f6ff : forge ? 0xff8526 : 0xffbd57, forge ? 0.9 : 0.68);
+    for (let index = 0; index < count; index++) {
+      const ash = forge && index >= 21;
+      if (forge && index === 21) weather.fillStyle(0xccc1b4, 0.55);
+      const drift = Math.sin(seconds + index) * 9;
+      const speed = (snow ? 18 : forge && !ash ? 42 : 7) + index % 7 * 2;
+      const height = (index * 113 + seconds * speed) % GROUND_Y;
+      const left = Math.round((index * 79 + seconds * (snow ? 5 : 18) + drift + W) % W);
+      const top = Math.round(snow || ash ? height : GROUND_Y - height);
+      const size = index % 3 === 0 ? 2 : 1;
+      if (snow && index % 5 === 0) {
+        weather.fillRect(left - 1, top, 3, 1).fillRect(left, top - 1, 1, 3);
+      } else weather.fillRect(left, top, size, forge && !ash ? size + 2 : size);
+    }
+  }
+
+  private getRoofY(): number {
+    const meters = wallHeightMeters(useTowerStore.getState().wallLevel);
+    return Math.round(GROUND_Y - meters * PX_PER_METER);
+  }
+
+  private getPlatformLeft(): number {
+    return TOWER_LEFT - (useTowerStore.getState().wallLevel >= 10 ? 42 : 4);
+  }
+
+  private releaseBattle(): void {
+    this.skillTimers.clear();
+    this.activePopups.length = this.popupPool.length = 0;
+    this.gunEffects.length = this.sparks.length = this.zapPoints.length = 0;
+    this.zombies.length = this.bullets.length = this.coins.length = 0;
+    this.zombiesDirty = false;
+    this.boss = this.drop = this.lastKillPoint = undefined;
+    this.weaponDrops.length = 0;
+    this.weaponFx = undefined;
+    this.pendingDamage = null;
+    this.callouts.replaceChildren();
+    this.ultimateBanner?.remove();
+    this.ultimateBanner = undefined;
+  }
+
+  private clearVolley(): void {
+    this.time.removeEvent([...this.skillTimers]);
+    this.skillTimers.clear();
+    for (const bullet of this.bullets) bullet.gfx.destroy();
+    this.bullets.length = 0;
+    this.gunEffects.length = this.sparks.length = this.zapPoints.length = 0;
+    this.zapUntil = this.beamUntil = this.nextFacilityFrame = 0;
+    this.gunGfx.clear();
+  }
+
+  private resetScene(): void {
+    this.clearVolley();
+    this.tweens.killAll();
+    this.skillEffects.clear(true, true);
+    for (const zombie of this.zombies) {
+      if (zombie.alive) this.removeZombie(zombie);
+    }
+    this.clearCoins();
+    this.weaponFx?.beam.destroy();
+    this.weaponFx?.label.destroy();
+    this.drop?.destroy();
+    this.releaseBattle();
+    this.graphicsQuality = undefined;
+    this.cameras.main.shakeEffect.reset();
+    this.pileHeightText.setText('');
+    this.nextZombieId = 1;
+    this.sniperKills = 0;
+    this.nextDamageSync = 0;
+    this.autoCastTimer = 0.8;
+    this.autoUpgradeElapsed = 0;
+    this.gridTimer = this.turretTimer = this.repairTimer = 0;
+    this.turretAngle = 0.25;
+    this.facilityGfx.clear();
+    this.nextCritBurst = this.nextLegendBurst = this.nextCritNova = 0;
+    this.syncBossHud();
+    this.weather.clear();
+    this.dropTimer = Phaser.Math.Between(45, 60);
+    this.beginWave(0);
+    this.rebuildContainerWall();
+  }
+
+  private beginWave(waveIndex: number): void {
+    const state = useTowerStore.getState();
+    this.lastKillPoint = undefined;
+    this.wave = battleWave(state.stageIndex, waveIndex, state.endlessWave, state.dailyMutator);
+    this.waveZombiesSpawned = 0;
+    this.openingWave = state.stageIndex === 0 && waveIndex === 0 && !state.endlessWave;
+    this.spawnTimer = this.openingWave ? 0 : 0.05;
+    if (state.waveIndex !== waveIndex || state.zombiesRemaining !== this.wave.count) state.setWaveProgress(waveIndex, this.wave.count);
+  }
+
+  private updateSupply(seconds: number): void {
+    const { activeChips, dailyMutator } = useTowerStore.getState();
+    const intervalScale = (1 - chipBonuses(activeChips).dropInterval) * (dailyMutator?.modifiers.dropIntervalMultiplier ?? 1);
+    this.dropTimer -= seconds / intervalScale;
+    if (!this.drop && this.dropTimer <= 0) {
+      this.dropTimer = Phaser.Math.Between(45, 60);
+      this.drop = new SupplyDrop(this, GROUND_Y, () => this.collectSupply(false));
+    }
+    if (this.drop?.advance(seconds)) this.collectSupply(true);
+  }
+
+  private collectSupply(automatic: boolean): void {
+    const state = useTowerStore.getState();
+    if (!this.drop || battleOverlayOpen(state) || battlePaused(state)) return;
+    const { x, y } = this.drop;
+    this.drop.destroy();
+    this.drop = undefined;
+    this.spawnNova(x, y, 158, 0xffcc36);
+    this.spawnBlast(x, y, 44, 0xffc52c, true);
+    this.spawnPopup(Math.min(W - 100, x), Math.max(158, y - 24), state.openDrop(automatic, { x, y }), '#ffdf69', 15);
+  }
+
+  private rebuildContainerWall(): void {
+    const state = useTowerStore.getState();
+    const meters = wallHeightMeters(state.wallLevel);
+    const roofY = this.getRoofY();
+    const wallPx = GROUND_Y - roofY;
+    const tier = getWallVisualTier(state.wallLevel);
+
+    this.wallGfx.clear();
+    this.energyGfx.clear();
+    this.nextEnergyFrame = this.nextFacilityFrame = 0;
+    this.rulerTexts.forEach((t) => t.destroy());
+    this.rulerTexts = [];
+
+    // Stack bright colorful industrial shipping containers!
+    const containerCount = Math.max(2, state.wallLevel);
+    const ch = wallPx / containerCount;
+    for (let i = 0; i < containerCount; i += 1) {
+      const cy = GROUND_Y - (i + 1) * ch;
+      const color = CONTAINER_COLORS[i % CONTAINER_COLORS.length];
+      this.wallGfx.fillStyle(color, 1).fillRect(TOWER_LEFT, cy, TOWER_W, ch - 1);
+      // Corrugated metal vertical ribs
+      this.wallGfx.fillStyle(0x000000, 0.16);
+      for (let rx = TOWER_LEFT + 6; rx < WALL_RIGHT - 4; rx += 8) {
+        this.wallGfx.fillRect(rx, cy + 2, 2, ch - 5);
+      }
+      this.wallGfx.lineStyle(1, 0x0f172a, 0.7).strokeRect(TOWER_LEFT, cy, TOWER_W, ch - 1);
+      if (tier >= 2) {
+        for (const edge of [TOWER_LEFT, WALL_RIGHT]) {
+          const plate = edge === TOWER_LEFT ? edge - 2 : edge - 6;
+          this.wallGfx.fillStyle(0x192433).fillRect(edge - 2, cy, 4, ch - 1);
+          for (const top of [cy, cy + ch - 7]) {
+            this.wallGfx.fillStyle(0x303e50).fillRect(plate, top, 8, 6);
+            this.wallGfx.lineStyle(1, 0x8394a4, 0.85).lineBetween(plate, top, plate + 8, top);
+            this.wallGfx.fillStyle(0xb7c2cb).fillCircle(plate + 4, top + 3, 1.2);
+          }
+          if (tier === 3) {
+            const conduit = edge === TOWER_LEFT ? 0xffba40 : 0x58f6ff;
+            this.wallGfx.fillStyle(conduit, 0.24).fillRect(edge - 3, cy + 2, 6, ch - 5);
+            this.wallGfx.fillStyle(conduit).fillRect(edge - 1, cy + 4, 2, ch - 9);
+          }
+        }
+      }
+      const stampY = Math.round(cy + ch / 2);
+      this.wallGfx.fillStyle(0x0b1521, 0.75).fillRect(WALL_RIGHT - 31, stampY - 7, 28, 14);
+      const stamp = this.add.text(WALL_RIGHT - 17, stampY, `C-${String(i + 1).padStart(2, '0')}`, {
+        fontFamily: PIXEL_FONT, fontSize: '12px', color: '#fff4d2',
+      }).setOrigin(0.5).setDepth(26);
+      this.rulerTexts.push(stamp);
+    }
+
+    // Meter ruler ticks (5米, 10米, 15米, 20米, 25米, 30米) right on the container wall!
+    for (let m = 5; m <= Math.floor(meters); m += 5) {
+      const ty = GROUND_Y - m * PX_PER_METER;
+      this.wallGfx.lineStyle(1, 0xfde68a, 0.7).lineBetween(TOWER_LEFT, ty, TOWER_LEFT + 12, ty);
+      const label = this.add
+        .text(TOWER_LEFT + 3, ty + 1, `${m}米`, {
+          color: '#fde68a',
+          fontFamily: 'Microsoft YaHei, sans-serif',
+          fontSize: '9px',
+          fontStyle: 'bold',
+          stroke: '#0f172a',
+          strokeThickness: 2,
+        })
+        .setDepth(26);
+      this.rulerTexts.push(label);
+    }
+
+    // Yellow rooftop construction crane beam + guardrail platform!
+    const platformLeft = this.getPlatformLeft();
+    this.wallGfx.fillStyle(0x11151e).fillRect(platformLeft, roofY - 5, WALL_RIGHT + 6 - platformLeft, 7);
+    this.wallGfx.fillStyle(0xffcf34);
+    for (let left = platformLeft + 1; left < WALL_RIGHT; left += 12) {
+      this.wallGfx.fillTriangle(left, roofY + 1, left + 5, roofY - 4, left + 10, roofY - 4);
+      this.wallGfx.fillTriangle(left, roofY + 1, left + 5, roofY + 1, left + 10, roofY - 4);
+    }
+    const light = this.spotlightGfx.clear();
+    if (tier === 1) {
+      this.wallGfx.lineStyle(2.5, 0xf59e0b, 0.95);
+      this.wallGfx.lineBetween(platformLeft + 6, roofY - 5, platformLeft + 6, roofY - 30);
+      this.wallGfx.lineBetween(platformLeft + 2, roofY - 30, WALL_RIGHT + 6, roofY - 30);
+      light.fillStyle(0xfef9c3, 0.12).fillTriangle(WALL_RIGHT - 2, roofY - 10, WALL_RIGHT + 20, GROUND_Y, WALL_RIGHT + 140, GROUND_Y);
+    } else {
+      const trim = tier === 3 ? 0x66f9ff : 0xffca51;
+      this.wallGfx.fillStyle(0x162130).fillRect(platformLeft, roofY - 14, WALL_RIGHT + 6 - platformLeft, 9);
+      for (let left = platformLeft; left < WALL_RIGHT; left += 17) {
+        this.wallGfx.fillStyle(0x43546a).fillRect(left, roofY - 18, 14, 12);
+        this.wallGfx.fillStyle(trim).fillRect(left + 2, roofY - 17, 10, 2);
+      }
+      this.wallGfx.lineStyle(3, 0x586779).lineBetween(platformLeft, roofY - 31, WALL_RIGHT + 5, roofY - 31);
+      if (state.wallLevel >= 10) this.wallGfx.lineBetween(platformLeft + 3, roofY + 2, TOWER_LEFT, roofY + 24);
+      this.wallGfx.fillStyle(0xfff2bd).fillRect(WALL_RIGHT + 3, roofY - 14, 5, 8);
+      light.fillStyle(0x7be6ff, 0.14).fillTriangle(WALL_RIGHT + 6, roofY - 10, WALL_RIGHT + 5, GROUND_Y, WALL_RIGHT + 185, GROUND_Y);
+      light.fillStyle(0xffd373, 0.13).fillTriangle(WALL_RIGHT + 6, roofY - 10, WALL_RIGHT + 30, GROUND_Y, WALL_RIGHT + 125, GROUND_Y);
+    }
+
+    this.rebuildRoofSquad();
+  }
+
+  private rebuildRoofSquad(): void {
+    for (const { sprite, aura } of this.roofHeroes) {
+      sprite.destroy();
+      aura.destroy();
+    }
+    this.roofHeroes = [];
+    const state = useTowerStore.getState();
+    const roofY = this.getRoofY();
+    const unlockedDefs = UNIT_DEFS.filter((def) => state.units[def.id]?.unlocked);
+
+    const left = this.getPlatformLeft();
+    const width = WALL_RIGHT + 6 - left;
+    const columns = state.wallLevel >= 10 ? 5 : 3;
+    const size = unlockedDefs.length <= 2 && state.wallLevel < 10 ? 46 : 36;
+    unlockedDefs.forEach((def, index) => {
+      const upper = index >= columns;
+      const rowCount = upper ? unlockedDefs.length - columns : Math.min(unlockedDefs.length, columns);
+      const spacing = Math.min(30, width / rowCount);
+      const center = left + width / 2 + (index % columns - (rowCount - 1) / 2) * spacing;
+      const feet = roofY - (upper ? 31 : 5);
+      const key = `hero_${def.heroId}_hd`;
+      const auraKey = AURAS[def.heroId];
+      const aura = this.add.sprite(center, feet, auraKey).setDepth(29).setBlendMode(Phaser.BlendModes.ADD).play(auraKey);
+      const sprite = this.add.sprite(center, feet, key).setOrigin(0.5, 88 / 96).setDisplaySize(size, size)
+        .setDepth(upper ? 30 : 31).play(key);
+      this.roofHeroes.push({ unitId: def.id, heroId: def.heroId, sprite, aura, fireTimer: 0.1 + index * 0.08 });
+    });
+    this.updateRoofEffects(this.time.now, state.graphicsQuality === 'smooth');
+    const headY = Math.min(roofY, ...this.roofHeroes.map(({ sprite }) => sprite.y - sprite.displayHeight * sprite.originY));
+    this.callouts.style.bottom = `${(H - headY + 2) / H * 100}%`;
+    this.callouts.classList.toggle('compact', headY < 75);
+    this.calloutRows = Math.max(2, Math.floor((headY - 20) / 27));
+  }
+
+  private updateRoofEffects(time: number, smooth: boolean, delta = 0): void {
+    const { units, activeBuffs } = useTowerStore.getState();
+    const now = Date.now();
+    const recoil = Math.exp(-delta / 44);
+    for (const { unitId, heroId, aura, sprite } of this.roofHeroes) {
+      const buffed = activeBuffs.some(buff => buff.heroId === heroId && buff.expiresAt > now);
+      const bright = units[unitId].stars >= 3 || buffed;
+      const pulse = Math.sin(time / 330 + aura.x);
+      const width = sprite.displayWidth * (bright ? 0.78 : 0.58);
+      aura.anims.timeScale = smooth ? 0.5 : 1;
+      aura.setScale(width / aura.width * (1 + pulse * (smooth ? 0.025 : 0.08)))
+        .setAlpha((buffed ? 0.88 : bright ? 0.72 : 0.36) + pulse * 0.1);
+      sprite.x = aura.x + (sprite.x - aura.x) * recoil;
+      sprite.angle *= recoil;
+    }
+  }
+
+  private updateSpawning(dt: number): void {
+    const state = useTowerStore.getState();
+    this.compactZombies();
+    const remaining = this.wave.count - this.waveZombiesSpawned + this.zombies.length;
+    if (remaining !== state.zombiesRemaining) {
+      state.setWaveProgress(state.waveIndex, remaining);
+    }
+
+    this.spawnTimer -= dt;
+    if (this.spawnTimer <= 0 && this.waveZombiesSpawned < this.wave.count) {
+      const batch = Math.min(this.wave.count - this.waveZombiesSpawned, state.endlessWave || state.waveIndex >= 2 ? 3 : 2);
+      for (let i = 0; i < batch; i += 1) {
+        const isBoss = this.wave.boss && this.waveZombiesSpawned === this.wave.count - 1;
+        const visibleEntry = this.openingWave && this.waveZombiesSpawned === 0;
+        const elite = this.waveZombiesSpawned === Math.floor(this.wave.count / 2) && isEliteWave(state.waveIndex, state.endlessWave);
+        this.spawnZombie(isBoss ? 'boss' : elite ? 'brute' : undefined, visibleEntry || elite ? W - 32 : undefined, elite);
+        this.waveZombiesSpawned += 1;
+      }
+      this.spawnTimer = state.endlessWave ? 0.4 : 0.72 - state.waveIndex * 0.08;
+    }
+
+    if (remaining === 0) {
+      const point = this.lastKillPoint ?? DEFAULT_DROP_POINT;
+      if (state.endlessWave || state.waveIndex === 4) {
+        this.clearVolley();
+        this.drawFacilities(state.graphicsQuality === 'smooth');
+      }
+      if (state.endlessWave) {
+        const reward = this.wave.boss && state.endlessWave > state.bestEndlessWave;
+        state.advanceStage(point);
+        this.beginWave(0);
+        const suffix = reward ? ' · 💎 +10' : this.wave.boss ? ' · 尸王压境！' : '';
+        this.spawnPopup(W / 2, 180, `无尽 第 ${state.endlessWave + 1} 波${suffix}`, '#d8b4fe', 16);
+        if (reward) playSfx('coin');
+      } else if (state.waveIndex < 4) {
+        const nextWave = state.waveIndex + 1;
+        this.beginWave(nextWave);
+        this.spawnPopup(W / 2, 130, nextWave === 4 ? '💀 决战时刻来临 · 尸王压境！' : `🌊 第 ${nextWave + 1} 波尸潮来袭！`, '#fbbf24', 15);
+      } else {
+        state.advanceStage(point);
+        this.beginWave(0);
+        const unlocked = !state.endlessUnlocked && useTowerStore.getState().endlessUnlocked;
+        this.spawnPopup(W / 2, 180, unlocked ? '无尽深渊已解锁！点击地图进入' : '🎉 守住防线！', '#6ee7b7', 16);
+        playSfx('wall');
+      }
+    }
+  }
+
+  private spawnZombie(forcedKind?: Zombie['kind'], spawnX?: number, elite = false): void {
+    const roll = Math.random();
+    const kind = forcedKind ?? (roll < 0.08 ? 'flyer' : roll < 0.18 ? 'spitter' : roll < 0.28 ? 'shield'
+      : roll < 0.44 ? 'brute' : roll < 0.69 ? 'runner' : 'walker');
+    const isBoss = kind === 'boss';
+    const chapter = CHAPTERS[this.wave.chapter];
+    const def = kind === 'boss'
+      ? { name: BOSS_DEFS[this.wave.chapter].name, hp: 1400, speed: 24, gold: 220, size: 40 * 1.75, flip: chapter.flip }
+      : MOBS[kind];
+    const bossHpScale = isBoss ? (useTowerStore.getState().dailyMutator?.modifiers.bossHpMultiplier ?? 1) : 1;
+    const maxHp = Math.round(def.hp * this.wave.hpScale * bossHpScale * (elite ? 2.6 : 1));
+    const size = def.size * (elite ? 1.28 : 1);
+    const gold = Math.round(def.gold * this.wave.goldScale);
+
+    const x = spawnX ?? (isBoss ? W - 8 : W + 12 + Math.random() * 28);
+    const y = kind === 'flyer' ? 120 + Math.random() * 90 : GROUND_Y - (isBoss ? 28 : 13);
+    const key = kind === 'boss' ? chapter.sheet : `mob_${kind}_hd`;
+    const feet = isBoss ? 1 : kind === 'flyer' ? 0.5 : 0.94;
+    const sprite = this.add.sprite(x, y, key).setName(def.name).setFlipX(def.flip).setOrigin(0.5, feet)
+      .setDisplaySize(size, size).setDepth(isBoss ? 38 : elite ? 36 : 26).play(key);
+    const hpBar = this.add.graphics().setDepth(40);
+
+    const zombie: Zombie = {
+      id: this.nextZombieId++,
+      kind,
+      isBoss,
+      enraged: false,
+      sprite,
+      hpBar,
+      x,
+      y,
+      vy: 0,
+      hp: maxHp,
+      maxHp,
+      speed: def.speed,
+      gold,
+      slowUntil: 0,
+      frozenUntil: 0,
+      chillUntil: 0,
+      flashUntil: 0,
+      burnUntil: 0,
+      alive: true,
+    };
+    this.zombies.push(zombie);
+    if (elite) {
+      sprite.setName('⭐ 变异精英');
+      zombie.elite = {
+        aura: this.add.graphics().setDepth(25).setBlendMode(Phaser.BlendModes.ADD),
+        tag: this.add.text(x, y - size, '⭐ 精英', {
+          fontFamily: PIXEL_FONT, fontSize: '12px', fontStyle: 'bold', resolution: 2,
+          color: '#ffe883', stroke: '#361153', strokeThickness: 4,
+        }).setOrigin(0.5, 1).setDepth(43),
+      };
+    }
+    if (isBoss) {
+      playSfx('boss');
+      useTowerStore.getState().encounterBoss(this.wave.chapter);
+      useTowerStore.getState().broadcast('incoming');
+      this.boss = zombie;
+      this.syncBossHud();
+    }
+  }
+
+  private syncBossHud(): void {
+    const { bossHud, setBossHud } = useTowerStore.getState();
+    this.nextBossSync = this.time.now + 120;
+    if (this.boss) {
+      const { sprite, hp, maxHp, enraged } = this.boss;
+      if (bossHud?.hp !== hp) setBossHud({ name: sprite.name, hp, maxHp, enraged });
+    } else if (bossHud) {
+      setBossHud(undefined);
+    }
+  }
+
+  private removeZombie(zombie: Zombie): void {
+    zombie.alive = false;
+    this.zombiesDirty = true;
+    zombie.sprite.destroy();
+    zombie.hpBar.destroy();
+    zombie.elite?.tag.destroy();
+    zombie.elite?.aura.destroy();
+    if (zombie === this.boss) {
+      this.boss = undefined;
+      this.syncBossHud();
+    }
+  }
+
+  private compactZombies(): void {
+    if (!this.zombiesDirty) return;
+    let count = 0;
+    for (const zombie of this.zombies) {
+      if (zombie.alive) this.zombies[count++] = zombie;
+    }
+    this.zombies.length = count;
+    this.zombiesDirty = false;
+  }
+
+  private tracerTexture(def: UnitDef | 'sentryTurret', tier: VisualTier): string {
+    const key = `tracer-${def === 'sentryTurret' ? def : def.heroId}-${tier}`;
+    if (this.textures.exists(key)) return key;
+
+    const [tail, core] = def === 'sentryTurret' ? [0xff7128, 0xffe476]
+      : tier >= 3 ? PROJECTILE_COLORS[def.heroId] : [def.tint, def.tint];
+    const length = [14, 23, 31, 39][tier - 1];
+    const tip = 40;
+    const tracer = this.make.graphics({});
+    if (tier >= 2) {
+      tracer.fillStyle(tail, 0.22).fillRect(tip - length, 4, length + 2, 6);
+      tracer.fillStyle(tail, 0.8).fillRect(tip - length, 6, length, 2);
+    }
+    if (tier >= 3) {
+      tracer.fillStyle(tail).fillRect(14, 4, 19, 1).fillRect(14, 9, 19, 1);
+    }
+    if (tier === 4) {
+      tracer.fillStyle(core, 0.26).fillRect(23, 2, 20, 10);
+      tracer.fillStyle(core).fillRect(29, 3, 13, 8).fillRect(36, 0, 2, 14);
+    }
+    const width = def !== 'sentryTurret' && def.splashRadius ? 3 : 2;
+    tracer.fillStyle(core).fillRect(tip - 14, 6, 15, width);
+    tracer.fillStyle(0xffffff).fillRect(39, 5, 4, 4);
+    if (tier >= 2) tracer.fillRect(40 - tier * 5, 6, tier * 5, tier === 4 ? 3 : 1);
+    tracer.generateTexture(key, 44, 14).destroy();
+    return key;
+  }
+
+  private updateWallFacilities(dt: number): void {
+    const state = useTowerStore.getState();
+    const { repairDrone, teslaGrid } = state.facilityLevels;
+    if (repairDrone) {
+      const drone = getFacilityStats('repairDrone', repairDrone);
+      this.repairTimer += dt;
+      if (this.repairTimer >= drone.interval) {
+        this.repairTimer %= drone.interval;
+        const restored = Math.min(drone.repairHp, state.breachMaxHp - state.breachHp);
+        if (restored > 0) {
+          state.restoreBreach(restored);
+          this.beamUntil = this.time.now + 420;
+          this.spawnPopup(WALL_RIGHT + 38, this.getRoofY() - 10, `+${restored} 城防`, '#61ffac', 14);
+        }
+      }
+    }
+    if (!teslaGrid) return;
+    const grid = getFacilityStats('teslaGrid', teslaGrid);
+    this.gridTimer += dt;
+    if (this.gridTimer < grid.interval) return;
+    const roofY = this.getRoofY();
+    const nearWall = this.zombies.filter(target => target.alive && target.x <= WALL_RIGHT + 86 && target.y >= roofY - 12);
+    if (!nearWall.length) {
+      this.gridTimer = grid.interval;
+      return;
+    }
+    this.gridTimer %= grid.interval;
+    nearWall.sort((first, second) => first.y - second.y || first.x - second.x);
+    this.zapUntil = this.time.now + 165;
+    this.zapPoints.length = 0;
+    const gridDamage = Math.round(grid.damage * (state.dailyMutator?.modifiers.gridDamageMultiplier ?? 1));
+    for (const target of nearWall.slice(0, grid.targets)) {
+      const { x, y, hp } = target;
+      this.zapPoints.push({ x, y });
+      const damage = this.hitZombie(target, gridDamage, 0, grid.slowMs, 'zap');
+      this.recordDamage('teslaGrid', Math.min(hp, damage));
+    }
+  }
+
+  private drawFacilities(smooth: boolean): void {
+    const { teslaGrid, sentryTurret, repairDrone } = useTowerStore.getState().facilityLevels;
+    if (!teslaGrid && !sentryTurret && !repairDrone) return;
+    const now = this.time.now;
+    if (smooth && now < this.nextFacilityFrame) return;
+    this.nextFacilityFrame = now + 50;
+    const gfx = this.facilityGfx.clear();
+    const roofY = this.getRoofY();
+    if (teslaGrid) {
+      if (now >= this.zapUntil) this.zapPoints.length = 0;
+      drawGrid(gfx, WALL_RIGHT, roofY, GROUND_Y, now, this.zapPoints, smooth);
+    }
+    if (sentryTurret) drawTurret(gfx, TURRET_X, roofY - 10, this.turretAngle);
+    if (repairDrone) drawDrone(gfx, WALL_RIGHT, roofY, now, now < this.beamUntil, smooth);
+  }
+
+  private fireTurret(target: Zombie, roofY: number, dt: number, level: number, stats: ReturnType<typeof combatStats>): void {
+    const originY = roofY - 10;
+    const angle = Math.atan2(target.y - originY, target.x - TURRET_X);
+    this.turretAngle = angle;
+    this.turretTimer -= dt;
+    if (this.turretTimer > 0) return;
+    const turret = getFacilityStats('sentryTurret', level);
+    this.turretTimer += 1 / turret.shotsPerSecond;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    const muzzleX = TURRET_X + dx * 15;
+    const muzzleY = originY + dy * 15;
+    this.flashMuzzle(muzzleX, muzzleY, angle, false);
+    const critical = Math.random() < stats.critChance;
+    const damage = Math.round(turret.damage * stats.damage);
+    const gfx = this.add.image(muzzleX, muzzleY, this.tracerTexture('sentryTurret', 2))
+      .setOrigin(40 / 44, 0.5).setRotation(angle).setDepth(45);
+    this.bullets.push({
+      unitId: 'sentryTurret', tier: 2, gfx, x: muzzleX, y: muzzleY, vx: dx * 820, vy: dy * 820,
+      damage: critical ? Math.round(damage * stats.critDamage) : damage,
+      critical, attack: { ...TURRET_HIT, damage }, hitsLeft: 1, hitIds: new Set(), color: 0xffe476, life: 0.7,
+    });
+  }
+
+  private updateRoofFiring(dt: number): void {
+    const roofY = this.getRoofY();
+    let primaryTarget: Zombie | undefined;
+    let nearestSquared = Infinity;
+    for (const zombie of this.zombies) {
+      if (!zombie.alive) continue;
+      const distanceSquared = (zombie.x - WALL_RIGHT) ** 2 + (zombie.y - roofY) ** 2;
+      if (distanceSquared < nearestSquared) {
+        nearestSquared = distanceSquared;
+        primaryTarget = zombie;
+      }
+    }
+    if (!primaryTarget) return;
+
+    const state = useTowerStore.getState();
+    for (const actor of this.roofHeroes) actor.fireTimer -= dt;
+    if (!state.facilityLevels.sentryTurret && !this.roofHeroes.some(actor => actor.fireTimer <= 0)) return;
+    const now = Date.now();
+    const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now,
+      state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals);
+
+    if (state.facilityLevels.sentryTurret) this.fireTurret(primaryTarget, roofY, dt, state.facilityLevels.sentryTurret, stats);
+    const golden = state.activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
+
+    for (const actor of this.roofHeroes) {
+      if (actor.fireTimer > 0) continue;
+      const def = UNIT_DEFS.find((u) => u.id === actor.unitId);
+      const uState = state.units[actor.unitId];
+      if (!def || !uState?.unlocked) continue;
+
+      const attack = unitAttack(def, uState, stats);
+      const totalRate = def.fireRate * uState.count * attack.rate;
+      const shots = 1 + Math.floor(-actor.fireTimer * totalRate);
+      actor.fireTimer += shots / totalRate;
+
+      actor.sprite.setX(actor.aura.x - (def.id === 'rocket' ? 4 : 2)).setAngle(-5);
+
+      const originX = actor.aura.x + actor.sprite.displayWidth * 0.26;
+      const originY = actor.sprite.y - actor.sprite.displayHeight * 0.38;
+      const baseAngle = Math.atan2(primaryTarget.y - originY, primaryTarget.x - originX);
+      this.flashMuzzle(originX, originY, baseAngle, golden);
+      const tier = getProjectileVisualTier(uState.level);
+      const texture = this.tracerTexture(def, tier);
+
+      for (let i = 0; i < attack.pellets * shots; i += 1) {
+        const critical = Math.random() < attack.critChance;
+        const spread = def.id === 'shotgunner' ? (i % attack.pellets - (attack.pellets - 1) / 2) * 0.08 : (Math.random() - 0.5) * 0.04;
+        const a = baseAngle + spread;
+        const gfx = this.add.image(originX, originY, texture).setOrigin(40 / 44, 0.5).setRotation(a).setDepth(45);
+        this.bullets.push({
+          unitId: def.id,
+          tier,
+          gfx,
+          x: originX,
+          y: originY,
+          vx: Math.cos(a) * 680,
+          vy: Math.sin(a) * 680,
+          damage: critical ? Math.round(attack.damage * attack.critDamage) : attack.damage,
+          critical,
+          attack,
+          hitsLeft: attack.pierce + 1,
+          hitIds: new Set(),
+          color: tier >= 3 ? PROJECTILE_COLORS[def.heroId][1] : def.tint,
+          life: 1.4,
+        });
+      }
+      playSfx(SHOT_SOUNDS[def.id]);
+    }
+  }
+
+  private flashMuzzle(x: number, y: number, angle: number, golden: boolean): void {
+    if (this.gunEffects.length >= 20) this.gunEffects.shift();
+    this.gunEffects.push({ x, y, angle, golden, age: 0, velocity: 65 + Math.random() * 55 });
+  }
+
+  private drawGunEffects(seconds: number, smooth: boolean): void {
+    const gfx = this.gunGfx.clear();
+    for (let index = this.sparks.length - 1; index >= 0; index--) {
+      const spark = this.sparks[index];
+      const { x, y, color, age } = spark;
+      const radius = 3 + age * 95;
+      gfx.lineStyle(2, color, 1 - age * 10).lineBetween(x - radius, y, x + radius, y)
+        .lineBetween(x, y - radius, x, y + radius);
+      gfx.fillStyle(0xffffff, 1 - age * 10).fillRect(x - 2, y - 2, 4, 4);
+      spark.age += seconds;
+      if (spark.age >= 0.1) this.sparks.splice(index, 1);
+    }
+    for (let index = this.gunEffects.length - 1; index >= 0; index--) {
+      const effect = this.gunEffects[index];
+      const { x, y, angle, age, velocity, golden } = effect;
+      if (age < 0.05) {
+        const dx = Math.cos(angle);
+        const dy = Math.sin(angle);
+        const reach = golden ? 18 : 10;
+        gfx.fillStyle(golden ? 0xffcb18 : 0xff9b22, 0.4).fillCircle(x, y, golden ? 9 : 5);
+        gfx.fillStyle(0xffdf53).fillTriangle(x - dy * 3, y + dx * 3, x + dy * 3, y - dx * 3, x + dx * reach, y + dy * reach);
+        if (golden) gfx.lineStyle(2, 0xfff6ae).lineBetween(x - dy * 7, y + dx * 7, x + dy * 7, y - dx * 7);
+        gfx.fillStyle(0xfffbe6).fillCircle(x, y, 2);
+      }
+      if (!smooth) {
+        const brassX = x - 6 - velocity * age;
+        const brassY = y - 100 * age + 325 * age * age;
+        gfx.lineStyle(2, 0xffcd58).lineBetween(brassX, brassY, brassX + 4 * Math.cos(age * 30), brassY + 4 * Math.sin(age * 30));
+      }
+      effect.age += seconds;
+      if (effect.age >= (smooth ? 0.065 : 0.4)) this.gunEffects.splice(index, 1);
+    }
+  }
+
+  private updateBullets(dt: number): void {
+    if (dt <= 0 || !this.bullets.length) return;
+    const { graphicsQuality, activeBuffs } = useTowerStore.getState();
+    const high = graphicsQuality === 'high';
+    const now = Date.now();
+    const overdrive = activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
+    const targetCount = this.zombies.length;
+    const contacts: { target: Zombie; along: number }[] = [];
+    for (let index = this.bullets.length - 1; index >= 0; index--) {
+      const bullet = this.bullets[index];
+      const dx = bullet.vx * dt;
+      const dy = bullet.vy * dt;
+      const lengthSquared = dx * dx + dy * dy;
+      contacts.length = 0;
+      for (let targetIndex = 0; targetIndex < targetCount; targetIndex++) {
+        const target = this.zombies[targetIndex];
+        if (!target.alive || (bullet.hitIds.size && bullet.hitIds.has(target.id))) continue;
+        const offsetX = target.x - bullet.x;
+        const offsetY = target.y - bullet.y;
+        const radius = target.isBoss ? 28 : target.elite ? 20 : 16;
+        if (Math.abs(offsetX) > Math.abs(dx) + radius || Math.abs(offsetY) > Math.abs(dy) + radius) continue;
+        const along = Math.min(1, Math.max(0, (offsetX * dx + offsetY * dy) / lengthSquared));
+        if ((offsetX - dx * along) ** 2 + (offsetY - dy * along) ** 2 <= radius ** 2) {
+          contacts.push({ target, along });
+        }
+      }
+      if (contacts.length > 1) contacts.sort((first, second) => first.along - second.along);
+      for (const { target } of contacts) {
+        if (bullet.hitIds.has(target.id)) continue;
+        const { x, y } = target;
+        const { splash } = bullet.attack;
+        if (bullet.tier === 4) {
+          if (this.sparks.length < (high ? 16 : 7)) this.sparks.push({ x, y, color: bullet.color, age: 0 });
+          if (high && bullet.critical && this.time.now >= this.nextLegendBurst) {
+            this.playSkillFx(bullet.unitId === 'frostmage' ? 'frost' : 'shockwave', x, y, 52);
+            this.nextLegendBurst = this.time.now + 85;
+          }
+        }
+        if (overdrive && bullet.critical && this.time.now >= this.nextCritBurst) {
+          this.playSkillFx('barrage', x, y, 52);
+          this.nextCritBurst = this.time.now + (high ? 75 : 160);
+        }
+        this.applyBulletHit(bullet, target, true);
+        playSfx(splash >= 68 ? 'boom' : 'hit');
+        if (splash) {
+          if (bullet.unitId === 'rocket') {
+            this.impact(0.002);
+            this.playSkillFx('missile', x, y, Math.min(124, splash));
+          } else if (bullet.unitId === 'frostmage') {
+            this.playSkillFx('frost', x, y, splash * 1.8);
+          } else this.spawnBlast(x, y, splash, bullet.color);
+          for (let nearIndex = 0; nearIndex < targetCount; nearIndex++) {
+            const near = this.zombies[nearIndex];
+            if (near.alive && !bullet.hitIds.has(near.id) && (near.x - x) ** 2 + (near.y - y) ** 2 <= splash ** 2) {
+              this.applyBulletHit(bullet, near, false);
+            }
+          }
+        }
+        if (--bullet.hitsLeft === 0) break;
+      }
+      bullet.life -= dt;
+      bullet.x += dx;
+      bullet.y += dy;
+      if (!bullet.hitsLeft || bullet.life <= 0 || bullet.y >= GROUND_Y + 6 || bullet.x > W + 20) {
+        bullet.gfx.destroy();
+        this.bullets.splice(index, 1);
+      } else {
+        bullet.gfx.setPosition(bullet.x, bullet.y);
+      }
+    }
+  }
+
+  private flushDamage(): void {
+    if (!this.pendingDamage) return;
+    const damage = this.pendingDamage;
+    this.pendingDamage = null;
+    useTowerStore.getState().addUnitDamage(damage);
+  }
+
+  private recordDamage(source: string, amount: number): void {
+    this.pendingDamage ??= {};
+    this.pendingDamage[source] = (this.pendingDamage[source] ?? 0) + amount;
+  }
+
+  private applyBulletHit(bullet: Bullet, target: Zombie, direct: boolean): void {
+    bullet.hitIds.add(target.id);
+    const { attack } = bullet;
+    const weakened = Math.max(target.slowUntil, target.chillUntil) > this.time.now || target.hp < target.maxHp;
+    const armor = target.kind === 'shield' && !attack.splash ? 0.6 : 1;
+    const bossMultiplier = target.isBoss ? (attack.bossDamage ?? 1) : 1;
+    const execute = target.hp < target.maxHp * 0.4 && attack.execute > 1;
+    const baseDamage = Math.round(bullet.damage * armor * bossMultiplier * (weakened ? attack.corrosion : 1)
+      * (execute ? attack.execute : 1));
+    const hpBefore = target.hp;
+    const effect = execute ? 'execute' : bossMultiplier > 1 ? 'slayer' : 'normal';
+    const damage = this.hitZombie(target, baseDamage, attack.knockback, attack.slowMs, effect, bullet.critical);
+    if (bullet.unitId === 'rocket' || (bullet.unitId === 'shotgunner' && attack.splash > 24)) {
+      target.burnUntil = this.time.now + 460;
+    }
+    this.recordDamage(bullet.unitId, Math.min(hpBefore, damage));
+    if (direct && bullet.critical) {
+      playSfx('crit');
+      if (bullet.tier < 4 && bullet.unitId !== 'rocket' && damage >= attack.damage * 3 && this.time.now >= this.nextCritNova) {
+        this.spawnNova(target.x, target.y, 88);
+        this.nextCritNova = this.time.now + (useTowerStore.getState().graphicsQuality === 'smooth' ? 300 : 120);
+      }
+    }
+    if (!target.alive && attack.healEvery && ++this.sniperKills >= attack.healEvery) {
+      this.sniperKills = 0;
+      const state = useTowerStore.getState();
+      if (state.breachHp < state.breachMaxHp) {
+        state.restoreBreach();
+        this.spawnPopup(WALL_RIGHT, this.getRoofY() - 30, '晨曦庇护 +1', '#6ee7b7', 13);
+      }
+    }
+  }
+
+  private updateZombieMountain(dt: number): void {
+    const now = this.time.now;
+    const roofY = this.getRoofY();
+    const ground = this.zombies.filter(zombie => zombie.alive && zombie.kind !== 'flyer');
+    const { activeChips, dailyMutator } = useTowerStore.getState();
+    const chill = chipBonuses(activeChips).slow;
+    const modifiers = dailyMutator?.modifiers;
+    const enemySpeed = modifiers?.enemySpeedMultiplier ?? 1;
+    const bossSpeed = enemySpeed * (modifiers?.bossSpeedMultiplier ?? 1);
+    const slowStrength = modifiers?.slowMultiplier ?? 1;
+    let highestPileY = GROUND_Y;
+
+    for (const z of this.zombies) {
+      if (!z.alive) continue;
+      const slow = (z.slowUntil > now ? 0.45 : 0) + (z.chillUntil > now ? chill : 0);
+      const frozen = z.frozenUntil > now;
+      const speedFactor = frozen ? 0 : (z.isBoss ? bossSpeed : enemySpeed) * Math.max(0.15, 1 - slow * slowStrength);
+      if (!frozen && z.sprite.anims.isPaused) z.sprite.anims.resume();
+      if (z.kind === 'flyer') {
+        const dx = WALL_RIGHT - z.x;
+        const dy = roofY - z.y;
+        const step = Math.min(1, z.speed * speedFactor * dt / Math.max(1, Math.hypot(dx, dy)));
+        z.x += dx * step;
+        z.y += dy * step;
+      } else {
+        if (!frozen) this.moveGroundZombie(z, ground, speedFactor, dt);
+        if (z.x <= WALL_RIGHT + 42 && z.y < highestPileY) highestPileY = z.y;
+      }
+
+      if (z.y <= roofY + 8 && z.x <= WALL_RIGHT + 26) {
+        const loss = z.isBoss ? 5 : 1;
+        this.removeZombie(z);
+        useTowerStore.getState().damageBreach(loss);
+        this.impact(z.isBoss ? 0.005 : 0.002);
+        this.spawnPopup(WALL_RIGHT + 12, roofY, `⚠️ 突破防线 -${loss}`, '#fb7185', 13);
+        if (useTowerStore.getState().gameOver) break;
+        continue;
+      }
+
+      const offset = z.kind === 'flyer' ? -5 + (frozen ? 0 : Math.sin(now / 230 + z.id) * 4) : z.isBoss ? 28 : 13;
+      z.sprite.setPosition(z.x, z.y + offset);
+      if (z.flashUntil > now) z.sprite.setTintFill(z.enraged ? 0xff8899 : 0xfff4db);
+      else if (frozen) z.sprite.setTint(0x8eeaff);
+      else if (z.enraged) {
+        const pulse = Math.round(110 + Math.sin(now / 110) * 50);
+        z.sprite.setTint(Phaser.Display.Color.GetColor(255, pulse, pulse));
+      } else if (z.burnUntil > now) z.sprite.setTint(0xff8844);
+      else if (z.slowUntil > now || z.chillUntil > now) z.sprite.setTint(0x7dd3fc);
+      else z.sprite.clearTint();
+      this.drawZombieBar(z);
+    }
+
+    const pileMeters = Math.max(0, (GROUND_Y - highestPileY - 12) / PX_PER_METER);
+    this.pileHeightText.setText(pileMeters >= 0.4 ? `尸山 ${pileMeters.toFixed(1)}米` : '');
+    this.pileHeightText.setPosition(WALL_RIGHT + 12, Math.max(roofY + 4, highestPileY - 14));
+
+    this.compactZombies();
+  }
+
+  private moveGroundZombie(z: Zombie, ground: Zombie[], speedFactor: number, dt: number): void {
+    const speed = z.speed * speedFactor;
+    const groundY = GROUND_Y - (z.isBoss ? 28 : 13);
+    const blockedAhead = !z.isBoss && z.x < WALL_RIGHT + 86 && ground.some(
+      (other) => other !== z && other.x < z.x + 4 && z.x - other.x < 18 && Math.abs(other.y - z.y) < 18,
+    );
+
+    if (z.x > WALL_RIGHT + 10) {
+      if (blockedAhead) {
+        z.y -= 42 * dt * speedFactor;
+        z.x -= speed * 0.45 * dt;
+        z.vy = 0;
+      } else {
+        z.x = Math.max(WALL_RIGHT + 8, z.x - speed * dt);
+      }
+    } else if (blockedAhead || z.y < groundY || z.isBoss) {
+      z.y -= 28 * dt * speedFactor * (z.enraged ? 1.35 : 1);
+    }
+
+    if (z.y < groundY) {
+      const supported = z.x <= WALL_RIGHT + 12 || ground.some(
+        (other) => other !== z && Math.abs(other.x - z.x) < 20 && other.y > z.y + 6 && other.y - z.y < 24,
+      );
+      if (!supported) {
+        z.vy += 380 * dt;
+        z.y = Math.min(groundY, z.y + z.vy * dt);
+        if (z.y >= groundY) z.vy = 0;
+      } else {
+        z.vy = 0;
+      }
+    }
+  }
+
+  private enrage(boss: Zombie): void {
+    boss.enraged = true;
+    boss.speed *= 1.35;
+    this.syncBossHud();
+    this.spawnNova(boss.x, boss.y, 260, 0xff143c);
+    this.spawnBlast(boss.x, boss.y, 85, 0xff153c, true);
+    this.impact(0.005);
+    this.spawnPopup(Math.min(W - 58, boss.x), boss.y - 55, '💢 狂暴！', '#ff5369', 20);
+    playSfx('death');
+    useTowerStore.getState().broadcast('enrage');
+    ESCORTS[this.wave.chapter].forEach((kind, index) => {
+      this.spawnZombie(kind, Math.min(W - 56, boss.x + 20) + index * 30);
+    });
+  }
+
+  private hitZombie(z: Zombie, amount: number, knockback: number, slowMs = 2200, effect: HitEffect = 'normal', critical = false): number {
+    if (!z.alive) return 0;
+    const state = useTowerStore.getState();
+    const bonus = chipBonuses(state.activeChips);
+    const adjusted = applyStatusDamage(amount, z, this.time.now, synergyBonuses(state.units).statusDamage);
+    const damage = targetDamage(adjusted, z.kind, state.relicLevels, bonus.bossDamage);
+    if (z.kind === 'shield') playSfx('block');
+    z.flashUntil = this.time.now + 55;
+    z.hp -= damage;
+    if (knockback > 0) z.x = Math.min(W - 8, z.x + knockback * (z.isBoss ? 0.15 : 0.65));
+    if (slowMs > 0) z.slowUntil = Math.max(z.slowUntil, this.time.now + slowMs);
+    if (bonus.slow) z.chillUntil = this.time.now + Math.max(2200, slowMs);
+    if (effect === 'normal' && (z.isBoss || z.kind === 'brute' || z.kind === 'shield') && (bonus.bossDamage || state.relicLevels.star)) {
+      effect = 'slayer';
+    }
+    this.showDamage(z, damage, effect, critical);
+
+    if (z.hp <= 0) {
+      this.removeZombie(z);
+      if (z.isBoss) {
+        this.impact(0.005);
+        this.spawnNova(z.x, z.y, 240);
+        this.spawnPopup(W / 2, state.bossCutIn ? 132 : 248, '✨ 首领掉落传奇遗物！碎片 +1', '#ffe478', 18);
+        playSfx('death');
+      } else if (z.kind === 'spitter') this.spawnBlast(z.x, z.y, 38, 0x77ff16, true);
+      else this.spawnBlast(z.x, z.y, 14, 0x86efac);
+      if (z.elite) this.spawnCoins(z.x, z.y, state.graphicsQuality === 'smooth' ? 4 : 6);
+      else if (state.graphicsQuality === 'high') this.spawnCoins(z.x, z.y, z.isBoss ? 8 : 3, z.isBoss ? 30 : 24);
+      if (z.isBoss || z.kind === 'brute' || z.kind === 'shield') playSfx('coin');
+      this.lastKillPoint = { x: z.x, y: z.y };
+      const earned = state.addGoldAndKill(z.gold, true, z.isBoss, this.lastKillPoint, !!z.elite);
+      if (z.elite && !state.eliteGemClaimed) {
+        this.spawnPopup(z.x, z.y - 12, `⭐ 变异精英 +${earned}  💎 +1`, '#ffe47a', 15);
+      } else this.spawnPopup(z.x, z.y - 12, `+${earned}`, '#fde047', 11, 'reward');
+    } else if (z.isBoss && !z.enraged && z.hp <= z.maxHp / 2) {
+      this.enrage(z);
+    }
+    return damage;
+  }
+
+  private updateWeaponDrops(seconds: number, smooth: boolean): void {
+    if (!this.weaponDrops.length) return;
+    const { weapon, point } = this.weaponDrops[0];
+    const rarity = WEAPON_RARITIES[weapon.rarity];
+    if (!this.weaponFx) {
+      const left = Math.round(Math.max(24, Math.min(W - 24, point.x)));
+      const top = Math.round(Math.max(76, Math.min(GROUND_Y, point.y)));
+      const beam = this.add.graphics().setPosition(left, top).setDepth(66);
+      const label = this.add.text(0, 0, `⚔️ ${rarity.label}武器掉落！${weapon.name}`, {
+        fontFamily: PIXEL_FONT, fontSize: '15px', fontStyle: 'bold', color: rarity.color,
+        stroke: '#080c15', strokeThickness: 2,
+      }).setOrigin(0.5).setDepth(67);
+      this.weaponFx = { beam, label, color: parseInt(rarity.color.slice(1), 16), age: 0 };
+    }
+
+    this.weaponFx.age += seconds;
+    const { beam, label, color, age } = this.weaponFx;
+    const duration = 1.5 + rarity.count * 0.2;
+    if (age >= duration) {
+      beam.destroy();
+      label.destroy();
+      this.weaponFx = undefined;
+      this.weaponDrops.shift();
+      return;
+    }
+
+    const fade = Math.min(1, (duration - age) / 0.38);
+    const launch = 1 - Math.pow(1 - Math.min(1, age / 0.22), 3);
+    const pulse = (1 + Math.sin(age * 11)) / 2;
+    const below = beam.y < 220;
+    const height = Math.min(108 + rarity.count * 18, beam.y - (below ? 10 : 78));
+    const rise = Math.round(height * launch);
+    const width = 7 + rarity.count * 2 + pulse * 2;
+    beam.clear().setAlpha(fade);
+    beam.fillStyle(color, 0.18).fillTriangle(-width * 2, -rise, width * 2, -rise, 0, 0);
+    beam.fillStyle(color, 0.36).fillRect(-width, -rise, width * 2, rise);
+    beam.fillStyle(color, 0.94).fillRect(-5, -rise, 10, rise);
+    beam.fillStyle(0xffffff, 0.8 + pulse * 0.2).fillRect(-2, -rise, 4, rise);
+    beam.fillStyle(color, 0.85).fillEllipse(0, 0, 44 + pulse * 8, 11);
+    beam.fillStyle(0xffffff).fillEllipse(0, 0, 29, 5);
+    if (!smooth) {
+      const wave = (age * 1.6) % 1;
+      beam.lineStyle(2, color, 1 - wave).strokeEllipse(0, 0, 32 + wave * 58, 8 + wave * 14);
+      for (const side of [-1, 1]) {
+        beam.lineStyle(1, color, 0.8).lineBetween(side * 9, 0, side * (18 + pulse * 4), -rise);
+      }
+    }
+
+    const stars = (smooth ? 4 : 10) + rarity.count * 2;
+    for (let index = 0; index < stars; index++) {
+      const phase = (index / stars + age * 0.83) % 1;
+      const side = index % 2 ? 1 : -1;
+      const left = Math.round(side * (10 + 19 * phase + 6 * Math.sin(index * 7 + age * 5)));
+      const top = -Math.round(phase * rise);
+      const size = Math.round((index % 3 ? 3 : 5) * Math.sin(phase * Math.PI));
+      beam.fillStyle(index % 3 ? color : 0xffffff, 0.95);
+      beam.fillRect(left - size, top, size * 2 + 1, 1).fillRect(left, top - size, 1, size * 2 + 1);
+    }
+
+    const half = Math.ceil(label.width / 2) + 10;
+    const center = Math.max(half + 5, Math.min(W - half - 82, beam.x));
+    const offset = Math.round((below ? 38 : -height - 18) + (1 - launch) * 16 - (1 - fade) * 9);
+    const edge = center - beam.x - half;
+    beam.fillStyle(0x0a1020, 0.96).fillRect(edge, offset - 15, half * 2, 30);
+    beam.lineStyle(2, color).strokeRect(edge, offset - 15, half * 2, 30);
+    label.setPosition(center, beam.y + offset).setAlpha(launch * fade);
+  }
+
+  private scheduleSkill(delay: number, callback: () => void): void {
+    const timer = this.time.delayedCall(delay, () => {
+      if (!this.skillTimers.delete(timer)) return;
+      const state = useTowerStore.getState();
+      if (!battleOverlayOpen(state) && !battlePaused(state)) callback();
+    });
+    this.skillTimers.add(timer);
+  }
+
+  private playSkillFx(name: SkillFx, x: number, y: number, size: number, delay = 0): void {
+    if (delay) {
+      this.scheduleSkill(delay, () => this.playSkillFx(name, x, y, size));
+      return;
+    }
+    const high = useTowerStore.getState().graphicsQuality === 'high';
+    const { originX, originY } = SKILL_FX[name];
+    const key = `fx-${name}`;
+    const scale = size * (high ? 1 : 0.8) / 128;
+    const sprite = this.add.sprite(Math.round(x), Math.round(y), key).setDepth(52)
+      .setOrigin(originX, originY).setScale(scale).setAlpha(high ? 1 : 0.86);
+    this.skillEffects.add(sprite);
+    if (name === 'shockwave') {
+      sprite.setScale(scale * 0.45).setBlendMode(Phaser.BlendModes.ADD);
+      sprite.on('animationupdate', () => sprite.setScale(scale * (0.45 + sprite.anims.getProgress() * 0.65)));
+    }
+    sprite.once('animationcomplete', () => sprite.destroy());
+    sprite.play(key);
+  }
+
+  private showCallout(id: keyof typeof SKILL_CALLOUTS): void {
+    const { text, color } = SKILL_CALLOUTS[id];
+    const label = document.createElement('span');
+    label.textContent = text;
+    label.style.color = color;
+    label.addEventListener('animationend', () => {
+      label.remove();
+      this.callouts.querySelector<HTMLElement>('[hidden]')?.removeAttribute('hidden');
+    }, { once: true });
+    label.hidden = this.callouts.childElementCount >= this.calloutRows;
+    this.callouts.append(label);
+  }
+
+  private showHeroBuff(id: BuffId): void {
+    const state = useTowerStore.getState();
+    if (battleOverlayOpen(state)) return;
+    this.showCallout(id);
+    const high = state.graphicsQuality === 'high';
+    if (id === 'laosi') {
+      for (const { sprite } of this.roofHeroes) {
+        this.flashMuzzle(sprite.x + sprite.displayWidth * 0.26, sprite.y - sprite.displayHeight * 0.38, 0, true);
+      }
+      return;
+    }
+    const front = this.zombies.filter(zombie => zombie.alive && zombie.x <= W).sort((first, second) => first.x - second.x);
+    if (id === 'yanxiong') {
+      this.playSkillFx('shockwave', (this.getPlatformLeft() + WALL_RIGHT) / 2, this.getRoofY() - 10, 172);
+      this.playSkillFx('shockwave', front[0]?.x ?? WALL_RIGHT + 46, front[0]?.y ?? GROUND_Y - 24, 216, 90);
+      this.spawnBlast(WALL_RIGHT, this.getRoofY() - 8, high ? 62 : 44, 0xffb22e, true);
+      this.impact(0.003);
+      return;
+    }
+    const chilled = front.filter(zombie => Math.max(zombie.slowUntil, zombie.chillUntil) > this.time.now);
+    const targets = chilled.length ? chilled : front;
+    this.playSkillFx('frost', WALL_RIGHT - 26, this.getRoofY() - 4, 136);
+    this.playAlongLane('frost', targets, high ? 7 : 4);
+  }
+
+  private playAlongLane(name: 'lightning' | 'frost', targets: Zombie[], limit: number): void {
+    const count = targets.length ? Math.min(limit, targets.length) : 3;
+    const lightning = name === 'lightning';
+    const chain = lightning && count > 1 ? this.add.graphics().setDepth(51) : null;
+    chain?.lineStyle(2, 0xaffff2, 0.9).beginPath();
+    for (let index = 0; index < count; index++) {
+      const fraction = count === 1 ? 0 : index / (count - 1);
+      const target = targets[Math.round(fraction * (targets.length - 1))];
+      const x = target?.x ?? WALL_RIGHT + 45 + fraction * 215;
+      const y = target?.y ?? GROUND_Y - 18;
+      if (index === 0) chain?.moveTo(x, y);
+      else chain?.lineTo(x, y);
+      this.playSkillFx(name, x, y + 5, lightning ? 146 : 158, index * (lightning ? 26 : 42));
+    }
+    if (chain) {
+      this.skillEffects.add(chain);
+      chain.strokePath();
+      this.tweens.add({ targets: chain, alpha: 0, duration: 310, onComplete: () => chain.destroy() });
+    }
+  }
+
+  private showUltimateBanner(heroes: UnitDef[]): void {
+    this.ultimateBanner?.remove();
+    const banner = document.createElement('div');
+    banner.className = 'ultimate-banner';
+    banner.setAttribute('role', 'status');
+    const portraits = document.createElement('div');
+    for (const { heroId, color } of heroes) {
+      const portrait = new Image();
+      portrait.src = `${import.meta.env.BASE_URL}assets/ash/sprites/portrait_${heroId}_hd.png`;
+      portrait.alt = '';
+      portrait.style.borderColor = color;
+      portraits.append(portrait);
+    }
+    banner.append(portraits, '⚡【五雄终极合击 · 末日审判】⚡');
+    banner.addEventListener('animationend', () => {
+      banner.remove();
+      if (this.ultimateBanner === banner) this.ultimateBanner = undefined;
+    }, { once: true });
+    this.callouts.after(banner);
+    this.ultimateBanner = banner;
+  }
+
+  private executeUltimate(): void {
+    const state = useTowerStore.getState();
+    if (battleOverlayOpen(state)) return;
+    const heroes = UNIT_DEFS.filter(hero => state.units[hero.id].unlocked);
+    const damage = computeUltimateDamage(state.getTotalDps(), heroes.length);
+    const targets = this.zombies.filter(zombie => zombie.alive);
+    this.showUltimateBanner(heroes);
+    playSfx('lightning');
+    playSfx('death');
+    this.impact(0.006);
+    const strikes = state.graphicsQuality === 'high' ? 5 : 3;
+    this.playSkillFx('shockwave', WALL_RIGHT + 40, GROUND_Y - 38, 242);
+    for (let index = 0; index < strikes; index++) {
+      const center = WALL_RIGHT + (index + 0.5) * (W - WALL_RIGHT) / strikes;
+      const delay = index * 65;
+      this.playSkillFx('frost', center, GROUND_Y - 24, 152, delay);
+      this.playSkillFx('lightning', center, GROUND_Y - 20, 192, delay + 85);
+      this.playSkillFx('missile', center, GROUND_Y - 8, 140, delay + 165);
+    }
+    for (const target of targets) {
+      const hp = target.hp;
+      const dealt = this.hitZombie(target, damage, target.isBoss ? 0 : 160, 0, 'slayer');
+      this.recordDamage('ultimate', Math.min(hp, dealt));
+      if (target.alive && !target.isBoss) {
+        target.frozenUntil = this.time.now + 2000;
+        target.sprite.anims.pause();
+      }
+    }
+  }
+
+  private executeActiveSkill(skillId: ActiveSkillDef['id']): void {
+    const state = useTowerStore.getState();
+    if (battleOverlayOpen(state)) return;
+    this.showCallout(skillId);
+    const high = state.graphicsQuality === 'high';
+    const alive = this.zombies.filter((z) => z.alive);
+    const damage = Math.round(state.getTotalDps() * skillMultiplier(skillId, state.skillLevels[skillId]));
+    const { knockback } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, Date.now(),
+      state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals);
+    playSfx(skillId);
+
+    if (skillId === 'missile') {
+      this.impact(0.004);
+      const target = alive[0];
+      const bx = target ? target.x : WALL_RIGHT + 70;
+      const by = target ? target.y : GROUND_Y - 24;
+      this.playSkillFx('missile', bx, by, 158);
+      if (high) {
+        this.playSkillFx('missile', bx - 48, by - 8, 94, 65);
+        this.playSkillFx('missile', bx + 48, by + 4, 108, 120);
+      }
+      for (const z of alive) {
+        if (Math.hypot(z.x - bx, z.y - by) <= 105) this.hitZombie(z, damage, 75 * knockback);
+      }
+    } else if (skillId === 'lightning') {
+      const chain = alive.filter(zombie => zombie.x <= W).sort((first, second) => first.x - second.x);
+      this.playAlongLane('lightning', chain, high ? 8 : 5);
+      for (const z of alive) this.hitZombie(z, damage, 30 * knockback);
+    } else {
+      for (let i = 0; i < 10; i += 1) {
+        this.scheduleSkill(i * 55, () => {
+          const bx = WALL_RIGHT + 24 + Math.random() * (W - WALL_RIGHT - 40);
+          const by = GROUND_Y - 20 - Math.random() * 50;
+          this.playSkillFx('barrage', bx, by, 146);
+          for (const z of this.zombies) {
+            if (z.alive && Math.hypot(z.x - bx, z.y - by) <= 75) this.hitZombie(z, damage, 50 * knockback);
+          }
+        });
+      }
+    }
+  }
+
+  private updateAutoCast(dt: number): void {
+    const state = useTowerStore.getState();
+    if (!state.autoCast) return;
+    if (state.ultimateEnergy >= ULTIMATE_MAX_ENERGY && this.zombies.length) {
+      state.castUltimate();
+      return;
+    }
+    this.autoCastTimer -= dt;
+    if (this.autoCastTimer > 0) return;
+    this.autoCastTimer = 0.9;
+
+    if (this.zombies.length < 4) return;
+    const now = Date.now();
+    for (const sk of ACTIVE_SKILLS) {
+      if ((state.skillCooldowns[sk.id] ?? 0) <= now) {
+        state.castSkill(sk.id);
+        return;
+      }
+    }
+    for (const hb of HERO_BUFF_SKILLS) {
+      if ((state.heroCooldowns[hb.id] ?? 0) <= now) {
+        state.castHeroBuff(hb.id);
+        return;
+      }
+    }
+  }
+
+  private impact(intensity: number): void {
+    if (useTowerStore.getState().graphicsQuality === 'high') this.cameras.main.shake(110, intensity, false);
+  }
+
+  private clearCoins(): void {
+    this.coins.forEach(coin => coin.gfx.destroy());
+    this.coins.length = 0;
+  }
+
+  private spawnCoins(left: number, top: number, count: number, limit = 30): void {
+    for (let index = 0; index < count && this.coins.length < limit; index++) {
+      const gfx = this.add.graphics().setDepth(48).setPosition(left, top);
+      gfx.fillStyle(0xb76809).fillCircle(0, 1, 3.5);
+      gfx.fillStyle(0xffc629).fillCircle(0, 0, 3);
+      gfx.fillStyle(0xfffac0).fillRect(-1, -2, 1.5, 3);
+      const vx = (index / (count - 1) - 0.5) * 170;
+      this.coins.push({ gfx, x: left, y: top, vx, vy: -115 - Math.random() * 90, life: 0.75 });
+    }
+  }
+
+  private updateCoins(dt: number): void {
+    const targetX = TOWER_LEFT + TOWER_W / 2;
+    const targetY = this.getRoofY();
+    for (let i = this.coins.length - 1; i >= 0; i -= 1) {
+      const c = this.coins[i];
+      c.life -= dt;
+      if (c.life > 0.5) {
+        c.x += c.vx * dt;
+        c.y += c.vy * dt;
+        c.vy += 490 * dt;
+      } else {
+        c.x += (targetX - c.x) * Math.min(1, dt * 7);
+        c.y += (targetY - c.y) * Math.min(1, dt * 7);
+        c.gfx.setAlpha(Math.min(1, c.life * 6));
+      }
+      c.gfx.setPosition(c.x, c.y);
+      if (c.life <= 0) {
+        c.gfx.destroy();
+        this.coins.splice(i, 1);
+      }
+    }
+  }
+
+  private drawZombieBar(z: Zombie): void {
+    z.hpBar.clear();
+    if (z.enraged) {
+      const pulse = Math.sin(this.time.now / 110);
+      z.hpBar.lineStyle(3, 0xff1744, 0.55 + 0.25 * pulse).strokeEllipse(z.x, z.sprite.y - 4, 65 + pulse * 10, 16);
+    }
+    if (z.kind === 'spitter') {
+      z.hpBar.fillStyle(0x72ff1c, 0.17 + 0.07 * Math.sin(this.time.now / 130)).fillCircle(z.x, z.y, 16);
+      z.hpBar.fillStyle(0xc3ff42).fillCircle(z.x - 6, z.y + 3, 2);
+    }
+    if (z.hp >= z.maxHp && !z.isBoss && !z.elite) return;
+    const w = z.isBoss ? 48 : z.elite ? 36 : 22;
+    const visible = z.isBoss ? 0.95 : z.kind === 'flyer' ? 0.28 : z.kind === 'runner' || z.kind === 'spitter' ? 0.48 : 0.71;
+    const top = Math.round(z.sprite.y - z.sprite.displayHeight * visible) - 5;
+    if (z.elite) {
+      const pulse = Math.sin(this.time.now / 155);
+      const width = 51 + pulse * 5;
+      const aura = z.elite.aura.clear().setPosition(z.x, z.sprite.y - 3);
+      aura.lineStyle(8, 0x9933ff, 0.34 + pulse * 0.12).strokeEllipse(0, 0, width, 14);
+      aura.lineStyle(3, 0xc981ff, 0.9).strokeEllipse(0, 0, width, 14);
+      aura.lineStyle(1.5, 0xffd55a, 0.95).strokeEllipse(0, 0, width - 7, 10);
+      z.elite.tag.setPosition(Math.round(z.x), top - 1);
+    }
+    z.hpBar.fillStyle(0x0f172a, 0.85).fillRect(z.x - w / 2, top, w, 3);
+    z.hpBar.fillStyle(z.isBoss ? 0xf59e0b : z.elite ? 0xd786ff : 0xf43f5e, 1).fillRect(z.x - w / 2, top, w * Math.max(0, z.hp / z.maxHp), 3);
+  }
+
+  private spawnNova(x: number, y: number, width: number, tint = 0xffffff): void {
+    const smooth = useTowerStore.getState().graphicsQuality === 'smooth';
+    const nova = this.add.sprite(x, Math.min(GROUND_Y, y + 12), 'nova_impact').setOrigin(0.5, 0.9)
+      .setDepth(52).setTint(tint).setBlendMode(Phaser.BlendModes.ADD).play('nova_impact');
+    const scale = width / nova.width;
+    this.skillEffects.add(nova);
+    nova.setScale(scale * 0.42);
+    this.tweens.add({
+      targets: nova, scale, alpha: 0, duration: smooth ? 260 : 420, ease: 'Quad.easeOut',
+      onComplete: () => nova.destroy(),
+    });
+  }
+
+  private spawnBlast(x: number, y: number, r: number, color: number, expand = false): void {
+    const g = this.add.graphics().setPosition(x, y).setDepth(52).setBlendMode(Phaser.BlendModes.ADD);
+    this.skillEffects.add(g);
+    g.fillStyle(color, expand ? 0.55 : 0.28).fillCircle(0, 0, r * 0.65);
+    g.lineStyle(expand ? 4 : 2.5, color, 0.95).strokeCircle(0, 0, r);
+    if (expand) g.setScale(0.2);
+    this.tweens.add({ targets: g, scale: 1, alpha: 0, duration: expand ? 380 : 200, onComplete: () => g.destroy() });
+  }
+
+  private showDamage(target: Zombie, damage: number, effect: HitEffect, critical: boolean): void {
+    const heavy = effect === 'execute' || effect === 'slayer';
+    const chilled = Math.max(target.slowUntil, target.chillUntil) > this.time.now;
+    const color = heavy ? '#ff4261' : effect === 'zap' ? '#419aff' : critical ? (chilled ? '#79faff' : '#ffc337') : '#fff5df';
+    const top = target.y - (target.elite ? 80 : target.isBoss ? 64 : 38);
+    const kind = critical || effect === 'execute' ? 'heavy' : effect;
+    const width = critical ? 118 : heavy ? 92 : 62;
+    const left = this.damageLane(target.x, top, width, POPUP_PRIORITY[kind]);
+    if (left === undefined) return;
+    const prefix = critical ? '⚡暴击 ' : effect === 'execute' ? '处决 ' : effect === 'zap' ? 'ϟ ' : '';
+    this.spawnPopup(left, top, `${prefix}${formatNum(damage)}`,
+      color, critical ? 16 : heavy ? 14 : effect === 'zap' ? 13 : 12, kind, critical);
+  }
+
+  private damageLane(origin: number, top: number, width: number, priority: number): number | undefined {
+    const inset = width / 2 + 3;
+    const first = Phaser.Math.Clamp(origin, inset, W - inset);
+    const second = first + (first > W / 2 ? -width : width);
+    for (const left of [first, second]) {
+      const blocked = this.activePopups.some(({ label, priority: existing }) => existing >= priority &&
+        label.alpha > 0.35 && Math.abs(label.y - top) < 23 && Math.abs(label.x - left) < (label.width + width) / 2);
+      if (!blocked) return left;
+    }
+  }
+
+  private recyclePopup(index: number): void {
+    const [popup] = this.activePopups.splice(index, 1);
+    this.popupPool.push(popup.label.setVisible(false).setActive(false));
+  }
+
+  private trimPopups(limit: number, priority: number): boolean {
+    while (this.activePopups.length > limit) {
+      let oldest = 0;
+      for (let index = 1; index < this.activePopups.length; index++) {
+        if (this.activePopups[index].priority < this.activePopups[oldest].priority) oldest = index;
+      }
+      if (this.activePopups[oldest].priority > priority) return false;
+      this.recyclePopup(oldest);
+    }
+    return true;
+  }
+
+  private updatePopups(delta: number, limit: number): void {
+    for (let index = this.activePopups.length - 1; index >= 0; index--) {
+      const popup = this.activePopups[index];
+      popup.age += delta;
+      const progress = popup.age / popup.duration;
+      if (progress >= 1) {
+        this.recyclePopup(index);
+        continue;
+      }
+      const rise = popup.priority === POPUP_PRIORITY.notice ? 38 * progress : popup.age * 0.105;
+      popup.label.setY(Math.round(popup.startY - rise)).setAlpha(Math.min(1, (1 - progress) * 2));
+      if (popup.punch) {
+        popup.label.setScale(1.35 - 0.35 * Phaser.Math.Easing.Elastic.Out(Math.min(1, popup.age / 220)));
+        if (popup.age >= 220) popup.punch = false;
+      }
+    }
+    this.trimPopups(limit, POPUP_PRIORITY.notice);
+  }
+
+  private spawnPopup(x: number, y: number, text: string, color: string, size = 12, kind: PopupKind = 'notice', punch = false): void {
+    const priority = POPUP_PRIORITY[kind];
+    if (!this.trimPopups(POPUP_LIMIT[useTowerStore.getState().graphicsQuality] - 1, priority)) return;
+    let label = this.popupPool.pop();
+    if (!label) {
+      label = this.add.text(0, 0, '', {
+        fontFamily: PIXEL_FONT, fontStyle: 'bold', stroke: '#0d121a', strokeThickness: 3, resolution: 2,
+      }).setOrigin(0.5);
+      this.skillEffects.add(label);
+    }
+    const fontSize = `${size}px`;
+    if (label.style.color !== color || label.style.fontSize !== fontSize) {
+      label.style.setStyle({ color, fontSize }, label.style.fontSize !== fontSize || label.text === text);
+    }
+    const scale = punch ? 1.35 : 1;
+    label.setText(text).setVisible(true).setActive(true).setAlpha(1).setScale(scale).setDepth(62 + priority);
+    const inset = Math.ceil(label.displayWidth / 2) + 2;
+    const startY = Math.max(30, Math.round(y));
+    label.setPosition(Phaser.Math.Clamp(Math.round(x), inset, W - inset), startY);
+    const duration = kind === 'notice' ? 1050 : kind === 'heavy' ? 650 : 510;
+    this.activePopups.push({ label, priority, startY, age: 0, duration, punch });
+  }
+}

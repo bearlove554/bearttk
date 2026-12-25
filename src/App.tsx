@@ -1,0 +1,1513 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import Phaser from 'phaser';
+import { createTowerGame } from '@/game/PhaserTowerGame';
+import { getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
+import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX } from '@/data/prestige';
+import {
+  ACTIVE_SKILLS,
+  buffDuration,
+  combatStats,
+  computeBulkUnitUpgrade,
+  formatNum,
+  HERO_BUFF_SKILLS,
+  type HeroId,
+  MAX_WALL_LEVEL,
+  MAX_SKILL_LEVEL,
+  MAX_TALENT_LEVEL,
+  SHOP_COSTS,
+  skillCooldown,
+  skillMultiplier,
+  skillUpgradeCost,
+  STAGE_NAMES,
+  TALENT_DEFS,
+  talentUpgradeCost,
+  UNIT_DEFS,
+  UNIT_TRAITS,
+  unitAttack,
+  unitUpgradeCost,
+  wallHeightMeters,
+  wallUpgradeCost,
+} from '@/data/towerData';
+import {
+  ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
+} from '@/data/eventsAndAchievements';
+import { canClaimBossCodex, chestGold, comboBonus, useTowerStore, type TowerGameState } from '@/store/towerStore';
+import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
+import {
+  FORGE_COST, WEAPON_CAPACITY, WEAPON_RARITIES, formatAffix, salvageValue, weaponPowerScore, type Weapon,
+} from '@/data/weapons';
+import { exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
+import { syncBgm, stopBgm } from '@/engine/bgm';
+import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
+import { broadcasts } from '@/data/advisors';
+import { endlessWaveConfig } from '@/data/stages';
+import { chipById, chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
+import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
+import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
+import { activeSynergies, SYNERGIES } from '@/data/synergies';
+import { ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
+import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, type FacilityId } from '@/data/facilities';
+import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
+import { getCommanderRank } from '@/data/careerProfile';
+import { getCollectionMastery } from '@/data/collectionMastery';
+import CareerProfile from '@/components/CareerProfile';
+import { StoryGallery, StoryPanel } from '@/components/StoryComics';
+import { getDailyMutator } from '@/data/mutators';
+import { nextStory } from '@/data/storyComics';
+
+const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
+const shopPages = ['⚔️ 专属武器', '🏺 传奇遗物', '💎 战术补给'] as const;
+type Tab = Exclude<typeof tabs[number], '×2狂热'>;
+const icons: Record<Tab, string> = {
+  防守: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6L12 2Zm0 5v10M8 11h8',
+  技能: 'M14 2 4 14h7l-1 8 10-13h-7l1-7Z',
+  天赋: 'M12 2 8 6l4 4 4-4-4-4Zm0 8v12M4 12v5h16v-5M2 12h4m12 0h4',
+  商店: 'M3 10 5 4h14l2 6q-2 4-6 1-3 3-6 0-4 3-6-1Zm2 3v7h14v-7m-9 7v-5h4v5',
+};
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+const formatOfflineDuration = (seconds: number) => {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return [hours && `${hours} 小时`, minutes && `${minutes} 分钟`].filter(Boolean).join(' ');
+};
+const heroPortrait = (heroId: string) => `${import.meta.env.BASE_URL}assets/ash/sprites/portrait_${heroId}_hd.png`;
+const bossArt = (id: BossId) => `${import.meta.env.BASE_URL}assets/ash/boss_cg/boss_${id}.webp`;
+const heroNames = { laosi: '老司', yanxiong: '言熊', laopeng: '老彭', wangmengxin: '王萌新', xiaoshuo: '小硕' };
+
+function TitleSplash({ state, chapter }: { state: TowerGameState; chapter: number }) {
+  const profile = useRef<HTMLDialogElement>(null);
+  const [showProfile, setShowProfile] = useState(false);
+  const returning = state.totalKills > 0 || state.highestStageIndex > 0 || state.tutorialDone || state.wallLevel > 2 ||
+    state.claimedSupplyDays > 0 || UNIT_DEFS.some(({ id }) => state.units[id].level > (id === 'rifleman' ? 1 : 0));
+  const sector = STAGE_NAMES[state.stageIndex].split(' ')[1];
+  const start = () => {
+    syncBgm(chapter, state.bgmEnabled, state.bgmVolume);
+    playSfx('level');
+    state.startDefense();
+  };
+  return <section className="title-splash" role="dialog" aria-modal="true" aria-labelledby="game-title">
+    <header>
+      <div className="title-signal" aria-hidden="true">高楼防线 <span>◆</span> {sector}</div>
+      <h1 id="game-title"><span>五雄</span>末日高楼</h1>
+      <p>无限大考验 · 竖屏末日塔防 <span className="rounded border border-cyan-200/30 bg-slate-950/60 px-[1.5cqw] py-[.4cqw] align-middle text-[2.8cqw] tracking-normal text-cyan-200">v2.0</span></p>
+      <button className="mt-[3cqw] rounded-full border border-amber-300/50 bg-slate-950/85 px-[4cqw] py-[1.6cqw] text-[3.4cqw] font-bold text-amber-200"
+        aria-haspopup="dialog" onClick={() => { setShowProfile(true); profile.current?.showModal(); }}>
+        🏅 {getCommanderRank(state).rank} · 战绩档案 ›
+      </button>
+    </header>
+    <dialog ref={profile} className="armory p-4" aria-label="战绩档案" onClose={() => setShowProfile(false)}>
+      {showProfile && <CareerProfile stats={state} />}
+      <button className="mt-2 w-full py-2 text-sm font-bold text-amber-100" onClick={() => profile.current?.close()}>返回标题</button>
+    </dialog>
+    <div className="title-deploy">
+      <div className="title-lineup" aria-label="五雄小队">
+        {UNIT_DEFS.map(({ heroId, color }) => <figure key={heroId} style={{ color }}>
+          <img src={heroPortrait(heroId)} alt="" />
+          <figcaption>{heroNames[heroId]}</figcaption>
+        </figure>)}
+      </div>
+      <div className="title-progress">{returning
+        ? `当前防区：${sector} · 最高无尽 ${state.bestEndlessWave} 波 · 累计击杀 ${state.totalKills}`
+        : '新兵报到 · 准备迎敌'}</div>
+      <button autoFocus className="title-cta" onClick={start}>{returning ? '▶ 继续防守' : '▶ 开始坚守'}</button>
+      <label><input type="checkbox" checked={state.skipTitleSplash}
+        onChange={event => state.setSettings({ skipTitleSplash: event.target.checked })} />下次直接进入战斗</label>
+    </div>
+  </section>;
+}
+
+function SynergyPanel({ state }: { state: TowerGameState }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const active = activeSynergies(state.units);
+  return <>
+    <button className="defense-pill" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+      <span className="defense-icon">🤝 </span>羁绊 <span className="defense-count">{active.length}/{SYNERGIES.length}</span>
+    </button>
+    <dialog ref={dialog} className="armory tactical-dialog" aria-labelledby="synergy-title"
+      onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+      <section>
+        <button className="tactical-close" aria-label="关闭羁绊" onClick={() => dialog.current?.close()}>×</button>
+        <h2 id="synergy-title">五雄羁绊 · 已激活 {active.length}/{SYNERGIES.length}</h2>
+        <p>{active.length ? active.map(def => def.name).join(' · ') : '解锁英雄、提升等级，满足条件自动激活。'}</p>
+        {SYNERGIES.map(def => {
+          const enabled = active.includes(def);
+          return <article key={def.id} className="synergy-row" data-active={enabled}>
+            <div className="flex items-center justify-between font-black">{def.name}
+              <span className="text-xs">{enabled ? '✓ 已激活' : '未激活'}</span>
+            </div>
+            <div className="my-1.5 text-xs text-slate-200">{def.description}</div>
+            <div className="flex items-center gap-1.5">
+              {def.unitIds.map(id => {
+                const { heroId } = UNIT_DEFS.find(unit => unit.id === id)!;
+                const unit = state.units[id];
+                return <figure key={id} data-ready={unit.unlocked && unit.level >= def.minLevel}>
+                  <img src={heroPortrait(heroId)} alt={`${heroNames[heroId]} Lv.${unit.level}`} />
+                  <figcaption>{heroNames[heroId]}</figcaption>
+                </figure>;
+              })}
+              <span className="ml-auto text-right text-[11px] text-slate-300">{def.minLevel === 1 ? '全部解锁' : `全员 Lv.${def.minLevel}+`}</span>
+            </div>
+          </article>;
+        })}
+      </section>
+    </dialog>
+  </>;
+}
+
+function MetaCard({ icon, title, detail, level, cost, gems, disabled, onClick, label }: {
+  icon: ReactNode; title: string; detail: ReactNode; level?: number; cost: number; gems: boolean;
+  disabled: boolean; onClick: () => void; label?: string;
+}) {
+  return (
+    <div className="meta-card">
+      <div className="meta-icon">{icon}</div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px] font-black text-slate-50">{title} {level !== undefined && <small className="text-amber-200">Lv.{level}</small>}</div>
+        <div className="mt-0.5 text-[11px] leading-4 text-slate-300">{detail}</div>
+      </div>
+      <button className="purchase" data-gems={gems} disabled={disabled} onClick={onClick} aria-label={`${title} ${label ?? `${gems ? '钻石' : '金币'} ${cost}`}`}>
+        {label ?? `${gems ? '💎' : '🪙'} ${formatNum(cost)}`}
+      </button>
+    </div>
+  );
+}
+
+function SkillCards({ state }: { state: TowerGameState }) {
+  const dps = state.getTotalDps();
+  return [...ACTIVE_SKILLS, ...HERO_BUFF_SKILLS].map((def) => {
+    const hero = 'buffTitle' in def;
+    const level = hero ? state.heroBuffLevels[def.id] : state.skillLevels[def.id];
+    const cost = skillUpgradeCost(level);
+    const maxed = level >= MAX_SKILL_LEVEL;
+    const multiplier = hero ? 0 : skillMultiplier(def.id, level);
+    return <MetaCard key={def.id} icon={hero
+      ? <img src={heroPortrait(def.heroId)} alt="" className="size-full object-cover" />
+      : <img src={`${import.meta.env.BASE_URL}assets/icons/skill_${def.id}.png`} alt="" />}
+      title={hero ? `${def.name} · ${def.buffTitle}` : def.name} level={level}
+      detail={hero ? <>{def.description}<br />持续 {buffDuration(def, level)} 秒 · 冷却 {Number((def.cooldownSec * (state.dailyMutator?.modifiers.cooldownMultiplier ?? 1)).toFixed(2))} 秒</>
+        : <>{def.id === 'barrage' ? '每次' : ''}伤害 {formatNum(dps * multiplier)} · ×{Number(multiplier.toFixed(2))} DPS<br />冷却 {Number(skillCooldown(def, level, state.relicLevels, state.activeChips, state.units, state.dailyMutator).toFixed(3))} 秒</>}
+      gems cost={cost} disabled={maxed || state.gems < cost} label={maxed ? '已满级' : undefined}
+      onClick={() => state.upgradeSkill(def.id)} />;
+  });
+}
+
+function PrestigeCard({ state }: { state: TowerGameState }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pending = computePendingPrestigeMedals(state);
+  const { atkMult, goldMult } = getPrestigeBonuses(state.prestigeMedals);
+  const locked = state.highestStageIndex < PRESTIGE_UNLOCK_STAGE_INDEX;
+  return <article className="mb-2 rounded-xl border border-amber-300/40 bg-linear-to-br from-amber-950/70 via-slate-900 to-cyan-950 p-3">
+    <div className="flex flex-wrap items-center justify-between gap-1">
+      <h3 className="text-sm font-black text-amber-100">🎖️ 战术重部署 · 军功转生</h3>
+      <span className="rounded-full bg-amber-300/10 px-2 py-1 text-[11px] font-bold text-amber-200">军功勋章 × {state.prestigeMedals}</span>
+    </div>
+    <p className="my-2 text-xs text-slate-200">永久加成　全队攻击 +{Math.round((atkMult - 1) * 100)}% · 金币 +{Math.round((goldMult - 1) * 100)}%</p>
+    <div className="flex flex-wrap items-center justify-between gap-1 border-t border-white/10 pt-2">
+      <div className="text-xs font-bold text-cyan-200">本次重部署可获 +{pending} 🎖️
+        <p className="mt-1 text-[10px] text-slate-400">{locked ? '最高防区达到港口 2-4 解锁' : !pending ? '本轮需通关 2-1 或更高防区' : `已重部署 ${state.prestigeCount} 次`}</p>
+      </div>
+      <button className="purchase" disabled={!pending} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>申请重部署</button>
+    </div>
+    <dialog ref={dialog} className="armory" aria-labelledby="prestige-title">
+      <div className="max-h-[86dvh] overflow-y-auto p-5 text-sm leading-6 text-slate-100">
+        <h2 id="prestige-title" className="text-lg font-black text-amber-100">确认战术重部署？</h2>
+        <p className="my-3 text-amber-200">获得 {pending} 枚军功勋章，永久增加全队攻击 {pending * 8}%、金币掉落 {pending * 6}%。</p>
+        <h3 className="font-black text-rose-300">重置本轮 · 回到老城 1-1</h3>
+        <p>金币变为 120，城墙和老司回到 1 级，其余小队重新招募。设施、芯片、终极能量和本局战绩清零，防线回满。</p>
+        <h3 className="mt-3 font-black text-emerald-300">永久保留</h3>
+        <p>钻石、武器、遗物和碎片、技能、天赋、成就、签到与悬赏、图鉴、漫画和精通奖励、最高防区、无尽解锁与纪录、累计战绩及全部设置。</p>
+        <p className="mt-3 text-xs text-rose-200">操作不可撤销，确认要开始新一轮防守吗？</p>
+        <div className="mt-4 grid grid-cols-2 gap-2 font-bold">
+          <button className="rounded-lg border border-white/30 py-2" onClick={() => dialog.current?.close()}>再想想</button>
+          <button className="rounded-lg bg-amber-300 py-2 text-amber-950" disabled={!pending || !!state.offline || !!state.activeStoryId}
+            onClick={() => { if (state.executePrestige()) dialog.current?.close(); }}>确认重部署</button>
+        </div>
+      </div>
+    </dialog>
+  </article>;
+}
+
+function TalentCards({ state }: { state: TowerGameState }) {
+  return TALENT_DEFS.map((def) => {
+    const level = state.talentLevels[def.id];
+    const cost = talentUpgradeCost(def, level);
+    const maxed = level >= MAX_TALENT_LEVEL;
+    const suffix = def.id === 'wallArmor' ? '' : '%';
+    return <MetaCard key={def.id} icon={def.icon} title={def.name} level={level}
+      detail={<>{def.effect} <b className="text-teal-200">+{level * def.step}{suffix}</b> · +{def.step}{suffix}/级</>}
+      gems={def.currency === 'gems'} cost={cost} disabled={maxed || state[def.currency] < cost}
+      label={maxed ? '已满级' : undefined} onClick={() => state.upgradeTalent(def.id)} />;
+  });
+}
+
+function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog: React.RefObject<HTMLDialogElement | null>; today: string }) {
+  const mutator = getDailyMutator(today);
+  return <dialog ref={dialog} className="armory stage-selector" aria-labelledby="stages-title"
+    onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+    <div className="max-h-[88dvh] overflow-y-auto p-4">
+      <div className="mb-4 flex items-center justify-between">
+        <h2 id="stages-title" className="text-lg font-black tracking-widest text-amber-100">选择防区</h2>
+        <StoryGallery state={state} />
+        <button className="size-8 rounded-full border border-white/20 text-xl" aria-label="关闭防区选择" onClick={() => dialog.current?.close()}>×</button>
+      </div>
+      <button className="abyss-card" disabled={!state.endlessUnlocked || !!state.endlessWave}
+        onClick={() => { state.enterEndless(); dialog.current?.close(); }}>
+        <span className="flex items-center justify-between gap-2 font-black text-violet-100">
+          <span>无尽深渊 · Endless</span><small className="text-amber-200">最高 {state.bestEndlessWave} 波</small>
+        </span>
+        <span className="mt-1 block text-xs text-violet-200">每 5 波挑战首领 · 首胜 +10 💎</span>
+        <span className="mt-2 block text-xs font-bold text-violet-100">今日异变　<span className="mutator-pill">{mutator.icon} {mutator.name}</span></span>
+        <span className="mt-1.5 block text-xs leading-relaxed text-violet-100">{mutator.description}</span>
+        <strong className="mt-3 block text-xs text-cyan-200">{!state.endlessUnlocked ? '🔒 通关 4-4 解锁' : state.endlessWave ? `战斗中 · 第 ${state.endlessWave} 波` : '进入深渊 · 从第 1 波开始  ▶'}</strong>
+      </button>
+      <p className="mt-4 text-xs font-bold text-slate-300">普通章节 · 切换防区从第一波开始</p>
+      {['老城', '港口', '炼油厂', '冰封水坝'].map((name, chapter) => <section className="mt-3" key={name}>
+        <h3 className="mb-1.5 text-xs font-bold text-amber-100">{name}</h3>
+        <div className="grid grid-cols-4 gap-2">
+          {STAGE_NAMES.slice(chapter * 4, chapter * 4 + 4).map((stage, offset) => {
+            const index = chapter * 4 + offset;
+            const locked = index > state.highestStageIndex;
+            return <button key={stage} disabled={locked} aria-label={stage} aria-current={!state.endlessWave && state.stageIndex === index ? 'step' : undefined}
+              className="rounded-md border border-teal-200/40 bg-teal-900/40 py-2 text-sm font-black text-teal-100 aria-current:bg-teal-200 aria-current:text-teal-950 disabled:border-white/10 disabled:bg-black/20 disabled:text-slate-500"
+              onClick={() => { state.teleport(index); dialog.current?.close(); }}>
+              {locked && <small>🔒 </small>}{chapter + 1}-{offset + 1}
+            </button>;
+          })}
+        </div>
+      </section>)}
+    </div>
+  </dialog>;
+}
+
+function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState; weapon: Weapon; equipped?: boolean }) {
+  const rarity = WEAPON_RARITIES[weapon.rarity];
+  const current = state.equippedWeapons[weapon.heroId];
+  const score = weaponPowerScore(weapon);
+  const difference = current ? score - weaponPowerScore(current) : 0;
+  const { gold, shards } = salvageValue(weapon);
+  return <article className="weapon-card" style={{ borderLeftColor: rarity.color }}>
+    {equipped && <img className="size-10 rounded-lg object-cover" src={heroPortrait(weapon.heroId)} alt="" />}
+    <div className="min-w-0 flex-1">
+      <h3 className="flex flex-wrap items-center gap-x-1.5 font-black" style={{ color: rarity.color }}>
+        <span className="weapon-grade">{rarity.label}</span>
+        {weapon.name}
+        <span className="text-[11px] text-slate-300">{heroNames[weapon.heroId]}</span>
+      </h3>
+      <div className="my-1 flex items-center gap-2 text-[11px] font-bold">
+        <span className="text-amber-200">评分 {score}</span>
+        {equipped ? <span className="text-teal-200">✓ 已装备</span> : !current ? <span className="text-teal-200">空槽</span>
+          : <span className={difference > 0 ? 'text-teal-200' : difference < 0 ? 'text-rose-300' : 'text-slate-400'}>
+            {difference > 0 ? `▲ ${difference}` : difference < 0 ? `▼ ${-difference}` : '同分'}
+          </span>}
+      </div>
+      <div className="weapon-affixes">{weapon.affixes.map(affix => <span key={affix.type}>{formatAffix(affix)}</span>)}</div>
+    </div>
+    {!equipped && <div className="weapon-actions">
+      <button className="purchase" aria-label={`装备 ${weapon.name} · ${heroNames[weapon.heroId]}`}
+        onClick={() => state.equipWeapon(weapon.id)}>装备</button>
+      <button className="weapon-salvage" onClick={() => state.salvageWeapon(weapon.id)}
+        aria-label={`分解 ${weapon.name} · ${gold} 金币${shards ? ` · ${shards} 碎片` : ''}`}>
+        分解 <span>🪙{gold}{shards > 0 && ` ◆${shards}`}</span>
+      </button>
+    </div>}
+  </article>;
+}
+
+function hasWeaponUpgrade(state: TowerGameState, hero: HeroId) {
+  const current = state.equippedWeapons[hero];
+  return state.weaponInventory.some(item => item.heroId === hero && (!current || weaponPowerScore(item) > weaponPowerScore(current)));
+}
+
+function WeaponArmory({ state, hero, selectHero }: {
+  state: TowerGameState; hero: HeroId | null; selectHero: (hero: HeroId | null) => void;
+}) {
+  const { equippedWeapons, weaponInventory } = state;
+  const inventory = hero ? weaponInventory.filter(item => item.heroId === hero) : weaponInventory;
+  const upgrades = new Set(UNIT_DEFS.filter(unit => hasWeaponUpgrade(state, unit.heroId)).map(unit => unit.heroId));
+  const current = hero && equippedWeapons[hero];
+  const details = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (current) details.current?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
+  return <section className="weapon-armory" aria-label="英雄武器库">
+    <div className="weapon-tools">
+      <button className="weapon-auto" disabled={!upgrades.size} onClick={state.autoEquipBestWeapons}>⚡ 一键最强换装</button>
+      <button className="weapon-salvage" disabled={!weaponInventory.length}
+        onClick={state.salvageUnusedWeapons}>♻️ 分解闲置装备</button>
+      <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST} title="随机锻造一件稀有或更高品质的武器"
+        onClick={() => { state.forgeWeapon(); selectHero(null); }}>🎲 锻造武器箱 ({FORGE_COST} 💎)</button>
+    </div>
+    {weaponInventory.length >= WEAPON_CAPACITY && <p className="text-center text-[11px] text-amber-200">背包已满 · 再获得武器将自动分解评分最低的一件</p>}
+    <div className="weapon-slots" role="group" aria-label="按英雄筛选武器">
+      <button aria-pressed={!hero} onClick={() => selectHero(null)}>
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z" />
+        </svg>全部
+      </button>
+      {UNIT_DEFS.map(({ heroId }) => {
+        const weapon = equippedWeapons[heroId];
+        const rarity = weapon && WEAPON_RARITIES[weapon.rarity];
+        return <button key={heroId} aria-pressed={hero === heroId} onClick={() => selectHero(heroId)}
+          aria-label={`${heroNames[heroId]} · ${weapon?.name ?? '未装备'}${upgrades.has(heroId) ? ' · 可提升' : ''}`}>
+          <img src={heroPortrait(heroId)} alt="" style={{ outline: rarity && `1px solid ${rarity.color}` }} />
+          <span>{heroNames[heroId]}</span>
+          <small style={{ color: rarity?.color }}>{weapon ? weapon.name : '未装备武器'}</small>
+          {weapon && <small style={{ color: rarity?.color }}>评分 {weaponPowerScore(weapon)}</small>}
+          {upgrades.has(heroId) && <b>↑</b>}
+        </button>;
+      })}
+    </div>
+    {current && <div ref={details}><WeaponCard state={state} weapon={current} equipped /></div>}
+    <h2 className="flex justify-between font-bold text-slate-300">
+      <span>背包 {weaponInventory.length}/{WEAPON_CAPACITY}{hero && ` · ${heroNames[hero]}`}</span>
+      <span className="text-slate-400">{hero ? '点击全部查看所有武器' : '点击头像查看词缀与备用武器'}</span>
+    </h2>
+    {!!inventory.length && <div className="weapon-grid">
+      {inventory.map(weapon => <WeaponCard key={weapon.id} state={state} weapon={weapon} />)}
+    </div>}
+    {!inventory.length && <p className="weapon-empty">
+      {hero ? `${heroNames[hero]}暂无备用武器` : '背包暂无武器'} · 击败首领或锻造必得稀有及以上武器
+    </p>}
+  </section>;
+}
+
+function RelicArmory({ state }: { state: TowerGameState }) {
+  return <section className="relic-armory" aria-labelledby="relic-title">
+    <div className="flex items-center justify-between text-sm font-black text-amber-100">
+      <h2 id="relic-title">传奇遗物军械库</h2>
+      <span className="text-xs text-amber-300">◆ 碎片 × {formatNum(state.relicShards)}</span>
+    </div>
+    <p className="mt-1 text-[11px] text-slate-300">击败首领必得 1 枚碎片 · 任选一种货币定向锻造</p>
+    {RELIC_DEFS.map(({ id, name, summary }) => {
+      const level = state.relicLevels[id];
+      const maxed = level >= MAX_RELIC_LEVEL;
+      const action = level ? '升级遗物' : '锻造';
+      return <article className="relic-card" key={id}>
+        <img className="size-13 self-center" src={`${import.meta.env.BASE_URL}assets/ash/relics/relic_${id}.png`} alt="" />
+        <div className="min-w-0 flex-1">
+          <h3 className="flex justify-between gap-1 text-[13px] font-black text-amber-100">{name}
+            <span className="text-xs text-amber-300">Lv.{level}/{MAX_RELIC_LEVEL}</span>
+          </h3>
+          <p className="my-1 text-[11px] text-slate-200">{level ? summary(level) : `锻造后：${summary(1)}`}</p>
+          {maxed ? <p className="py-1 text-xs font-bold text-amber-300">✦ 已满级</p> : <div className="grid grid-cols-2 gap-1.5">
+            <button className="reward-label" disabled={state.relicShards < RELIC_COST.shards}
+              aria-label={`${name} ${action} ${RELIC_COST.shards} 碎片`} onClick={() => state.upgradeRelic(id, 'shards')}>
+              {action} · {RELIC_COST.shards} 碎片</button>
+            <button className="purchase" data-gems="true" disabled={state.gems < RELIC_COST.gems}
+              aria-label={`${name} ${action} ${RELIC_COST.gems} 钻石`} onClick={() => state.upgradeRelic(id, 'gems')}>
+              {action} · {RELIC_COST.gems} 💎</button>
+          </div>}
+        </div>
+      </article>;
+    })}
+  </section>;
+}
+
+function ShopCards({ state, openMap }: { state: TowerGameState; openMap: () => void }) {
+  const full = state.breachHp >= state.breachMaxHp;
+  return <>
+    <MetaCard icon="🧰" title="紧急城墙维修包" detail={`立即修复至 ${state.breachMaxHp} 点防线`} gems cost={SHOP_COSTS.repair}
+      disabled={full || state.gems < SHOP_COSTS.repair} label={full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />
+    <MetaCard icon="🪙" title="战地金币箱" detail={`5 分钟驻守收益 · +${formatNum(chestGold(state))} 金币`} gems cost={SHOP_COSTS.chest}
+      disabled={state.gems < SHOP_COSTS.chest} onClick={() => state.buyItem('chest')} />
+    <MetaCard icon="⚡" title="极速双倍金币卡" detail="双倍掉落 +5 分钟 · 可叠加时长" gems cost={SHOP_COSTS.boost}
+      disabled={state.gems < SHOP_COSTS.boost} onClick={() => state.buyItem('boost')} />
+    <button className="meta-card w-full text-left" aria-haspopup="dialog" onClick={openMap}>
+      <span className="meta-icon">🗺️</span>
+      <span className="flex-1 text-[13px] font-black">章节快速传送<small className="block text-slate-400">已解锁 {state.highestStageIndex + 1}/{STAGE_NAMES.length} 关 · 无尽深渊</small></span>
+      <span className="text-xs font-bold text-cyan-200">选择防区 ▶</span>
+    </button>
+  </>;
+}
+
+function VolumeControls({ state }: { state: TowerGameState }) {
+  return <>
+    <label className="meta-card text-xs font-bold">战斗音量
+      <input type="range" min="0" max="1" step="0.05" value={state.volume} className="min-w-0 flex-1 accent-teal-300"
+        onChange={(event) => state.setSettings({ volume: event.target.valueAsNumber, muted: false })} />
+      <span className="w-9 text-right text-teal-200">{state.muted ? '静音' : `${Math.round(state.volume * 100)}%`}</span>
+    </label>
+    <div className="meta-card text-xs font-bold">
+      <button role="switch" aria-label="背景音乐" aria-checked={state.bgmEnabled} onClick={() => state.setSettings({ bgmEnabled: !state.bgmEnabled })}
+        className="shrink-0 rounded-full bg-black/40 px-2 py-2 text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
+        背景音乐 · {state.bgmEnabled ? '开' : '关'}
+      </button>
+      <input type="range" aria-label="背景音乐音量" min="0" max="1" step="0.05" value={state.bgmVolume}
+        className="min-w-0 flex-1 accent-teal-300" onChange={(event) => state.setSettings({ bgmVolume: event.target.valueAsNumber })} />
+      <span className="w-9 text-right text-teal-200">{Math.round(state.bgmVolume * 100)}%</span>
+    </div>
+  </>;
+}
+
+function AutoPickSwitch({ state }: { state: TowerGameState }) {
+  return <div className="auto-pick">
+    <div>自动选择芯片<small>优先装配高稀有度芯片，战斗不中断</small></div>
+    <button role="switch" aria-label="自动选择芯片" aria-checked={state.autoPickChips}
+      onClick={() => state.setAutoPickChips(!state.autoPickChips)}>{state.autoPickChips ? '已开启' : '已关闭'}</button>
+  </div>;
+}
+
+function AutoUpgradeSwitch({ state, compact = false }: { state: TowerGameState; compact?: boolean }) {
+  const enabled = state.autoUpgradeEnabled;
+  return <button type="button" role="switch" aria-label="自动强化" aria-checked={enabled}
+    title={`智能军需官 · 自动强化已${enabled ? '开启' : '关闭'}`}
+    className={compact ? 'defense-pill' : undefined}
+    onClick={() => state.setSettings({ autoUpgradeEnabled: !enabled })}>
+    {compact ? '🤖 自动强化' : enabled ? '已开启' : '已关闭'}
+  </button>;
+}
+
+function QuickGuide() {
+  return <details className="mb-3 rounded-xl border border-cyan-300/25 bg-cyan-950/30 px-3 text-xs text-slate-200">
+    <summary className="cursor-pointer py-3 text-sm font-bold text-cyan-100">⌨️ 操作与玩法速查</summary>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-cyan-200/15 py-3 [&_kbd]:font-bold [&_kbd]:text-cyan-200">
+      <dt><kbd>1/2/3</kbd></dt><dd>主动技能</dd>
+      <dt><kbd>Q/W/E</kbd></dt><dd>英雄大招</dd>
+      <dt><kbd>R</kbd></dt><dd>五雄合击 · 能量满时释放</dd>
+      <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
+      <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
+    </dl>
+    <ul className="space-y-1.5 border-t border-cyan-200/15 py-3 leading-relaxed [&_b]:text-amber-200">
+      <li><b>专属武器</b>　商店锻造，按英雄装备，闲置可分解。</li>
+      <li><b>传奇遗物</b>　用遗物碎片或钻石锻造，永久生效。</li>
+      <li><b>城防设施</b>　电网减速，副炮输出，无人机修墙。</li>
+      <li><b>无尽异变</b>　通关 4-4 后，去防区地图查看今日异变，按效果搭配芯片。</li>
+      <li><b>军功勋章</b>　在天赋页重部署，重置本轮防线。每枚勋章永久提升 8% 攻击和 6% 金币收益。</li>
+    </ul>
+  </details>;
+}
+
+function Settings({ state }: { state: TowerGameState }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [action, setAction] = useState<'export' | 'import' | 'reset' | 'confirm' | null>(null);
+  const [json, setJson] = useState('');
+  const [message, setMessage] = useState('');
+  const [open, setOpen] = useState(false);
+  const changeAction = (next: typeof action) => {
+    setAction(next);
+    setMessage('');
+    setJson('');
+  };
+  const copySave = async () => {
+    const snapshot = exportGame(state);
+    changeAction('export');
+    setJson(snapshot);
+    try {
+      await navigator.clipboard.writeText(snapshot);
+      setMessage('存档 JSON 已复制，请妥善保存。');
+    } catch {
+      setMessage('无法自动复制，请点选下方存档并手动复制。');
+    }
+  };
+  const restore = () => {
+    const next = action === 'import' ? importGame(json) : newGame();
+    if (!next) return setMessage('存档格式或数据无效，当前进度未更改。');
+    if (!state.restoreProgress(next)) return setMessage('无法写入本机存储，当前进度未更改。');
+    changeAction(null);
+    setMessage(action === 'import' ? '存档已恢复。' : '存档已重置。');
+  };
+  const button = 'rounded-lg border border-white/15 bg-white/5 px-2 py-2.5 text-xs font-bold active:bg-white/10';
+  return <>
+    <button type="button" aria-label="系统设置与存档管理" aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}
+      className="pointer-events-auto grid size-7 place-items-center rounded-full bg-slate-950/80 text-lg leading-none text-slate-100 ring-1 ring-cyan-100/30">⚙</button>
+    <dialog ref={dialog} className="armory pointer-events-auto" aria-labelledby="settings-title" onClose={() => { setOpen(false); changeAction(null); }}
+      onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+      <div className="max-h-[88dvh] overflow-y-auto overscroll-contain p-4 text-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <h2 id="settings-title" className="text-lg font-black tracking-wide text-amber-100">系统设置与存档管理</h2>
+          <button className="size-8 rounded-full border border-amber-200/30 bg-black/30 text-xl text-amber-100" aria-label="关闭设置"
+            onClick={() => dialog.current?.close()}>×</button>
+        </div>
+        {open && <><QuickGuide /><CareerProfile stats={state} /></>}
+        <div className="mt-4 mb-2 flex items-center justify-between font-bold">音效静音
+          <button role="switch" aria-label="音效静音" aria-checked={state.muted} onClick={() => state.setSettings({ muted: !state.muted })}
+            className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
+            {state.muted ? '🔇 已静音' : '🔊 未静音'}
+          </button>
+        </div>
+        <VolumeControls state={state} />
+        <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗
+          <button role="switch" aria-label="下次直接进入战斗" aria-checked={state.skipTitleSplash}
+            onClick={() => state.setSettings({ skipTitleSplash: !state.skipTitleSplash })}
+            className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
+            {state.skipTitleSplash ? '已开启' : '已关闭'}
+          </button>
+        </div>
+        <div className="mt-3 flex items-center justify-between font-bold">战术副官播报
+          <button role="switch" aria-label="战术副官播报" aria-checked={state.advisorEnabled}
+            onClick={() => state.setSettings({ advisorEnabled: !state.advisorEnabled })}
+            className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
+            {state.advisorEnabled ? '已开启' : '已关闭'}
+          </button>
+        </div>
+        <AutoPickSwitch state={state} />
+        <div className="auto-pick">
+          <div>🤖 自动强化 · 智能军需官<small>每 2.5 秒花金币强化一次，优先抢修危墙、招募英雄。</small></div>
+          <AutoUpgradeSwitch state={state} />
+        </div>
+        <h3 className="mt-4 mb-2 font-bold">画质档位</h3>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-black/35 p-1" role="group" aria-label="画质档位">
+          {(['smooth', 'high'] as const).map(graphicsQuality => <button key={graphicsQuality} aria-pressed={state.graphicsQuality === graphicsQuality}
+            className="rounded-md py-2 font-black text-slate-400 aria-pressed:bg-amber-200 aria-pressed:text-amber-950"
+            onClick={() => state.setSettings({ graphicsQuality })}>{graphicsQuality === 'smooth' ? '流畅省电' : '华丽全开'}</button>)}
+        </div>
+        <h3 className="mt-5 mb-2 border-t border-white/10 pt-4 font-bold">本机存档</h3>
+        <div className="grid grid-cols-2 gap-2 text-teal-100">
+          <button className={button} onClick={copySave}>导出存档 JSON</button>
+          <button className={button} onClick={() => changeAction('import')}>导入存档 JSON</button>
+        </div>
+        {(action === 'import' || action === 'export') && <>
+          <textarea key={action} className="mt-2 h-24 w-full resize-none select-text rounded-lg border border-white/20 bg-black/40 p-2 font-mono text-xs"
+            aria-label="存档 JSON" placeholder="在此粘贴存档 JSON" readOnly={action === 'export'} value={json}
+            onFocus={event => event.currentTarget.select()} onChange={event => { setJson(event.target.value); setMessage(''); }} />
+          {action === 'import' && <button className={`${button} w-full text-amber-200 disabled:opacity-50`} disabled={!json.trim()}
+            onClick={restore}>确认导入并覆盖当前进度</button>}
+        </>}
+        <p role="status" className="mt-2 text-center text-xs text-amber-200">{message}</p>
+        {action === 'reset' || action === 'confirm' ? <div className="mt-3 rounded-xl border border-rose-400/40 bg-rose-950/40 p-3 text-rose-200">
+          <p className="mb-2 text-xs">{action === 'reset' ? '将清除所有进度、成就和设置。是否继续？' : '最后确认：重置后无法撤销。'}</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button className={button} onClick={() => changeAction(null)}>取消</button>
+            {action === 'reset' ? <button className={button} onClick={() => changeAction('confirm')}>继续重置</button>
+              : <button className="rounded-lg bg-rose-700 py-2 font-bold text-white" onClick={restore}>确认清空</button>}
+          </div>
+        </div> : <button className="mt-2 w-full py-2 text-xs font-bold text-rose-300" onClick={() => changeAction('reset')}>重置全部存档</button>}
+        <footer className="mt-3 text-center text-[11px] tracking-wide text-slate-400">五雄末日高楼 v2.0</footer>
+      </div>
+    </dialog>
+  </>;
+}
+
+function facilityEffect(id: FacilityId, level: number) {
+  switch (id) {
+    case 'teslaGrid': {
+      const { interval, targets, damage, slowMs } = getFacilityStats(id, level);
+      return { brief: `电击×${targets}`, detail: `每 ${interval} 秒电击 ${targets} 个目标，各造成 ${damage} 点伤害并减速 ${slowMs / 1000} 秒` };
+    }
+    case 'sentryTurret': {
+      const { shotsPerSecond, damage } = getFacilityStats(id, level);
+      return { brief: `${shotsPerSecond}发/秒`, detail: `每秒发射 ${shotsPerSecond} 发，每发基础伤害 ${damage} 点` };
+    }
+    case 'repairDrone': {
+      const { interval, repairHp } = getFacilityStats(id, level);
+      return { brief: `每${interval}s修+${repairHp}`, detail: `每 ${interval} 秒修复 ${repairHp} 点防线` };
+    }
+  }
+}
+
+function FacilityPanel({ state }: { state: TowerGameState }) {
+  return <section className="facility-panel" aria-labelledby="facility-title">
+    <h2 id="facility-title">🏗️ 城防改装</h2>
+    {FACILITY_DEFS.map(def => {
+      const level = state.facilityLevels[def.id];
+      const maxed = level >= def.maxLevel;
+      const cost = facilityUpgradeCost(def, level);
+      const action = level ? '升级' : '解锁';
+      const effect = facilityEffect(def.id, Math.max(1, level));
+      return <article key={def.id} data-active={level > 0} title={`${def.name} · ${effect.detail}`}>
+        <h3>{def.icon} {def.shortName}</h3>
+        <small>{level ? `Lv.${level}/${def.maxLevel}` : '未装配'}</small>
+        <div aria-label={effect.detail}>{effect.brief}</div>
+        <button type="button" disabled={maxed || state.gold < cost}
+          aria-label={maxed ? `${def.shortName}已满级` : `${action}${def.shortName}，${cost} 金币`}
+          onClick={() => { if (state.upgradeFacility(def.id)) playSfx('wall'); }}>
+          {maxed ? '已满级' : `${action} 🪙${formatNum(cost)}`}
+        </button>
+      </article>;
+    })}
+  </section>;
+}
+
+function DamageMeter({ state }: { state: TowerGameState }) {
+  const squads = [
+    ...UNIT_DEFS.filter(def => state.units[def.id].unlocked),
+    ...FACILITY_DEFS.filter(def => def.id !== 'repairDrone' && state.facilityLevels[def.id] > 0)
+      .map(def => ({ ...def, color: def.id === 'teslaGrid' ? '#67e8f9' : '#fbbf24' })),
+    ...(state.unitDamageLog.ultimate > 0 ? [{ id: 'ultimate', icon: '⚡', shortName: '五雄合击', color: '#fde68a' }] : []),
+  ];
+  const total = squads.reduce((sum, def) => sum + (state.unitDamageLog[def.id] ?? 0), 0);
+  return <section id="damage-meter" aria-label="小队伤害占比" className="mb-2 rounded-xl border border-teal-300/25 bg-slate-950/70 px-3 py-2 text-xs">
+    <div className="flex items-center justify-between font-bold text-teal-100">
+      小队总伤害 · {formatNum(total)}
+      <button className="rounded-md bg-white/10 px-2 py-1 text-[11px]" onClick={state.resetDamageLog}>清零统计</button>
+    </div>
+    {squads.map(def => {
+      const damage = state.unitDamageLog[def.id] ?? 0;
+      const share = total ? damage / total * 100 : 0;
+      return <div key={def.id} className="mt-1.5 grid grid-cols-[auto_1fr_3rem_4.5rem] items-center gap-2 text-[11px] tabular-nums">
+        <span className="flex items-center gap-1" style={{ color: def.color }}>
+          {'heroId' in def ? <>
+            <img src={heroPortrait(def.heroId)} alt="" className="size-5 rounded-full object-cover" />
+            {def.name.split(' · ')[1]}
+          </> : `${def.icon} ${def.shortName}`}
+        </span>
+        <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+          <div className="h-full rounded-full transition-[width]" style={{ background: def.color, width: `${share}%` }} />
+        </div>
+        <span className="text-right text-slate-300">{share.toFixed(1)}%</span>
+        <b className="text-right" title={String(damage)}>{formatNum(damage)}</b>
+      </div>;
+    })}
+  </section>;
+}
+
+function BossCutIn({ chapter }: { chapter: number }) {
+  const boss = BOSS_DEFS[chapter];
+  return <div className="boss-cut-in pointer-events-none" role="status"
+    onAnimationEnd={() => useTowerStore.setState({ bossCutIn: undefined })}>
+    <img src={bossArt(boss.id)} alt="" />
+    <div className="relative">
+      <span className="bg-red-700 px-2 py-0.5 text-[2.8cqw] tracking-[.24em] text-white">首领降临</span>
+      <strong className="my-1 block text-[6.5cqw] leading-tight text-amber-50">{boss.name}</strong>
+      <span className="text-[3.2cqw] tracking-widest text-rose-200">{boss.subtitle}</span>
+    </div>
+  </div>;
+}
+
+function BossCodex({ state }: { state: TowerGameState }) {
+  return <div className="mt-3 space-y-3 overflow-y-auto overscroll-contain">
+    {BOSS_DEFS.map(({ id, name, subtitle, lore, escorts }, index) => {
+      const count = state.bossDefeatCounts[id];
+      const seen = state.encounteredBosses.includes(id);
+      const claimed = state.claimedBossCodex.includes(id);
+      return <article key={id} className="overflow-hidden rounded-xl border border-amber-100/20 bg-black/25 text-xs">
+        <div className="relative">
+          <img src={bossArt(id)} alt={name} width="630" height="420"
+            className={`w-full ${count ? '' : seen ? 'brightness-65 saturate-50' : 'brightness-30 grayscale'}`} />
+          <span className="absolute top-2 left-2 rounded bg-black/75 px-2 py-1 font-black text-amber-100">
+            0{index + 1} ／ {count ? `击败 ${count} 次` : seen ? '已遭遇 · 击败 0 次' : '未遭遇 · 击败 0 次'}
+          </span>
+          <h3 className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black to-transparent px-3 pt-10 pb-2 font-bold text-rose-200">
+            <strong className="text-base text-amber-50">{name}</strong> · {subtitle}
+          </h3>
+        </div>
+        <div className="space-y-2 p-3 text-slate-300">
+          <p>{lore}</p>
+          <p><b className="text-rose-300">50% 生命狂暴</b> · 移速提升 35%，召来{escorts}。</p>
+          <button className="reward-label w-full" disabled={!canClaimBossCodex(state, id)}
+            aria-label={`${name} 首杀图鉴奖励${claimed ? '已领取' : ` +${CODEX_REWARD} 钻石`}`}
+            onClick={() => { if (state.claimBossCodex(id)) playSfx('coin'); }}>
+            {claimed ? '✓ 首杀图鉴奖励已领取' : `${count ? '领取' : ''}首杀图鉴奖励 +${CODEX_REWARD} 💎`}
+          </button>
+        </div>
+      </article>;
+    })}
+  </div>;
+}
+
+function DailyBounties({ state }: { state: TowerGameState }) {
+  const chestReady = canClaimBountyChest(state);
+  return <div className="space-y-2 overflow-y-auto overscroll-contain pt-3">
+    <p className="text-center text-xs text-slate-300">每日战术悬赏 · 本地时间 0 点重置</p>
+    {BOUNTIES.map(def => {
+      const progress = state.dailyBountyProgress[def.id];
+      const claimed = state.claimedBounties.includes(def.id);
+      const ready = canClaimBounty(state, def.id);
+      return <div key={def.id} className="achievement" data-ready={ready}>
+        <div className="min-w-0 flex-1">
+          <div className="flex justify-between font-bold text-amber-100">{def.name}
+            <span className="font-mono text-slate-300">{progress}/{def.target}</span>
+          </div>
+          <div className="my-1 text-[11px] text-slate-300">{def.description}</div>
+          <div className="mb-1 h-1 overflow-hidden rounded-full bg-black/50">
+            <div className="h-full bg-amber-300" style={{ width: `${progress / def.target * 100}%` }} />
+          </div>
+          <span className="text-amber-200">{def.gold > 0 && `🪙 +${def.gold}　`}</span>
+          <span className="text-violet-200">💎 +{def.gems}</span>
+        </div>
+        <button className="reward-label w-16" disabled={!ready} aria-label={`${def.name} ${claimed ? '已领取' : '领取'}`}
+          onClick={() => { if (state.claimBounty(def.id)) playSfx('coin'); }}>
+          {claimed ? '已领取' : ready ? '领取' : '进行中'}
+        </button>
+      </div>;
+    })}
+    <div className="achievement" data-ready={chestReady}>
+      <img className="size-8" src={`${import.meta.env.BASE_URL}assets/icons/event_gift.png`} alt="" />
+      <div className="min-w-0 flex-1">
+        <strong className="text-amber-200">每日悬赏终极宝箱</strong>
+        <div className="my-1 text-[11px] text-slate-300">领取全部悬赏解锁 · {state.claimedBounties.length}/{BOUNTIES.length}</div>
+        遗物碎片 +{BOUNTY_CHEST.relicShards}　💎 +{BOUNTY_CHEST.gems}
+      </div>
+      <button className="reward-label w-16" disabled={!chestReady} onClick={() => { if (state.claimBountyChest()) playSfx('level'); }}>
+        {state.claimedBountyChest ? '已开启' : chestReady ? '开宝箱' : '未解锁'}
+      </button>
+    </div>
+  </div>;
+}
+
+const activityPages = ['7日补给', '每日悬赏', '永久成就', '首领图鉴', '收藏大师'] as const;
+
+function Armory({ state, today }: { state: TowerGameState; today: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [page, setPage] = useState<typeof activityPages[number] | null>(null);
+  const supplyReady = canClaimSupply(state, today);
+  const achievements = ACHIEVEMENT_DEFS.map((def) => {
+    const progress = achievementProgress(state, def);
+    const claimed = state.claimedAchievements.includes(def.id);
+    return { def, progress, claimed, ready: !claimed && progress >= def.target };
+  });
+  const achievementReady = achievements.some((item) => item.ready);
+  const codexReady = BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id));
+  const bountyReady = canClaimBountyChest(state) || BOUNTIES.some(({ id }) => canClaimBounty(state, id));
+  const mastery = getCollectionMastery(state);
+  const readyPages = {
+    '7日补给': supplyReady, '每日悬赏': bountyReady, '永久成就': achievementReady, '首领图鉴': codexReady,
+    '收藏大师': mastery.tiers.some(tier => tier.claimable),
+  };
+  const bonus = Math.round((achievementMultiplier(state.claimedAchievements) - 1) * 100);
+  return <>
+    <button className="armory-badge" aria-haspopup="dialog" onClick={() => {
+      setPage(codexReady ? '首领图鉴' : activityPages.find(name => readyPages[name]) ?? '7日补给');
+      dialog.current?.showModal();
+    }}>
+      <img src={`${import.meta.env.BASE_URL}assets/icons/event_gift.png`} alt="" className="size-8 [image-rendering:pixelated]" /> 军备活动
+      {Object.values(readyPages).some(Boolean) && <span className="reward-dot"><span className="sr-only">有奖励可领</span></span>}
+    </button>
+    <dialog ref={dialog} className="armory" aria-labelledby="armory-title" onClose={() => setPage(null)}
+      onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+      <div className="flex max-h-[88dvh] flex-col p-4">
+        <button className="absolute top-3 right-3 size-8 rounded-full border border-amber-200/30 bg-black/30 text-xl text-amber-100"
+          aria-label="关闭军备活动" onClick={() => dialog.current?.close()}>×</button>
+        <h2 id="armory-title" className="text-center text-xl font-black tracking-widest text-amber-100">军备活动</h2>
+        <div className="mt-1 mb-3 text-center text-xs font-bold text-amber-300" aria-live="polite">
+          永久全队攻击 · 成就 +{bonus}% <span className="text-cyan-200">· 收藏 +{mastery.attackPercent}%</span>
+        </div>
+        <div className="grid shrink-0 grid-cols-5 gap-1 rounded-lg bg-black/35 p-1" role="group" aria-label="活动分类">
+          {activityPages.map(name => <button key={name} aria-pressed={page === name}
+            className="relative min-h-10 rounded-md text-[clamp(10px,3.5vw,12px)] font-black whitespace-nowrap text-slate-400 aria-pressed:bg-amber-200 aria-pressed:text-amber-950"
+            onClick={() => setPage(name)}>{name}
+            {readyPages[name] && <span className="reward-dot" />}
+          </button>)}
+        </div>
+        {page === '每日悬赏' && <DailyBounties state={state} />}
+        {page === '首领图鉴' && <BossCodex state={state} />}
+        {page === '收藏大师' && <section className="min-h-0 space-y-3 overflow-y-auto overscroll-contain pt-3 tabular-nums" aria-label="图鉴收藏大师">
+          <div className="rounded-xl border border-cyan-200/25 bg-gradient-to-br from-cyan-900/50 to-slate-950/70 p-3">
+            <div className="flex items-baseline justify-between">
+              <h3 className="text-sm font-black text-cyan-100">🏆 图鉴收藏大师 <span className="text-xs text-slate-300">{mastery.collected}/{mastery.total}</span></h3>
+              <strong className="text-xl text-cyan-200">{mastery.percent}%</strong>
+            </div>
+            <div className="relative mt-2 h-2 overflow-hidden rounded-full bg-black/50" role="progressbar" aria-label="图鉴收藏进度" aria-valuenow={mastery.percent}>
+              <div className="h-full bg-gradient-to-r from-teal-500 to-cyan-200" style={{ width: `${mastery.percent}%` }} />
+              {mastery.tiers.map(tier => <span key={tier.percent} className="absolute inset-y-0 w-0.5 bg-slate-950/70" style={{ left: `${tier.percent}%` }} />)}
+            </div>
+            <dl className="mt-3 grid grid-cols-3 gap-1.5 text-xs text-slate-300">
+              {mastery.pillars.map(item => <div key={item.name} className="flex justify-between rounded bg-black/25 p-1.5">
+                <dt>{item.name}</dt><dd className={item.collected === item.total ? 'text-amber-200' : 'text-cyan-100'}>{item.collected}/{item.total}</dd>
+              </div>)}
+            </dl>
+          </div>
+          <p className="text-center text-xs text-slate-300">每档永久提升 <strong className="text-amber-200">5% 全队攻击力</strong> · 最高 +25%</p>
+          <div className="grid grid-cols-5 gap-1 text-xs font-bold">
+            {mastery.tiers.map(({ percent, gems, shards, claimed, claimable }) => {
+              const status = claimed ? '已领取' : claimable ? '领取' : '未解锁';
+              return <button key={percent} disabled={!claimable} aria-label={`收藏大师 ${percent}% ${status}，${gems} 钻石${shards ? `，${shards} 遗物碎片` : ''}`}
+                className={`flex flex-col items-center gap-2 rounded-lg border py-2 ${claimed ? 'border-teal-300/30 bg-teal-900/25 text-teal-200' :
+                  claimable ? 'border-amber-300 bg-amber-900/40 text-amber-100' : 'border-white/10 bg-black/20 text-slate-400'}`}
+                onClick={() => { if (state.claimMasteryTier(percent)) playSfx('coin'); }}>
+                <strong className="text-sm">{percent}%</strong>
+                <span className="text-cyan-100">💎{gems}</span>
+                <span className={claimable ? 'rounded bg-amber-300 px-2 py-1 text-amber-950' : 'py-1'}>{status}</span>
+              </button>;
+            })}
+          </div>
+          <p className="text-center text-xs text-amber-200">集齐全部图鉴，100% 档额外获得 1 枚遗物碎片</p>
+        </section>}
+        {page === '7日补给' && <div className="overflow-y-auto">
+          <p className="my-3 text-center text-xs text-slate-300">每日可领一次 · 漏签不重置 · 已领 {state.claimedSupplyDays}/7</p>
+          <div className="grid grid-cols-3 gap-2">
+            {DAILY_SUPPLY_DAYS.map((reward, index) => {
+              const claimed = index < state.claimedSupplyDays;
+              const next = index === state.claimedSupplyDays;
+              const ready = next && supplyReady;
+              return <button key={index} className="supply-crate" data-claimed={claimed} disabled={!ready}
+                onClick={() => { if (state.claimSupply()) { playSfx('coin'); dialog.current?.close(); } }}>
+                <strong className="text-amber-100">第 {index + 1} 天</strong>
+                <span className="text-amber-300">🪙 {reward.gold}</span>
+                <span className="text-violet-200">💎 {reward.gems}</span>
+                <span className="reward-label">{claimed ? '✓ 已领取' : ready ? '立即领取' : next ? '明日可领' : '未解锁'}</span>
+              </button>;
+            })}
+          </div>
+        </div>}
+        {page === '永久成就' && <>
+          <p className="my-3 text-center text-xs text-slate-300">每项永久提升 3% 攻击 · 已领 {state.claimedAchievements.length}/{achievements.length}</p>
+          <div className="space-y-2 overflow-y-auto overscroll-contain">
+            {achievements.map(({ def, progress, claimed, ready }) => {
+              const offset = def.metric === 'highestStageIndex' ? 1 : 0;
+              const unlocked = claimed || ready;
+              const badge = unlocked ? def.badge.unlocked : def.badge.locked;
+              return <div key={def.id} className="achievement" data-ready={ready}>
+                <img src={`${import.meta.env.BASE_URL}assets/ash/achievements/${badge}`} alt={unlocked ? '已解锁' : '未解锁'}
+                  className="size-10 shrink-0 object-contain" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex justify-between text-xs font-black text-amber-100">{def.name}
+                    <span className="font-mono text-slate-300">{Math.min(progress, def.target) + offset}/{def.target + offset}</span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-slate-300">{def.description}</p>
+                  <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-black/60">
+                    <div className="h-full bg-amber-300" style={{ width: `${Math.min(1, (progress + offset) / (def.target + offset)) * 100}%` }} />
+                  </div>
+                </div>
+                <button className="reward-label w-20" disabled={!ready} aria-label={`${def.name} ${claimed ? '已领取' : `领取 ${def.gems} 钻石`}`}
+                  onClick={() => { if (state.claimAchievement(def.id)) playSfx('coin'); }}>
+                  {claimed ? '✓ 已领取' : `${ready ? '领取 ' : ''}💎 ${def.gems}`}
+                </button>
+              </div>;
+            })}
+          </div>
+        </>}
+      </div>
+    </dialog>
+  </>;
+}
+
+const rarityNames = { common: '普通', rare: '稀有', epic: '史诗' };
+
+function ChipInventory({ state }: { state: TowerGameState }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return <>
+    <button className="defense-pill" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+      <span className="defense-icon">🧬 </span>芯片 <span className="defense-count">×{state.activeChips.length}</span>
+    </button>
+    <dialog ref={dialog} className="armory tactical-dialog" aria-labelledby="chips-title"
+      onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+      <section>
+        <button className="tactical-close" aria-label="关闭芯片列表" onClick={() => dialog.current?.close()}>×</button>
+        <h2 id="chips-title">本局战术芯片 · ×{state.activeChips.length}</h2>
+        <p>同名效果合计 · 重整或切换防区后清空</p>
+        {!state.activeChips.length && <div className="chip-empty">通关常规防区或每守住 3 波无尽尸潮，<br />即可从空投中挑选一枚芯片。</div>}
+        {TACTICAL_CHIPS.map(chip => {
+          const count = state.activeChips.filter(id => id === chip.id).length;
+          return count ? <div key={chip.id} className="chip-row" data-rarity={chip.rarity}>
+            <span>{chip.icon}</span><div><b>{chip.name} ×{count}</b><small>{chipSummary(chip.id, count)}</small></div>
+          </div> : null;
+        })}
+        <AutoPickSwitch state={state} />
+      </section>
+    </dialog>
+  </>;
+}
+
+function ChipChoices({ state }: { state: TowerGameState }) {
+  return <>
+    <h2 id="battle-title">空投战术芯片 · 三选一</h2>
+    <p>战斗已暂停 · 选择一枚芯片，立即投入战斗</p>
+    {state.chipOptions.map(id => {
+      const chip = chipById(id);
+      const count = state.activeChips.filter(active => active === id).length;
+      return <button key={id} className="chip-row" data-rarity={chip.rarity} onClick={() => state.pickChip(id)}>
+        <span>{chip.icon}</span>
+        <div><b>{chip.name}</b><em>{rarityNames[chip.rarity]}</em>{count > 0 && <strong>已有 ×{count}</strong>}
+          <small>{chip.description}</small></div>
+      </button>;
+    })}
+    <AutoPickSwitch state={state} />
+  </>;
+}
+
+function DefeatDebrief({ state, stageName }: { state: TowerGameState; stageName: string }) {
+  const mvp = calculateMvp(state.runDamageLog);
+  return <>
+    <h2 id="battle-title">防线失守 · 战地复盘</h2>
+    <p>本局战绩　/　{stageName}{!state.endlessWave && ` · 第 ${state.waveIndex + 1} 波`}</p>
+    <div className="mvp-strip">
+      {mvp && <img src={heroPortrait(mvp.heroId)} alt={mvp.name} />}
+      <div><small>本局 MVP 英雄</small><b>{mvp?.name ?? '暂无小队伤害记录'}</b></div>
+      {mvp && <div className="ml-auto text-right"><small>伤害占比</small><b>{mvp.share}%</b></div>}
+    </div>
+    <dl className="battle-results">
+      <div><dt>本局击杀</dt><dd>{formatNum(state.runKills)}</dd></div>
+      <div><dt>击败首领</dt><dd>{state.runBossKills}</dd></div>
+      <div><dt>装配芯片</dt><dd>{state.activeChips.length}</dd></div>
+    </dl>
+    <div className="battle-advice"><b>智能战术建议</b>{getDefeatAdvice(state)}</div>
+    <button className="rally" onClick={state.restartGame}>立即重整再战</button>
+    {!!state.endlessWave && <button className="mt-3 w-full py-1 text-sm font-bold text-cyan-200"
+      onClick={() => state.teleport(state.stageIndex)}>返回常规防区</button>}
+  </>;
+}
+
+function whenDialogsClosed(open: () => void) {
+  const check = () => {
+    if (document.querySelector('dialog[open]')) return;
+    document.removeEventListener('close', check, true);
+    open();
+  };
+  document.addEventListener('close', check, true);
+  check();
+  return () => document.removeEventListener('close', check, true);
+}
+
+function BattleDialog({ state, stageName }: { state: TowerGameState; stageName: string }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    if (!dialog.current?.open) return whenDialogsClosed(() => dialog.current?.showModal());
+  }, []);
+  return <>
+    <button className="battle-resume" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+      {state.gameOver ? '防线失守 · 查看复盘' : '战斗暂停 · 选择芯片'}
+    </button>
+    <dialog ref={dialog} className="armory tactical-dialog" data-defeat={state.gameOver} aria-labelledby="battle-title">
+      <section>
+        <button className="tactical-close" aria-label={state.gameOver ? '收起战报' : '收起芯片选择'} onClick={() => dialog.current?.close()}>×</button>
+        {state.gameOver ? <DefeatDebrief state={state} stageName={stageName} /> : <ChipChoices state={state} />}
+      </section>
+    </dialog>
+  </>;
+}
+
+function UltimatePill({ state }: { state: TowerGameState }) {
+  const charge = `${Math.round(state.ultimateEnergy / ULTIMATE_MAX_ENERGY * 100)}%`;
+  const ready = state.ultimateEnergy >= ULTIMATE_MAX_ENERGY;
+  return <button type="button" className="ultimate-pill" aria-keyshortcuts="R"
+    title={`五雄合击 · 能量 ${charge} · 全屏打击，冰冻 2 秒，防线 +2 · R`}
+    aria-label={`五雄合击，${ready ? '可释放' : `能量 ${charge}`}`}
+    disabled={!ready || state.gameOver || !!state.activeStoryId || !!state.chipOptions.length}
+    onClick={state.castUltimate}>
+    <span className="ultimate-fill" style={{ width: charge }} />
+    {ready ? '⚡ 五雄合击!' : <><span>⚡ {charge}</span><small>合击 · R</small></>}
+  </button>;
+}
+
+function cycleSpeed(state: TowerGameState) {
+  state.setGameSpeed(state.gameSpeed === 1 ? 2 : state.gameSpeed === 2 ? 3 : 1);
+}
+
+export default function App(): ReactElement {
+  const stageDialog = useRef<HTMLDialogElement>(null);
+  const openMap = () => stageDialog.current?.showModal();
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const gameRef = useRef<Phaser.Game | null>(null);
+  const state = useTowerStore();
+  const [now, setNow] = useState(() => Date.now());
+  const today = localDateKey(new Date(now));
+  const { titleSplashOpen, refreshBounties } = state;
+  const claimButton = useRef<HTMLButtonElement>(null);
+  const pendingStory = !titleSplashOpen && !state.offline && !state.activeStoryId && nextStory(state);
+  useLayoutEffect(() => {
+    if (!state.offline) return;
+    document.querySelectorAll<HTMLDialogElement>('.game-shell dialog[open]').forEach(dialog => dialog.close());
+    claimButton.current?.focus();
+  }, [state.offline]);
+  useLayoutEffect(() => {
+    if (pendingStory) return whenDialogsClosed(state.openStory);
+  }, [pendingStory, state.openStory]);
+  const [showDamage, setShowDamage] = useState(false);
+  const [tab, setTab] = useState<Tab>('防守');
+  const [shopPage, setShopPage] = useState<typeof shopPages[number]>(shopPages[0]);
+  const [weaponHero, setWeaponHero] = useState<HeroId | null>(null);
+  const tutorial = getTutorialStep(state);
+  const guidedUnit = tutorial === 1 ? 'rifleman' : tutorial === 2 ? 'shotgunner' : null;
+  const guidedPurchase = useRef<HTMLButtonElement>(null);
+  const endless = state.endlessWave ? endlessWaveConfig(state.endlessWave) : null;
+  const chapter = (endless?.chapter ?? Math.floor(state.stageIndex / 4)) + 1;
+
+  useEffect(() => {
+    const splash = new Image();
+    splash.src = bossArt(BOSS_DEFS[chapter - 1].id);
+  }, [chapter]);
+
+  useEffect(() => {
+    if (!titleSplashOpen) syncBgm(chapter, state.bgmEnabled, state.bgmVolume);
+  }, [chapter, state.bgmEnabled, state.bgmVolume, titleSplashOpen]);
+
+  useEffect(() => { refreshBounties(); }, [today, refreshBounties]);
+
+  useEffect(() => () => stopBgm(), []);
+
+  useEffect(() => {
+    if (tab === '防守' && !showDamage) guidedPurchase.current?.scrollIntoView({ block: 'nearest' });
+  }, [guidedUnit, tab, showDamage, titleSplashOpen]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key === 'Escape' && event.repeat) {
+        event.preventDefault();
+        return;
+      }
+      if (document.querySelector('dialog[open]')) return;
+      const current = useTowerStore.getState();
+      if (event.key === 'Escape') {
+        if (current.offline) current.claimOffline();
+        else if (!current.titleSplashOpen) setShowDamage(false);
+        return;
+      }
+      if (current.titleSplashOpen || current.offline || current.activeStoryId || current.gameOver || current.chipOptions.length || nextStory(current)) return;
+      if (event.target instanceof HTMLElement && (event.target.matches('input,textarea,select') || event.target.isContentEditable)) return;
+      const key = event.key.toLowerCase();
+      const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
+      const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
+      if (!skill && !buff && key !== ' ' && key !== 'r') return;
+      event.preventDefault();
+      if (event.repeat) return;
+      if (skill) current.castSkill(skill.id);
+      else if (buff) current.castHeroBuff(buff.id);
+      else if (key === ' ') cycleSpeed(current);
+      else if (key === 'r') current.castUltimate();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    setSfxMuted(state.muted);
+    setSfxVolume(state.volume);
+  }, [state.muted, state.volume]);
+
+  useEffect(() => {
+    if (!viewportRef.current || gameRef.current) return;
+    gameRef.current = createTowerGame(viewportRef.current);
+    return () => {
+      gameRef.current?.destroy(true);
+      gameRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    let hiddenAt = document.hidden ? Date.now() : 0;
+    const save = () => {
+      if (!hiddenAt) useTowerStore.getState().save();
+    };
+    const visibility = () => {
+      if (document.hidden) {
+        save();
+        hiddenAt = Date.now();
+      } else if (hiddenAt) {
+        useTowerStore.getState().resume(hiddenAt);
+        hiddenAt = 0;
+      }
+    };
+    const autosave = window.setInterval(save, 10_000);
+    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      window.clearInterval(timer);
+      window.clearInterval(autosave);
+      window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, []);
+
+  const stageName = endless ? `无尽 第 ${state.endlessWave} 波` : STAGE_NAMES[state.stageIndex];
+  const supplyBonus = offlineSupplyBonus(state.offline?.seconds ?? 0);
+  const notice = state.notices.find(item => item.expiresAt > now);
+  const toast = state.toast && state.toast.expiresAt > now ? state.toast : null;
+  const advisor = toast ?? (notice && broadcasts[notice.event]);
+  const totalDps = state.getTotalDps();
+  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals);
+  const wallMaxed = state.wallLevel >= MAX_WALL_LEVEL;
+  const wallCost = wallUpgradeCost(state.wallLevel);
+  const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > now && buff.id !== 'overdrive');
+  const overdrive = state.activeBuffs.find(buff => buff.id === 'overdrive' && buff.expiresAt > now);
+  const boostLeft = Math.max(0, Math.ceil((state.goldBoostUntil - now) / 1000));
+  const questDone = state.questKills >= state.questTarget;
+  const { bossHud } = state;
+  const compactBossHud = state.wallLevel >= 8;
+  const bonus = comboBonus(state.comboCount);
+
+  return (
+    <div className="grid h-dvh place-items-center overflow-hidden bg-[#090d14] text-zinc-100">
+      {/* 9:16 Portrait Mobile Game Shell (centered cleanly on desktop, full-width on phone!) */}
+      <div className="game-shell" data-title={titleSplashOpen} inert={!!state.offline}>
+        {!titleSplashOpen && !state.offline && <>
+          <StageSelector state={state} dialog={stageDialog} today={today} />
+          <StoryPanel state={state} />
+        </>}
+        {/* TOP BATTLE ARENA HALF */}
+        <div className="battle-arena relative aspect-[440/430] w-full shrink-0 overflow-hidden bg-[#17212b]">
+          <div ref={viewportRef} className="h-full w-full [&>canvas]:!h-full [&>canvas]:!w-full" />
+          {!titleSplashOpen && <>
+          {state.bossCutIn && <BossCutIn key={state.bossCutIn.startedAt} chapter={state.bossCutIn.chapter} />}
+          {state.breachHp <= 6 && <div className="danger-vignette pointer-events-none absolute inset-0" aria-hidden="true" />}
+          {advisor && (toast || !state.bossCutIn) && <div key={toast?.expiresAt ?? notice?.expiresAt} className="advisor-toast pointer-events-none" role="status"
+            style={{ top: bossHud ? 117 : 72 }} data-supply={advisor.portrait.startsWith('whale')}>
+            <img src={`${import.meta.env.BASE_URL}assets/ash/advisor/${advisor.portrait}.png`} alt="" />
+            <div><strong>{advisor.portrait.startsWith('whale') ? '鲸鱼补给官' : '龙娘副官'}</strong>{advisor.message}</div>
+          </div>}
+          {overdrive && <div className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-full border border-cyan-300 bg-slate-950/90 px-2 py-1 text-xs font-black text-cyan-200">
+            ⚡ {overdrive.title} · {Math.ceil((overdrive.expiresAt - now) / 1000)}s
+          </div>}
+          {state.comboCount >= 10 && state.comboExpiresAt > now && <div
+            className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-orange-300/80 bg-gradient-to-r from-red-950/95 to-orange-900/95 px-3 py-1 text-xs font-black text-amber-100 shadow-[0_0_16px_#ff731877]"
+            style={advisor ? { bottom: 42 } : { top: bossHud ? 114 : 72 }}>
+            <span className="inline-block motion-safe:animate-pulse">🔥</span> {state.comboCount} 连杀
+            {bonus > 0 && <span className="ml-2 text-amber-300">金币 +{bonus}%</span>}
+            <span className="absolute inset-0 rounded-full ring-2 ring-amber-300/50 motion-safe:animate-pulse" />
+          </div>}
+          {bossHud && (
+            <div className="boss-hud pointer-events-none absolute left-1/2 top-[68px] z-20 -translate-x-1/2" data-compact={compactBossHud}>
+              <div className="flex items-center justify-between gap-2 text-xs leading-4">
+                <strong className={bossHud.enraged ? 'text-rose-300' : 'text-amber-100'}>{bossHud.enraged ? '💢 狂暴冲锋' : bossHud.name}</strong>
+                <span className="font-pixel text-amber-200">
+                  {compactBossHud ? `${Math.ceil(bossHud.hp / bossHud.maxHp * 100)}%` : `${formatNum(bossHud.hp)} / ${formatNum(bossHud.maxHp)}`}
+                </span>
+              </div>
+              <div role="progressbar" aria-label={bossHud.name} aria-valuemin={0} aria-valuemax={bossHud.maxHp}
+                aria-valuenow={bossHud.hp} className="mt-1 h-2 overflow-hidden rounded-sm bg-black ring-1 ring-amber-400/60">
+                <div className="h-full origin-left bg-gradient-to-b from-rose-300 via-red-500 to-red-800 transition-transform duration-100"
+                  style={{ transform: `scaleX(${bossHud.hp / bossHud.maxHp})` }} />
+              </div>
+            </div>
+          )}
+
+          {/* Top-Left Currency + Quest HUD */}
+          <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-start gap-1.5 pl-2.5 pt-2">
+            <div className="battle-wallet flex items-center gap-1.5">
+              {!state.offline && <Settings state={state} />}
+              <div className="flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-0.5 text-sm font-black text-amber-300 ring-1 ring-amber-300/30">
+                <span>🪙</span>
+                <span className="font-pixel">{formatNum(state.gold)}</span>
+              </div>
+              <div className="flex items-center gap-1 rounded-full bg-black/55 px-2 py-0.5 text-xs font-bold text-purple-200 ring-1 ring-purple-300/25">
+                <span>💎</span>
+                <span className="font-pixel">{formatNum(state.gems)}</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => state.claimQuest()}
+              className={
+                'pointer-events-auto flex items-center rounded-lg border py-1 text-[10px] font-bold backdrop-blur-xs transition ' +
+                (state.wallLevel >= 9 && !advisor ? 'absolute left-[1%] top-[38%] w-[15%] flex-col text-center ' : 'gap-2 px-2 ') +
+                (questDone
+                  ? 'animate-pulse border-emerald-400 bg-emerald-900/75 text-emerald-100'
+                  : 'border-white/15 bg-black/45 text-zinc-200')
+              }
+            >
+              <span>📋 击杀 {state.questKills}/{state.questTarget}</span>
+              <span className="text-purple-300">{questDone ? '领取 +6💎' : '+6💎'}</span>
+            </button>
+          </div>
+
+          {/* Top-Right Stage, Wave Dots, Zombie Counter & 2x Speed */}
+          <div className="absolute right-2.5 top-2 z-30 flex flex-col items-end gap-1">
+            <button className="battle-map rounded border border-amber-200/40 bg-black/65 px-2 py-0.5 text-xs font-black text-amber-100" aria-haspopup="dialog" onClick={openMap}>🗺 {stageName} ▾</button>
+            <div className="flex items-center gap-2 rounded bg-black/50 px-2 py-0.5 text-[11px]">
+              {endless && state.dailyMutator ? <button className="mutator-pill" aria-haspopup="dialog" onClick={openMap}
+                title={state.dailyMutator.description}>{endless.boss && '💀 '}{state.dailyMutator.icon} {state.dailyMutator.name}</button> : <div className="flex items-center gap-1">
+                {[0, 1, 2, 3, 4].map((idx) => (
+                  <span
+                    key={idx}
+                    className={
+                      idx === 4
+                        ? state.waveIndex === 4
+                          ? 'text-xs text-rose-400'
+                          : 'text-xs text-zinc-500'
+                        : 'inline-block h-2 w-2 rounded-full ' + (idx <= state.waveIndex ? 'bg-emerald-400' : 'bg-zinc-600')
+                    }
+                  >
+                    {idx === 4 ? '💀' : ''}
+                  </span>
+                ))}
+              </div>}
+              <span className="font-mono font-bold text-emerald-300">🧟 {state.zombiesRemaining}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => cycleSpeed(state)} title="切换战斗速度 · 空格键" aria-keyshortcuts="Space"
+              className={
+                'rounded-md border px-2 py-0.5 text-xs font-black transition ' +
+                (state.gameSpeed > 1
+                  ? 'border-emerald-300 bg-emerald-600/80 text-white'
+                  : 'border-zinc-600 bg-black/60 text-zinc-300')
+              }
+            >
+              ▶▶ ×{state.gameSpeed}
+            </button>
+          </div>
+
+          {!state.offline && <Armory state={state} today={today} />}
+
+          {/* Active Hero Buff Floating Banner (like 「一路碾压 0:13」!) */}
+          {activeBanners.length > 0 && (
+            <div className="pointer-events-none absolute top-1/2 left-[56%] z-30 flex w-max -translate-x-1/2 flex-col gap-1">
+              {activeBanners.slice(-2).map((b) => {
+                const sec = Math.max(0, Math.ceil((b.expiresAt - now) / 1000));
+                return (
+                  <div
+                    key={b.id}
+                    className="flex items-center gap-2 rounded-full border-2 bg-[#1a152e]/90 px-3 py-1 text-xs font-black shadow-xl"
+                    style={{ borderColor: b.color }}
+                  >
+                    <img src={heroPortrait(b.heroId)} alt="" className="h-6 w-6 rounded-full object-cover" />
+                    <span className="text-white">{b.title}</span>
+                    <span className="font-mono text-amber-200">0:{String(sec).padStart(2, '0')}</span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {!state.offline && !pendingStory && !state.activeStoryId && (state.gameOver || state.chipOptions.length > 0) &&
+            <BattleDialog key={state.gameOver ? 'defeat' : 'chips'} state={state} stageName={stageName} />}
+          </>}
+        </div>
+
+        {titleSplashOpen ? !state.offline && <TitleSplash state={state} chapter={chapter} /> : <>
+        {/* FULL-WIDTH RED BREACH DIVIDER BAR (20 / 20) */}
+        <div className="relative flex h-5 w-full shrink-0 items-center justify-center bg-zinc-900">
+          <div
+            className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-700 via-rose-500 to-red-500 transition-all duration-300"
+            style={{ width: `${(state.breachHp / state.breachMaxHp) * 100}%` }}
+          />
+          <span className="relative z-10 font-pixel text-xs text-white drop-shadow">
+            🧱 {state.breachHp} / {state.breachMaxHp}
+          </span>
+        </div>
+
+        {/* LOWER MANAGEMENT & UPGRADE PANEL */}
+        <div className="flex min-h-0 flex-1 flex-col px-2.5 pt-2">
+          <div className="flex min-h-7 shrink-0 flex-wrap items-center justify-between gap-1" data-defense={tab === '防守'}>
+            {tab !== '商店' && <h2 className="text-base font-black">{tab} <span className="ml-1 font-mono text-xs text-slate-400" title="密集尸潮持续输出估算，含暴击、穿透、溅射增幅与处决">DPS <b className="text-amber-200">{formatNum(totalDps)}</b></span></h2>}
+            {tab === '防守' && <>
+              <button aria-label="伤害占比" aria-expanded={showDamage} aria-controls="damage-meter" onClick={() => setShowDamage(!showDamage)}
+                title="伤害占比" className="defense-pill">📊</button>
+              <ChipInventory state={state} />
+              <SynergyPanel state={state} />
+              <AutoUpgradeSwitch state={state} compact />
+            </>}
+            {tab === '防守' ? <div className="buy-mode" role="group" aria-label="小队升级数量">
+              {([1, 10, 'max'] as const).map((mode) => <button key={mode} aria-pressed={mode === state.buyMode}
+                onClick={() => state.setBuyMode(mode)}>{mode === 'max' ? 'MAX' : `×${mode}`}</button>)}
+            </div> : tab === '商店' ? <div className="shop-pages" role="group" aria-label="商店分类">
+              {shopPages.map(page => <button key={page} aria-pressed={shopPage === page}
+                onClick={() => { setShopPage(page); setWeaponHero(null); }}>{page}</button>)}
+            </div> : <span className="text-[11px] font-bold text-slate-400">
+              {tab === '技能' ? '钻石升级 · 下次施放生效' : '永久提升 · 全队共享'}
+            </span>}
+          </div>
+
+          <div className="quick-cast" data-armory={tab === '商店' && shopPage === shopPages[0]}>
+            <button
+              type="button"
+              onClick={state.toggleAutoCast}
+              className={
+                'flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border text-[10px] font-black leading-tight transition ' +
+                (state.autoCast
+                  ? 'border-emerald-400/70 bg-emerald-950/60 text-emerald-200'
+                  : 'border-zinc-600 bg-zinc-800/80 text-zinc-400')
+              }
+            >
+              <span>自动</span>
+              <span>{state.autoCast ? '开启' : '关闭'}</span>
+            </button>
+
+            <div className="flex items-center gap-1.5">
+              {ACTIVE_SKILLS.map((sk, index) => {
+                const cd = Math.max(0, Math.ceil(((state.skillCooldowns[sk.id] ?? 0) - now) / 1000));
+                return (
+                  <button
+                    key={sk.id}
+                    type="button"
+                    disabled={cd > 0}
+                    onClick={() => state.castSkill(sk.id)}
+                    title={`${sk.description} · ${index + 1}`} aria-keyshortcuts={String(index + 1)}
+                    className={
+                      'relative flex h-11 w-11 items-center justify-center rounded-lg border-2 text-lg transition ' +
+                      (cd > 0
+                        ? 'border-zinc-700 bg-zinc-900/90 opacity-60'
+                        : 'border-sky-300/70 bg-gradient-to-b from-sky-500/40 to-blue-900/70 shadow hover:brightness-110 active:scale-95')
+                    }
+                  >
+                    <img src={`${import.meta.env.BASE_URL}assets/icons/skill_${sk.id}.png`} alt={sk.name}
+                      className="size-full rounded-md [image-rendering:pixelated]" />
+                    {cd > 0 && (
+                      <span className="absolute inset-0 grid place-items-center rounded-md bg-black/65 font-pixel text-xs text-white">
+                        {cd}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              {HERO_BUFF_SKILLS.map((hb, index) => {
+                const cd = Math.max(0, Math.ceil(((state.heroCooldowns[hb.id] ?? 0) - now) / 1000));
+                return (
+                  <button
+                    key={hb.id}
+                    type="button"
+                    disabled={cd > 0}
+                    onClick={() => state.castHeroBuff(hb.id)}
+                    title={`${hb.name} · ${hb.buffTitle}：${hb.description} · 持续 ${buffDuration(hb, state.heroBuffLevels[hb.id])} 秒 · ${'QWE'[index]}`}
+                    aria-keyshortcuts={'QWE'[index]}
+                    className="relative h-11 w-11 overflow-hidden rounded-full border-2 transition active:scale-95"
+                    style={{ borderColor: cd > 0 ? '#52525b' : hb.color }}
+                  >
+                    <img src={heroPortrait(hb.heroId)} alt={hb.name} className="h-full w-full object-cover" />
+                    {cd > 0 && (
+                      <span className="absolute inset-0 grid place-items-center bg-black/65 font-mono text-xs font-black text-white">
+                        {cd}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <UltimatePill state={state} />
+          </div>
+
+          {tutorial && tab === '防守' && <aside className="guide" aria-label="新手战术指引">
+            <span aria-live="polite">{TUTORIAL_STEPS[tutorial]}</span>
+            <button onClick={state.skipTutorial}>跳过</button>
+          </aside>}
+          {/* Scrollable Upgrade Cards: Wall + 5 Hero/Soldier Squads */}
+          <div key={`${tab}-${showDamage}-${shopPage}`} className="card-list">
+            {tab === '技能' && <SkillCards state={state} />}
+            {tab === '天赋' && <><PrestigeCard state={state} /><TalentCards state={state} /></>}
+            {tab === '商店' && <>
+              {shopPage === shopPages[0] && <WeaponArmory state={state} hero={weaponHero} selectHero={setWeaponHero} />}
+              {shopPage === shopPages[1] && <RelicArmory state={state} />}
+              {shopPage === shopPages[2] && <><ShopCards state={state} openMap={openMap} /><VolumeControls state={state} /></>}
+            </>}
+            {tab === '防守' && <>
+            {showDamage && <DamageMeter state={state} />}
+            {/* Wall Container Upgrade Card */}
+            <div className="meta-card">
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="flex h-11 w-11 flex-col items-center justify-center rounded-lg border border-slate-600 bg-[#1a2028] text-xs font-black text-amber-200">
+                  <span>🏗️</span>
+                  <span className="text-[9px] text-zinc-400">{state.wallLevel}级</span>
+                </div>
+                <div>
+                  <div className="text-sm font-black text-white">
+                    集装箱城墙 <span className="text-xs font-bold text-amber-300">高 {wallHeightMeters(state.wallLevel).toFixed(1)} 米</span>
+                  </div>
+                  <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-zinc-400">
+                    <span className="rounded border border-cyan-300/35 bg-cyan-300/10 px-1 font-bold text-cyan-200">
+                      {['民用铁皮箱', '军工装甲堡垒', '赛博高能要塞'][getWallVisualTier(state.wallLevel) - 1]}
+                    </span>叠高并修复 +2 防线
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={wallMaxed || state.gold < wallCost}
+                onClick={() => state.upgradeWall()}
+                className="purchase"
+              >
+                {wallMaxed ? '已满级' : `🪙 ${formatNum(wallCost)}`}
+              </button>
+            </div>
+
+            <FacilityPanel state={state} />
+
+            {/* 5 Squad Cards */}
+            {UNIT_DEFS.map((def) => {
+              const u = state.units[def.id];
+              const quote = computeBulkUnitUpgrade(def, u.level, state.gold, state.buyMode);
+              const cost = quote.levels ? quote.cost : unitUpgradeCost(def, u.level);
+              const attack = unitAttack(def, u, stats);
+              const weapon = state.equippedWeapons[def.heroId];
+              const canAfford = u.unlocked ? quote.canAfford : state.gold >= def.unlockCost;
+              return (
+                <div key={def.id} className="meta-card flex-wrap" data-guided={def.id === guidedUnit}>
+                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <div className="relative shrink-0">
+                      <img
+                        src={heroPortrait(def.heroId)}
+                        alt={def.name}
+                        className="h-11 w-11 rounded-lg border border-slate-600 bg-zinc-950 object-cover"
+                      />
+                      {u.unlocked && (
+                        <>
+                          <span className="absolute -left-1 -top-1 whitespace-nowrap rounded bg-zinc-950 px-1 font-mono text-[9px] font-black text-cyan-300 ring-1 ring-cyan-400/40">
+                            {['Ⅰ', 'Ⅱ', 'Ⅲ', 'Ⅳ'][getProjectileVisualTier(u.level) - 1]}阶
+                          </span>
+                          <span className="absolute -bottom-1 -right-1 rounded bg-zinc-950 px-1 font-mono text-[9px] font-black text-amber-300 ring-1 ring-amber-400/40">
+                            {u.level}级
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-sm font-black" style={{ color: def.color }}>
+                          {def.name}
+                        </span>
+                        {u.unlocked && <span className="text-[10px] font-bold text-zinc-300">{u.count}人</span>}
+                      </div>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-zinc-400">
+                        <span className="text-amber-300">{'★'.repeat(u.stars)}</span>
+                        <span>每秒 {(def.fireRate * Math.max(1, u.count) * attack.rate).toFixed(1)} 发</span>
+                        <span className="text-rose-300">
+                          伤害 {attack.pellets > 1 ? `${attack.pellets}×` : ''}
+                          {formatNum(attack.damage)}
+                        </span>
+                        <span>暴伤 ×{Number(attack.critDamage.toFixed(2))}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!canAfford}
+                    ref={def.id === guidedUnit ? guidedPurchase : null}
+                    onClick={() => state.upgradeUnit(def.id)}
+                    className="purchase"
+                  >
+                    {u.unlocked ? <>{quote.levels > 1 && <small className="block">+{quote.levels} 级</small>}🪙 {formatNum(cost)}</> : `解锁 ${formatNum(def.unlockCost)}`}
+                  </button>
+                  {u.unlocked && weapon && <button className="weapon-shortcut" style={{ color: WEAPON_RARITIES[weapon.rarity].color }}
+                    aria-label={`${heroNames[def.heroId]} · ${weapon.name} · 打开武器库`}
+                    onClick={() => { setWeaponHero(def.heroId); setShopPage(shopPages[0]); setTab('商店'); }}>
+                    <span>⚔️ {WEAPON_RARITIES[weapon.rarity].label}·{weapon.name}</span>
+                    <span>{hasWeaponUpgrade(state, def.heroId) ? '↑ 可提升' : '武器库'} ›</span>
+                  </button>}
+                  <div className="relative grid w-full grid-cols-3 gap-1">
+                    {UNIT_TRAITS[def.id].map((trait) => <button key={trait.level} className="trait-pill" data-active={u.level >= trait.level}
+                      aria-label={`Lv.${trait.level} ${trait.name} · ${u.level >= trait.level ? '已解锁' : '未解锁'} · ${trait.description}`}>
+                      <span className="font-mono">Lv.{trait.level}</span> {trait.name}
+                      <span className="trait-tip" role="tooltip">{trait.name} · {trait.description}</span>
+                    </button>)}
+                  </div>
+                </div>
+              );
+            })}
+            </>}
+          </div>
+        </div>
+        <nav className="bottom-nav" aria-label="防线管理">
+          {tabs.map((item) => item === '×2狂热' ? (
+            <button key={item} className="frenzy" disabled={boostLeft > 0} onClick={state.activateGoldBoost} title="开启 3 分钟双倍金币掉落">
+              <strong>×2狂热</strong><small>{boostLeft > 0 ? clock(boostLeft) : '双倍金币'}</small>
+            </button>
+          ) : (
+            <button key={item} aria-current={tab === item ? 'page' : undefined} onClick={() => setTab(item)}>
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+                <path d={icons[item]} />
+              </svg>
+              {item}
+            </button>
+          ))}
+        </nav>
+        </>}
+      </div>
+      {state.offline && <div className="settlement" role="dialog" aria-modal="true" aria-labelledby="settlement-title">
+        <div className="max-h-[94dvh] overflow-y-auto">
+          <div className="flex items-center justify-center gap-3 text-left">
+            <img className="size-20 object-contain" src={`${import.meta.env.BASE_URL}assets/ash/advisor/whale_happy.png`} alt="鲸鱼补给官" />
+            <div>
+              <p className="text-xs font-bold tracking-widest text-teal-200">鲸鱼补给官 · {stageName}</p>
+              <h2 id="settlement-title" className="mt-1 text-xl font-black text-white">离线坚守战报</h2>
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-slate-300">坚守 {formatOfflineDuration(state.offline.seconds)} · 最多结算 8 小时</p>
+          <dl className="my-4 grid grid-cols-2 divide-x divide-white/10 rounded-xl bg-black/30 py-3 text-xs text-slate-300">
+            <div><dt>获得金币</dt><dd className="mt-1 text-lg font-black text-amber-300">🪙 +{formatNum(state.offline.gold)}</dd></div>
+            <div><dt>预计击杀丧尸</dt><dd className="mt-1 text-lg font-black text-cyan-200">{formatNum(state.offline.estimatedKills)} 只</dd></div>
+          </dl>
+          <div className="mb-4 text-sm font-bold text-violet-200">钻石合计 +{state.offline.gems} 💎
+            {supplyBonus > 0 && <p className="mt-1 text-xs text-teal-200">已含满 1 小时战备补给 +{supplyBonus} 💎</p>}
+          </div>
+          <button ref={claimButton} className="w-full rounded-xl bg-amber-300 py-3 font-black text-amber-950 active:scale-95" onClick={state.claimOffline}>一键领取</button>
+        </div>
+      </div>}
+    </div>
+  );
+}

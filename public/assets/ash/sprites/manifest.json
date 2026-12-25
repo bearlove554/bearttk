@@ -1,0 +1,105 @@
+{
+  "heroes": {
+    "yanxiong": {
+      "file": "hero_yanxiong_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 4
+    },
+    "laopeng": {
+      "file": "hero_laopeng_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 6
+    },
+    "laosi": {
+      "file": "hero_laosi_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 4
+    },
+    "xiaoshuo": {
+      "file": "hero_xiaoshuo_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 4
+    },
+    "wangmengxin": {
+      "file": "hero_wangmengxin_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 4
+    }
+  },
+  "portraits": {
+    "yanxiong": "portrait_yanxiong_hd.png",
+    "laopeng": "portrait_laopeng_hd.png",
+    "laosi": "portrait_laosi_hd.png",
+    "xiaoshuo": "portrait_xiaoshuo_hd.png",
+    "wangmengxin": "portrait_wangmengxin_hd.png"
+  },
+  "mobs": {
+    "walker": {
+      "file": "mob_walker_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 6
+    },
+    "runner": {
+      "file": "mob_runner_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 6
+    },
+    "brute": {
+      "file": "mob_brute_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 6
+    },
+    "shield": {
+      "file": "mob_shield_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 6
+    },
+    "spitter": {
+      "file": "mob_spitter_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 6
+    },
+    "flyer": {
+      "file": "mob_flyer_hd.webp",
+      "frameWidth": 96,
+      "frameHeight": 96,
+      "frames": 6
+    }
+  },
+  "bosses": {
+    "ch1": {
+      "file": "boss_ch1_hd.webp",
+      "frameWidth": 144,
+      "frameHeight": 144,
+      "frames": 4
+    },
+    "ch2": {
+      "file": "boss_ch2_hd.webp",
+      "frameWidth": 144,
+      "frameHeight": 144,
+      "frames": 4
+    },
+    "ch3": {
+      "file": "boss_ch3_hd.webp",
+      "frameWidth": 144,
+      "frameHeight": 144,
+      "frames": 4
+    },
+    "ch4": {
+      "file": "boss_ch4_hd.webp",
+      "frameWidth": 144,
+      "frameHeight": 144,
+      "frames": 4
+    }
+  }
+}

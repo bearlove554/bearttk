@@ -1,0 +1,864 @@
+import { create } from 'zustand';
+import {
+  ACTIVE_SKILLS,
+  HERO_BUFF_SKILLS,
+  UNIT_DEFS,
+  unitAttack,
+  SHOP_COSTS, TALENT_DEFS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, buffDuration, combatStats,
+  computeBulkUnitUpgrade, computeBulkWallUpgrade, goldMultiplier, maxBreach, skillCooldown, skillUpgradeCost,
+  talentUpgradeCost, unitAtLevel, type BuyMode, type ShopItem, type TalentId, type SkillId, type BuffId,
+  type ActiveSkillDef,
+  type HeroActiveBuffDef,
+} from '@/data/towerData';
+
+import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
+import { getCollectionMastery } from '@/data/collectionMastery';
+import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
+import { calculateOfflineEarnings, defenseGold, loadGame, newGame, saveGame, type Progress } from '@/engine/save';
+import { playSfx } from '@/engine/sfx';
+import { battleWave, BOSS_INTERVAL, FINAL_STAGE } from '@/data/stages';
+import { getDailyMutator, type DailyMutator } from '@/data/mutators';
+import { STORY_COMICS, nextStory, storyUnlocked, type StoryId } from '@/data/storyComics';
+import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_STEP, type BossId, type RelicId } from '@/data/relics';
+import { scheduleNotice, type Broadcast, type Notice } from '@/data/advisors';
+import { chipBonuses, chipById, pickBestChip, rollChipOptions, type ChipId } from '@/data/tacticalChips';
+import { advanceTutorial } from '@/data/tutorial';
+import { chargeUltimateEnergy, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
+import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
+import { synergyBonuses } from '@/data/synergies';
+import {
+  addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons,
+  WEAPON_RARITIES, type Weapon,
+} from '@/data/weapons';
+import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
+import { computePendingPrestigeMedals, PRESTIGE_RUN_CLEAR_INDEX } from '@/data/prestige';
+
+export type UnitState = Progress['units'][string];
+type DropPoint = { x: number; y: number };
+
+export interface ActiveBuffBanner {
+  id: string;
+  heroId: string;
+  title: string;
+  color: string;
+  expiresAt: number;
+}
+
+export interface TowerGameState extends Progress {
+  titleSplashOpen: boolean;
+  dailyMutator: DailyMutator | null;
+  activeStoryId: StoryId | null;
+  storyReplay: boolean;
+  openStory: (id?: StoryId) => boolean;
+  closeStory: () => void;
+  claimStoryReward: (id: StoryId) => boolean;
+  startDefense: () => void;
+  refreshBounties: () => void;
+  claimBounty: (id: BountyId) => boolean;
+  claimBountyChest: () => boolean;
+  comboCount: number;
+  comboExpiresAt: number;
+  unitDamageLog: Record<string, number>;
+  buyMode: BuyMode;
+  offline: ReturnType<typeof offlineReward>;
+  waveIndex: number; // 0..4 (4 dots + 1 boss skull)
+  zombiesRemaining: number;
+  eliteGemClaimed: boolean;
+  bossHud?: { name: string; hp: number; maxHp: number; enraged: boolean };
+  bossCutIn?: { chapter: number; startedAt: number };
+  encounterBoss: (chapter: number) => void;
+  claimBossCodex: (id: BossId) => boolean;
+  upgradeRelic: (id: RelicId, currency: keyof typeof RELIC_COST) => boolean;
+  notices: Notice[];
+  toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
+  advisorCooldowns: Partial<Record<Broadcast, number>>;
+  broadcast: (event: Broadcast) => void;
+  openDrop: (automatic: boolean, point?: DropPoint) => string;
+  forgeWeapon: () => boolean;
+  equipWeapon: (id: string) => boolean;
+  salvageWeapon: (id: string) => boolean;
+  autoEquipBestWeapons: () => boolean;
+  salvageUnusedWeapons: () => boolean;
+  enterEndless: () => void;
+  breachHp: number; // 20 / 20
+  breachMaxHp: number;
+  skillCooldowns: Record<ActiveSkillDef['id'], number>; // expiresAt ms
+  heroCooldowns: Record<HeroActiveBuffDef['id'], number>; // expiresAt ms
+  activeBuffs: ActiveBuffBanner[];
+  gameOver: boolean;
+  engine: {
+    onWeaponDrop?: (weapon: Weapon, point?: DropPoint) => void;
+    onSkill?: (skillId: ActiveSkillDef['id']) => void;
+    onHeroBuff?: (buffId: BuffId) => void;
+    onUltimate?: () => void;
+    onWallUpgraded?: () => void;
+    onUnitsChanged?: () => void;
+    onRestart?: () => void;
+    onResetDamage?: () => void;
+  };
+
+  registerEngine: (engine: TowerGameState['engine']) => void;
+  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
+  restoreProgress: (progress: Progress) => boolean;
+  addUnitDamage: (damage: Record<string, number>) => void;
+  resetDamageLog: () => void;
+  setGameSpeed: (speed: Progress['gameSpeed']) => void;
+  setAutoPickChips: (enabled: boolean) => void;
+  pickChip: (id: ChipId) => boolean;
+  skipTutorial: () => void;
+  toggleAutoCast: () => void;
+  activateGoldBoost: () => void;
+  claimQuest: () => void;
+  claimSupply: () => boolean;
+  claimAchievement: (id: string) => boolean;
+  claimMasteryTier: (percent: number) => boolean;
+  addGoldAndKill: (gold: number, countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean) => number;
+  restoreBreach: (amount?: number) => void;
+  save: () => void;
+  resume: (since: number) => void;
+  claimOffline: () => void;
+  setBuyMode: (mode: BuyMode) => void;
+  upgradeSkill: (id: SkillId | BuffId) => void;
+  upgradeTalent: (id: TalentId) => void;
+  buyItem: (item: ShopItem) => void;
+  teleport: (stage: number) => void;
+  setWaveProgress: (waveIndex: number, zombiesRemaining: number) => void;
+  setBossHud: (bossHud: TowerGameState['bossHud']) => void;
+  advanceStage: (point?: DropPoint) => void;
+  damageBreach: (amount?: number) => void;
+  runAutoUpgrade: () => boolean;
+  upgradeWall: (automatic?: boolean) => boolean;
+  upgradeFacility: (id: FacilityId) => boolean;
+  upgradeUnit: (unitId: string, automatic?: boolean) => boolean;
+  castUltimate: () => boolean;
+  castSkill: (skillId: ActiveSkillDef['id']) => boolean;
+  castHeroBuff: (heroBuffId: HeroActiveBuffDef['id']) => boolean;
+  getTotalDps: () => number;
+  restartGame: () => void;
+  executePrestige: () => boolean;
+}
+
+function combatBlocked(state: TowerGameState) {
+  return state.titleSplashOpen || state.activeStoryId || state.gameOver || state.offline || state.chipOptions.length;
+}
+
+function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null) {
+  const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, Date.now(), state.relicLevels,
+    state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals);
+  let total = 0;
+  for (const def of UNIT_DEFS) {
+    const unit = state.units[def.id];
+    if (!unit.unlocked) continue;
+    const attack = unitAttack(def, unit, stats);
+    const expected = attack.damage + attack.critChance * (Math.round(attack.damage * attack.critDamage) - attack.damage);
+    const sustainedDamage = expected * attack.corrosion / (0.6 + 0.4 / attack.execute);
+    const coverage = def.splashRadius ? attack.splash / def.splashRadius : 1;
+    total += sustainedDamage * coverage * (1 + attack.pierce) * attack.pellets * def.fireRate * unit.count * attack.rate;
+  }
+  return Math.round(total);
+}
+
+const rewardGold = (state: Progress, amount: number) =>
+  Math.round(amount * goldMultiplier(state.talentLevels, undefined, state.equippedWeapons, state.prestigeMedals));
+
+export const canClaimBossCodex = (state: Progress, id: BossId) =>
+  state.bossDefeatCounts[id] > 0 && !state.claimedBossCodex.includes(id);
+
+function offlineReward(state: Progress, savedAt: number) {
+  const reward = calculateOfflineEarnings(savedAt, totalDps(state), state.stageIndex);
+  if (!reward.seconds) return null;
+  const { goldScale } = battleWave(state.stageIndex, 0, state.endlessWave);
+  const estimatedKills = Math.floor(reward.gold / (10 * goldScale));
+  return { ...reward, estimatedKills, gold: rewardGold(state, reward.gold) };
+}
+
+export function chestGold(state: TowerGameState) {
+  return rewardGold(state, defenseGold(300, state.getTotalDps(), state.stageIndex));
+}
+
+export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 25 : kills >= 20 ? 10 : 0;
+const COMBO_WINDOW = 4500;
+const emptyCombo = { comboCount: 0, comboExpiresAt: 0 };
+let comboTimer: ReturnType<typeof setTimeout> | undefined;
+
+function supplyToast(message: string) {
+  return { message, portrait: 'whale_excited' as const, expiresAt: Date.now() + 3000 };
+}
+
+function salvageRewards(state: Progress, weapons: Weapon[], message: string) {
+  const { gold, shards } = salvageUnusedWeapons(weapons);
+  return {
+    gold: state.gold + gold, relicShards: state.relicShards + shards,
+    toast: supplyToast(`${message} · +${gold} 金币 · +${shards} 遗物碎片`),
+  };
+}
+
+function weaponReward(state: Progress, weapon: Weapon, forged = false) {
+  const { weaponInventory, salvaged } = addWeapon(state, weapon);
+  const forgedName = `锻造获得 ${WEAPON_RARITIES[weapon.rarity].label}·${weapon.name}`;
+  const rewards = salvaged ? salvageRewards(state, [salvaged],
+    `${forged ? `${forgedName} · ` : ''}背包已满，自动分解${salvaged.name}`) : {};
+  return { weaponInventory, ...(forged && { gems: state.gems - FORGE_COST, toast: supplyToast(forgedName) }), ...rewards };
+}
+
+function tutorialUpdate(state: Progress, event: 'cast' | 'skip') {
+  const { tutorialDone, rewardGems } = advanceTutorial(state, event);
+  if (!rewardGems) return { tutorialDone };
+  return {
+    tutorialDone, gems: state.gems + rewardGems,
+    toast: supplyToast(`指引完成！新手军备津贴 +${rewardGems} 💎`),
+  };
+}
+
+function applyChip(state: TowerGameState, id: ChipId, automatic: boolean) {
+  const chip = chipById(id);
+  const breachMaxHp = state.breachMaxHp + (chip.effects.wallHp ?? 0);
+  return {
+    activeChips: [...state.activeChips, id], chipOptions: [],
+    breachMaxHp, breachHp: Math.min(breachMaxHp, state.breachHp + (chip.repair ?? 0)),
+    gems: state.gems + (chip.gems ?? 0),
+    toast: supplyToast(`${automatic ? '自动装配' : '已装配'} ${chip.icon} ${chip.name} · ${chip.description}`),
+  };
+}
+
+function battleMaxHp(state: Progress) {
+  return maxBreach(state.talentLevels, state.relicLevels) + chipBonuses(state.activeChips).wallHp;
+}
+
+function initialBattle(progress: Progress) {
+  const maxHp = battleMaxHp(progress);
+  return {
+    ...progress,
+    dailyMutator: progress.endlessWave ? getDailyMutator(localDateKey()) : null,
+    activeStoryId: null,
+    storyReplay: false,
+    ...emptyCombo,
+    toast: null,
+    notices: [],
+    advisorCooldowns: {},
+    unitDamageLog: {},
+    offline: null,
+    buyMode: 1 as const,
+    waveIndex: 0,
+    zombiesRemaining: 45,
+    eliteGemClaimed: false,
+    bossHud: undefined,
+    bossCutIn: undefined,
+    breachHp: maxHp,
+    breachMaxHp: maxHp,
+    skillCooldowns: { missile: 0, lightning: 0, barrage: 0 },
+    heroCooldowns: { yanxiong: 0, laosi: 0, laopeng: 0 },
+    activeBuffs: [],
+    gameOver: false,
+  };
+}
+
+const { savedAt, ...progress } = loadGame();
+export const useTowerStore = create<TowerGameState>((set, get) => ({
+  ...initialBattle(progress),
+  titleSplashOpen: !progress.skipTitleSplash,
+  offline: offlineReward(progress, savedAt),
+  engine: {},
+
+  startDefense: () => {
+    if (!get().titleSplashOpen) return;
+    get().claimOffline();
+    set({ titleSplashOpen: false });
+  },
+  openStory: id => {
+    const state = get();
+    if (state.titleSplashOpen || state.offline || state.activeStoryId) return false;
+    const comic = id ? STORY_COMICS.find(entry => entry.id === id) : nextStory(state);
+    if (!comic || !storyUnlocked(state, comic)) return false;
+    set({
+      activeStoryId: comic.id, storyReplay: !!id,
+      seenStoryIds: state.seenStoryIds.includes(comic.id) ? state.seenStoryIds : [...state.seenStoryIds, comic.id],
+    });
+    return true;
+  },
+  closeStory: () => set({ activeStoryId: null, storyReplay: false }),
+  claimStoryReward: id => {
+    const state = get();
+    const comic = STORY_COMICS.find(entry => entry.id === id);
+    if (state.offline || !comic || !storyUnlocked(state, comic) || state.claimedStoryRewards.includes(id)) return false;
+    set({ gems: state.gems + comic.reward, claimedStoryRewards: [...state.claimedStoryRewards, id] });
+    return true;
+  },
+  registerEngine: (engine) => set({ engine }),
+  setSettings: (settings) => set(settings.advisorEnabled === false ? { ...settings, notices: [] } : settings),
+  broadcast: (event) => {
+    const { advisorEnabled, advisorCooldowns, notices } = get();
+    const now = Date.now();
+    if (!advisorEnabled || now < (advisorCooldowns[event] ?? 0)) return;
+    const cooldown = event === 'critical' ? 30_000 : event.startsWith('combo') ? 15_000 : 5000;
+    set({ notices: scheduleNotice(notices, event, now), advisorCooldowns: { ...advisorCooldowns, [event]: now + cooldown } });
+  },
+  restoreProgress: (next) => {
+    if (!saveGame(next)) return false;
+    clearTimeout(comboTimer);
+    set(initialBattle(next));
+    get().engine.onRestart?.();
+    return true;
+  },
+  addUnitDamage: (damage) => {
+    const unitDamageLog = { ...get().unitDamageLog };
+    const runDamageLog = { ...get().runDamageLog };
+    for (const [id, amount] of Object.entries(damage)) {
+      unitDamageLog[id] = (unitDamageLog[id] ?? 0) + amount;
+      runDamageLog[id] = (runDamageLog[id] ?? 0) + amount;
+    }
+    set({ unitDamageLog, runDamageLog });
+  },
+  resetDamageLog: () => {
+    get().engine.onResetDamage?.();
+    set({ unitDamageLog: {} });
+  },
+  save: () => {
+    if (!get().offline) saveGame(get());
+  },
+  resume: (since) => {
+    get().refreshBounties();
+    if (!get().offline) set({ offline: offlineReward(get(), since) });
+  },
+  claimOffline: () => {
+    const { offline, gold, gems } = get();
+    if (!offline) return;
+    set({ gold: gold + offline.gold, gems: gems + offline.gems, offline: null });
+    get().broadcast('offline');
+  },
+  setBuyMode: (buyMode) => set({ buyMode }),
+  setGameSpeed: (gameSpeed) => set({ gameSpeed }),
+  setAutoPickChips: (autoPickChips) => {
+    const state = get();
+    const pick = autoPickChips && state.chipOptions.length
+      ? applyChip(state, pickBestChip(state.chipOptions), true) : {};
+    set({ autoPickChips, ...pick });
+  },
+  pickChip: (id) => {
+    const state = get();
+    if (!state.chipOptions.includes(id)) return false;
+    set(applyChip(state, id, false));
+    return true;
+  },
+  skipTutorial: () => set(tutorialUpdate(get(), 'skip')),
+  toggleAutoCast: () => set((s) => ({ autoCast: !s.autoCast })),
+  activateGoldBoost: () => {
+    const now = Date.now();
+    if (get().goldBoostUntil <= now) set({ goldBoostUntil: now + 180_000 });
+  },
+
+  claimQuest: () => {
+    const s = get();
+    if (s.questKills < s.questTarget) return;
+    set({
+      gems: s.gems + 6,
+      gold: s.gold + rewardGold(s, 150 * (s.stageIndex + 1)),
+      questKills: 0,
+      questTarget: Math.round(s.questTarget * 1.4),
+    });
+  },
+
+  refreshBounties: () => {
+    const today = localDateKey();
+    const dailyMutator = get().endlessWave ? getDailyMutator(today) : null;
+    if (get().dailyMutator !== dailyMutator) set({ dailyMutator });
+    if (get().dailyBountyDate !== today) set(freshBounties(today));
+  },
+  claimBounty: (id) => {
+    get().refreshBounties();
+    const state = get();
+    const reward = BOUNTIES.find(def => def.id === id);
+    if (state.offline || !reward || !canClaimBounty(state, id)) return false;
+    set({
+      gold: state.gold + reward.gold, gems: state.gems + reward.gems,
+      claimedBounties: [...state.claimedBounties, id],
+    });
+    return true;
+  },
+  claimBountyChest: () => {
+    get().refreshBounties();
+    const state = get();
+    if (state.offline || !canClaimBountyChest(state)) return false;
+    set({
+      claimedBountyChest: true, gems: state.gems + BOUNTY_CHEST.gems,
+      relicShards: state.relicShards + BOUNTY_CHEST.relicShards,
+    });
+    return true;
+  },
+
+  claimSupply: () => {
+    const state = get();
+    const today = localDateKey();
+    if (state.offline || !canClaimSupply(state, today)) return false;
+    const reward = DAILY_SUPPLY_DAYS[state.claimedSupplyDays];
+    set({
+      gold: state.gold + reward.gold, gems: state.gems + reward.gems,
+      claimedSupplyDays: state.claimedSupplyDays + 1, lastSupplyDate: today,
+    });
+    state.broadcast('daily');
+    return true;
+  },
+
+  forgeWeapon: () => {
+    const state = get();
+    if (state.offline || state.gems < FORGE_COST) return false;
+    const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: 'rare' });
+    set(weaponReward(state, weapon, true));
+    playSfx('level');
+    return true;
+  },
+
+  equipWeapon: id => {
+    const state = get();
+    const item = state.weaponInventory.find(weapon => weapon.id === id);
+    if (state.offline || !item) return false;
+    const old = state.equippedWeapons[item.heroId];
+    const weaponInventory = state.weaponInventory.filter(weapon => weapon !== item);
+    if (old) weaponInventory.unshift(old);
+    set({ equippedWeapons: { ...state.equippedWeapons, [item.heroId]: item }, weaponInventory,
+      toast: supplyToast(`已装备 ${item.name}`) });
+    playSfx('level');
+    return true;
+  },
+
+  autoEquipBestWeapons: () => {
+    const state = get();
+    if (state.offline || !state.weaponInventory.length) return false;
+    const best = autoEquipBestWeapons(state);
+    const count = Object.values(best.equippedWeapons).filter(item => state.equippedWeapons[item.heroId] !== item).length;
+    if (!count) {
+      set({ toast: supplyToast('当前已是最强装备') });
+      return false;
+    }
+    set({ ...best, toast: supplyToast(`已为 ${count} 位英雄换上最强武器`) });
+    playSfx('level');
+    return true;
+  },
+
+  salvageWeapon: id => {
+    const state = get();
+    const item = state.weaponInventory.find(weapon => weapon.id === id);
+    if (state.offline || !item) return false;
+    set({ weaponInventory: state.weaponInventory.filter(weapon => weapon !== item),
+      ...salvageRewards(state, [item], `已分解 ${item.name}`) });
+    playSfx('coin');
+    return true;
+  },
+
+  salvageUnusedWeapons: () => {
+    const state = get();
+    const items = state.weaponInventory;
+    if (state.offline || !items.length) return false;
+    set({ weaponInventory: [], ...salvageRewards(state, items, `已分解 ${items.length} 件闲置武器`) });
+    playSfx('coin');
+    return true;
+  },
+
+  openDrop: (automatic, point) => {
+    const state = get();
+    const roll = automatic ? 0 : Math.floor(Math.random() * 3);
+    let result: string;
+    if (roll === 0) {
+      const amount = Math.max(120, rewardGold(state, defenseGold(20, state.getTotalDps(), state.stageIndex)));
+      const boosted = Math.round(amount * (state.dailyMutator?.modifiers.goldMultiplier ?? 1));
+      const gold = automatic ? Math.floor(boosted / 2) : boosted;
+      set({ gold: state.gold + gold });
+      result = `${automatic ? '自动回收' : '战备金箱'} +${gold} 金币`;
+    } else if (roll === 1) {
+      const gems = 3 + Math.floor(Math.random() * 4);
+      set({ gems: state.gems + gems });
+      result = `晶钻空投 +${gems} 💎`;
+    } else {
+      const now = Date.now();
+      const buffs = state.activeBuffs.filter(buff => buff.id !== 'overdrive' && buff.expiresAt > now);
+      set({ activeBuffs: [...buffs, { id: 'overdrive', heroId: '', title: '超频 ×1.6', color: '#67e8f9', expiresAt: now + 15_000 }] });
+      result = '15秒超频狂潮！';
+    }
+    if (!automatic) {
+      set(advanceBounties(get(), { drops: 1 }));
+      if (Math.random() < 0.25) {
+        const weapon = rollWeapon(state);
+        set(weaponReward(get(), weapon));
+        state.engine.onWeaponDrop?.(weapon, point);
+      }
+    }
+    state.broadcast('crate');
+    playSfx('coin');
+    state.save();
+    return result;
+  },
+
+  claimAchievement: (id) => {
+    const state = get();
+    const def = ACHIEVEMENT_DEFS.find((item) => item.id === id);
+    if (state.offline || !def || state.claimedAchievements.includes(id) || achievementProgress(state, def) < def.target) return false;
+    set({ gems: state.gems + def.gems, claimedAchievements: [...state.claimedAchievements, id] });
+    return true;
+  },
+
+  claimMasteryTier: (percent) => {
+    const state = get();
+    const tier = getCollectionMastery(state).tiers.find(item => item.percent === percent);
+    if (state.offline || !tier?.claimable) return false;
+    set({
+      gems: state.gems + tier.gems, relicShards: state.relicShards + tier.shards,
+      claimedMasteryTiers: [...state.claimedMasteryTiers, percent],
+    });
+    return true;
+  },
+
+  encounterBoss: (chapter) => {
+    const boss = BOSS_DEFS[chapter];
+    if (!boss) return;
+    const { encounteredBosses } = get();
+    set({
+      bossCutIn: { chapter, startedAt: Date.now() },
+      encounteredBosses: encounteredBosses.includes(boss.id) ? encounteredBosses : [...encounteredBosses, boss.id],
+    });
+  },
+
+  claimBossCodex: (id) => {
+    const state = get();
+    if (state.offline || !canClaimBossCodex(state, id)) return false;
+    set({ gems: state.gems + CODEX_REWARD, claimedBossCodex: [...state.claimedBossCodex, id] });
+    return true;
+  },
+
+  upgradeRelic: (id, currency) => {
+    const state = get();
+    const level = state.relicLevels[id];
+    const balance = currency === 'shards' ? 'relicShards' : 'gems';
+    const cost = RELIC_COST[currency];
+    if (state.offline || !Number.isInteger(level) || level >= MAX_RELIC_LEVEL || !cost || state[balance] < cost) return false;
+    const relicLevels = { ...state.relicLevels, [id]: level + 1 };
+    const breachMaxHp = battleMaxHp({ ...state, relicLevels });
+    set({
+      [balance]: state[balance] - cost, relicLevels, breachMaxHp,
+      breachHp: state.gameOver ? 0 : state.breachHp + (breachMaxHp - state.breachMaxHp),
+    });
+    playSfx('level');
+    return true;
+  },
+
+  addGoldAndKill: (goldGain, countKill = true, isBoss = false, point, isElite = false) => {
+    const state = get();
+    const now = Date.now();
+    const doubled = state.goldBoostUntil > now || state.activeBuffs.some((buff) => buff.id === 'laopeng' && buff.expiresAt > now);
+    const comboCount = countKill ? (state.comboExpiresAt > now ? state.comboCount + 1 : 1) : 0;
+    const bonus = chipBonuses(state.activeChips);
+    const comboWindow = COMBO_WINDOW + state.relicLevels.horn * RELIC_STEP.comboMs + bonus.frenzySeconds * 1000
+      + (state.dailyMutator?.modifiers.comboBonusMs ?? 0);
+    if (countKill) {
+      clearTimeout(comboTimer);
+      comboTimer = setTimeout(() => set(emptyCombo), comboWindow);
+    }
+    const boss = countKill && isBoss ? BOSS_DEFS[battleWave(state.stageIndex, state.waveIndex, state.endlessWave).chapter] : null;
+    const elite = countKill && isElite && !isBoss;
+    const weaponDrop = !!boss || (elite && Math.random() < 0.2);
+    const earned = Math.round(goldGain * (doubled ? 2 : 1) * (1 + comboBonus(comboCount) / 100)
+      * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals) * (1 + bonus.gold)
+      * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1));
+    set({
+      ...(countKill && advanceBounties(state, { kills: 1, drops: Number(isBoss) })),
+      ...(countKill && { ultimateEnergy: chargeUltimateEnergy(state.ultimateEnergy, isBoss ? 'boss' : elite ? 'elite' : 'normal') }),
+      ...(elite && { eliteKills: state.eliteKills + 1, eliteGemClaimed: true, gems: state.gems + Number(!state.eliteGemClaimed) }),
+      ...(countKill && { comboCount, comboExpiresAt: now + comboWindow, maxComboRecord: Math.max(state.maxComboRecord, comboCount) }),
+      ...(boss && {
+        relicShards: state.relicShards + 1,
+        bossDefeatCounts: { ...state.bossDefeatCounts, [boss.id]: state.bossDefeatCounts[boss.id] + 1 },
+      }),
+      gold: state.gold + earned,
+      totalKills: state.totalKills + Number(countKill),
+      bossKills: state.bossKills + Number(countKill && isBoss),
+      runKills: state.runKills + Number(countKill),
+      runBossKills: state.runBossKills + Number(countKill && isBoss),
+      questKills: Math.min(state.questTarget, state.questKills + Number(countKill)),
+    });
+    if (weaponDrop) {
+      const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: 'rare' });
+      set(weaponReward(get(), weapon));
+      state.engine.onWeaponDrop?.(weapon, point);
+    }
+    if (comboCount === 50 || comboCount === 100) state.broadcast(comboCount === 50 ? 'combo50' : 'combo100');
+    return earned;
+  },
+
+  setWaveProgress: (waveIndex, zombiesRemaining) => set(state => ({
+    waveIndex, zombiesRemaining: Math.max(0, zombiesRemaining),
+    eliteGemClaimed: state.waveIndex === waveIndex && state.eliteGemClaimed,
+  })),
+  setBossHud: (bossHud) => set({ bossHud }),
+
+  advanceStage: (point) => {
+    const state = get();
+    const { endlessWave, bestEndlessWave } = state;
+    const milestone = !endlessWave || endlessWave % BOSS_INTERVAL === 0;
+    const repair = 5 + state.relicLevels.bowl * RELIC_STEP.wall;
+    const stageIndex = Math.min(FINAL_STAGE, state.stageIndex + 1);
+    const progress = endlessWave ? {
+      endlessWave: endlessWave + 1, bestEndlessWave: Math.max(bestEndlessWave, endlessWave),
+      gems: state.gems + (milestone && endlessWave > bestEndlessWave ? 10 : 0),
+    } : {
+      stageIndex, highestStageIndex: Math.max(state.highestStageIndex, stageIndex),
+      endlessUnlocked: state.endlessUnlocked || state.stageIndex === FINAL_STAGE,
+      gold: state.gold + rewardGold(state, 260 * (state.stageIndex + 1)),
+      gems: state.gems + 10,
+    };
+    const breachHp = Math.min(state.breachMaxHp, state.breachHp + (milestone ? repair : 0));
+    const offerChips = !endlessWave || endlessWave % 3 === 0;
+    const chipOptions = offerChips ? rollChipOptions(Math.random, state.activeChips) : state.chipOptions;
+    const chips = state.autoPickChips && chipOptions.length
+      ? applyChip({ ...state, ...progress, breachHp }, pickBestChip(chipOptions), true) : { chipOptions };
+    const prestigeNeedsClear = state.prestigeNeedsClear && state.stageIndex < PRESTIGE_RUN_CLEAR_INDEX;
+    set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, bossHud: undefined });
+    if (!endlessWave && Math.random() < 0.35) {
+      const weapon = rollWeapon(state);
+      set(weaponReward(get(), weapon));
+      state.engine.onWeaponDrop?.(weapon, point);
+    }
+    if (milestone) state.broadcast('clear');
+  },
+
+  damageBreach: (amount = 1) => {
+    const state = get();
+    if (state.gameOver) return;
+    const next = Math.max(0, state.breachHp - amount);
+    set({ breachHp: next, gameOver: next <= 0 });
+    if (state.breachHp > 6 && next <= 6) state.broadcast('critical');
+  },
+
+  restoreBreach: (amount = 1) => {
+    const { gameOver, breachHp, breachMaxHp } = get();
+    if (gameOver || breachHp >= breachMaxHp || (amount !== 1 && amount !== 2)) return;
+    set({ breachHp: Math.min(breachMaxHp, breachHp + amount) });
+  },
+
+  runAutoUpgrade: () => {
+    const state = get();
+    if (combatBlocked(state)) return false;
+    const next = pickNextAutoUpgrade(state);
+    if (!next) return false;
+    if (next.kind === 'wall') return state.upgradeWall(true);
+    if (next.kind === 'facility') return state.upgradeFacility(next.id);
+    return state.upgradeUnit(next.id, true);
+  },
+
+  upgradeWall: (automatic = false) => {
+    const state = get();
+    const quote = computeBulkWallUpgrade(state.wallLevel, state.gold, 1);
+    if (!quote.canAfford) return false;
+    set({
+      ...advanceBounties(state, { upgrades: 1 }),
+      gold: state.gold - quote.cost,
+      wallLevel: state.wallLevel + 1,
+      breachHp: state.gameOver ? 0 : Math.min(state.breachMaxHp, state.breachHp + 2),
+    });
+    get().engine.onWallUpgraded?.();
+    if (!automatic) playSfx('wall');
+    return true;
+  },
+
+  upgradeFacility: (id) => {
+    const state = get();
+    const def = FACILITY_DEFS.find(facility => facility.id === id);
+    if (state.offline || !def) return false;
+    const level = state.facilityLevels[id];
+    const cost = facilityUpgradeCost(def, level);
+    if (!Number.isFinite(cost) || state.gold < cost) return false;
+    set({ gold: state.gold - cost, facilityLevels: { ...state.facilityLevels, [id]: level + 1 } });
+    return true;
+  },
+
+  upgradeUnit: (unitId, automatic = false) => {
+    const s = get();
+    const def = UNIT_DEFS.find((u) => u.id === unitId);
+    const cur = s.units[unitId];
+    if (!def || !cur) return false;
+    const quote = cur.unlocked ? computeBulkUnitUpgrade(def, cur.level, s.gold, automatic ? 1 : s.buyMode)
+      : { levels: 1, cost: def.unlockCost, canAfford: s.gold >= def.unlockCost };
+    if (!quote.canAfford) return false;
+    set({
+      ...advanceBounties(s, { upgrades: quote.levels }),
+      gold: s.gold - quote.cost,
+      units: { ...s.units, [unitId]: unitAtLevel(unitId, cur.level + quote.levels) },
+    });
+    get().engine.onUnitsChanged?.();
+    if (!automatic) playSfx('level');
+    return true;
+  },
+
+  upgradeSkill: (id) => {
+    const state = get();
+    const key = id in state.skillLevels ? 'skillLevels' : 'heroBuffLevels';
+    const level = { ...state.skillLevels, ...state.heroBuffLevels }[id];
+    const cost = skillUpgradeCost(level);
+    if (!level || level >= MAX_SKILL_LEVEL || state.gems < cost) return;
+    set({ gems: state.gems - cost, [key]: { ...state[key], [id]: level + 1 } });
+    playSfx('level');
+  },
+
+  upgradeTalent: (id) => {
+    const state = get();
+    const def = TALENT_DEFS.find((talent) => talent.id === id);
+    const level = state.talentLevels[id];
+    if (!def || level >= MAX_TALENT_LEVEL) return;
+    const cost = talentUpgradeCost(def, level);
+    if (state[def.currency] < cost) return;
+    const talentLevels = { ...state.talentLevels, [id]: level + 1 };
+    const breachMaxHp = battleMaxHp({ ...state, talentLevels });
+    set({
+      [def.currency]: state[def.currency] - cost, talentLevels, breachMaxHp,
+      breachHp: state.gameOver ? 0 : state.breachHp + (breachMaxHp - state.breachMaxHp),
+    });
+    playSfx('level');
+  },
+
+  buyItem: (item) => {
+    const state = get();
+    const gems = state.gems - SHOP_COSTS[item];
+    if (gems < 0) return;
+    if (item === 'repair' && state.breachHp < state.breachMaxHp) {
+      set({ gems, breachHp: state.breachMaxHp, gameOver: false });
+    } else if (item === 'chest') {
+      set({ gems, gold: state.gold + chestGold(state) });
+    } else if (item === 'boost') {
+      set({ gems, goldBoostUntil: Math.max(Date.now(), state.goldBoostUntil) + 300_000 });
+    }
+  },
+
+  castUltimate: () => {
+    const state = get();
+    if (combatBlocked(state) || state.ultimateEnergy < ULTIMATE_MAX_ENERGY) return false;
+    set({
+      ultimateEnergy: 0, ultimateCasts: state.ultimateCasts + 1,
+      breachHp: Math.min(state.breachMaxHp, state.breachHp + 2),
+    });
+    state.engine.onUltimate?.();
+    return true;
+  },
+
+  castSkill: (skillId) => {
+    const s = get();
+    const now = Date.now();
+    const def = ACTIVE_SKILLS.find((k) => k.id === skillId);
+    if (!def || combatBlocked(s) || s.skillCooldowns[skillId] > now) return false;
+    set({
+      ultimateEnergy: chargeUltimateEnergy(s.ultimateEnergy, 'cast'),
+      ...advanceBounties(s, { casts: 1 }),
+      ...tutorialUpdate(s, 'cast'),
+      skillCooldowns: {
+        ...s.skillCooldowns,
+        [skillId]: now + Math.round(skillCooldown(def, s.skillLevels[skillId], s.relicLevels, s.activeChips, s.units, s.dailyMutator) * 1000),
+      },
+    });
+    get().engine.onSkill?.(skillId);
+    return true;
+  },
+
+  castHeroBuff: (heroBuffId) => {
+    const s = get();
+    const now = Date.now();
+    const def = HERO_BUFF_SKILLS.find((k) => k.id === heroBuffId);
+    if (!def || combatBlocked(s) || s.heroCooldowns[heroBuffId] > now) return false;
+    const nextBuff: ActiveBuffBanner = {
+      id: def.id,
+      heroId: def.heroId,
+      title: def.buffTitle,
+      color: def.color,
+      expiresAt: now + buffDuration(def, s.heroBuffLevels[heroBuffId]) * 1000,
+    };
+    set({
+      ultimateEnergy: chargeUltimateEnergy(s.ultimateEnergy, 'cast'),
+      ...advanceBounties(s, { casts: 1 }),
+      ...tutorialUpdate(s, 'cast'),
+      heroCooldowns: { ...s.heroCooldowns, [heroBuffId]: now + Math.round(def.cooldownSec * 1000 * (s.dailyMutator?.modifiers.cooldownMultiplier ?? 1)) },
+      activeBuffs: [...s.activeBuffs.filter((b) => b.id !== def.id && b.expiresAt > now), nextBuff],
+      breachHp: def.id === 'yanxiong' ? Math.min(s.breachMaxHp, s.breachHp + 2) : s.breachHp,
+    });
+    get().engine.onHeroBuff?.(def.id);
+    playSfx(def.id === 'laosi' ? 'barrage' : def.id === 'laopeng' ? 'frost' : 'ult');
+    return true;
+  },
+
+  getTotalDps: () => totalDps(get(), get().activeBuffs, get().dailyMutator),
+
+  enterEndless: () => {
+    if (!get().endlessUnlocked || get().endlessWave) return;
+    set({ endlessWave: 1, stageIndex: FINAL_STAGE, dailyMutator: getDailyMutator(localDateKey()) });
+    get().restartGame();
+  },
+
+  teleport: (stageIndex) => {
+    const state = get();
+    if (!Number.isInteger(stageIndex) || stageIndex < 0 || stageIndex > state.highestStageIndex ||
+        (!state.endlessWave && stageIndex === state.stageIndex)) return;
+    set({ stageIndex, endlessWave: 0, dailyMutator: null });
+    get().restartGame();
+  },
+
+  executePrestige: () => {
+    const state = get();
+    const pendingMedals = computePendingPrestigeMedals(state);
+    if (!pendingMedals || state.offline || state.activeStoryId) return false;
+    clearTimeout(comboTimer);
+    const { units, facilityLevels } = newGame();
+    set({
+      ...initialBattle({
+        ...state, gold: 120, wallLevel: 1, units, facilityLevels, stageIndex: 0, endlessWave: 0,
+        activeChips: [], chipOptions: [], ultimateEnergy: 0, runKills: 0, runBossKills: 0, runDamageLog: {},
+        prestigeMedals: state.prestigeMedals + pendingMedals, prestigeCount: state.prestigeCount + 1, prestigeNeedsClear: true,
+      }),
+      buyMode: state.buyMode,
+      toast: supplyToast(`战术重部署完成 · +${pendingMedals} 🎖️ 军功勋章`),
+    });
+    get().engine.onRestart?.();
+    return true;
+  },
+
+  restartGame: () => {
+    clearTimeout(comboTimer);
+    const state = get();
+    const breachMaxHp = maxBreach(state.talentLevels, state.relicLevels);
+    set({
+      ...emptyCombo,
+      activeChips: [], chipOptions: [], toast: null,
+      runKills: 0, runBossKills: 0, runDamageLog: {},
+      notices: [],
+      advisorCooldowns: {},
+      unitDamageLog: {},
+      waveIndex: 0,
+      eliteGemClaimed: false,
+      bossHud: undefined,
+      bossCutIn: undefined,
+      breachHp: breachMaxHp, breachMaxHp,
+      activeBuffs: [],
+      gameOver: false,
+    });
+    get().engine.onRestart?.();
+  },
+}));
+
+useTowerStore.subscribe((state, prev) => {
+  if (state.skipTitleSplash !== prev.skipTitleSplash && state.offline) {
+    saveGame(state, loadGame().savedAt);
+    return;
+  }
+  if (state.graphicsQuality !== prev.graphicsQuality || state.muted !== prev.muted || state.volume !== prev.volume ||
+      state.skipTitleSplash !== prev.skipTitleSplash || state.seenStoryIds !== prev.seenStoryIds || state.dailyBountyDate !== prev.dailyBountyDate ||
+      state.dailyBountyProgress.casts !== prev.dailyBountyProgress.casts ||
+      state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||
+      state.bgmEnabled !== prev.bgmEnabled || state.bgmVolume !== prev.bgmVolume ||
+      state.eliteKills !== prev.eliteKills || state.gems !== prev.gems || state.bossKills !== prev.bossKills ||
+      state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.wallLevel !== prev.wallLevel ||
+      state.facilityLevels !== prev.facilityLevels || state.relicLevels !== prev.relicLevels || state.encounteredBosses !== prev.encounteredBosses ||
+      state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory ||
+      state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||
+      state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
+      state.autoPickChips !== prev.autoPickChips || state.tutorialDone !== prev.tutorialDone ||
+      state.ultimateEnergy !== prev.ultimateEnergy || state.ultimateCasts !== prev.ultimateCasts ||
+      state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
+      state.autoUpgradeEnabled !== prev.autoUpgradeEnabled ||
+      state.autoCast !== prev.autoCast || state.gameSpeed !== prev.gameSpeed || state.goldBoostUntil !== prev.goldBoostUntil) {
+    state.save();
+  }
+});

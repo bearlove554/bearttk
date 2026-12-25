@@ -1,0 +1,72 @@
+import { useEffect, useRef, useState } from 'react';
+import { careerSummary, formatBattleReport, getCommanderRank } from '@/data/careerProfile';
+import { getCollectionMastery } from '@/data/collectionMastery';
+import type { Progress } from '@/engine/save';
+
+export default function CareerProfile({ stats }: { stats: Progress }) {
+  const [manualReport, setManualReport] = useState('');
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const rank = getCommanderRank(stats);
+  const percent = Math.floor(rank.progress * 100);
+  const summary = careerSummary(stats);
+  const collectionPct = getCollectionMastery(stats).percent;
+  const entries = [
+    ['最高防区', summary.stage], ['无尽纪录', `${stats.bestEndlessWave} 波`],
+    ['累计击杀', stats.totalKills.toLocaleString()], ['首领击杀', stats.bossKills.toLocaleString()],
+    ['精英击杀', stats.eliteKills.toLocaleString()], ['图鉴收藏', `${collectionPct}%`],
+    ['最高连杀', stats.maxComboRecord.toLocaleString()], ['激活羁绊', `${summary.synergies.length} 组`],
+    ['遗物总等级', `${summary.relicTotal} 级`], ['成就进度', summary.achievements],
+    ...(stats.prestigeMedals > 0 ? [['军功勋章', `${stats.prestigeMedals} 枚`], ['战术重部署', `${stats.prestigeCount} 次`]] : []),
+  ];
+
+  const copyReport = async () => {
+    const report = formatBattleReport(stats, collectionPct);
+    try {
+      await navigator.clipboard.writeText(report);
+    } catch {
+      setCopied(false);
+      setManualReport(report);
+      return;
+    }
+    setManualReport('');
+    setCopied(true);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(false), 2600);
+  };
+
+  return <section className="border-y border-cyan-300/20 py-3 text-left text-sm" aria-labelledby="career-title">
+    <div className="mb-2 flex items-center justify-between">
+      <h3 id="career-title" className="font-black text-cyan-200">🏅 战绩档案</h3>
+      <span className="rounded border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-xs font-black text-amber-200">{rank.rank}</span>
+    </div>
+    <div className="mb-1 flex justify-between text-xs text-slate-300">
+      <span>{rank.nextRank ? `下一军衔 · ${rank.nextRank}` : '已达最高军衔'}</span>
+      <span className="text-cyan-200">{percent}%</span>
+    </div>
+    <div className="mb-3 h-1.5 overflow-hidden rounded bg-slate-800" role="progressbar" aria-label="军衔晋升进度" aria-valuenow={percent}>
+      <div className="h-full bg-cyan-300" style={{ width: `${rank.progress * 100}%` }} />
+    </div>
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded border border-white/10 bg-white/10">
+      {entries.map(([label, value]) => <div key={label} className="min-w-0 bg-slate-950/90 px-3 py-1.5">
+        <dt className="text-xs text-slate-400">{label}</dt>
+        <dd className="font-bold text-slate-100 tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+      </div>)}
+    </dl>
+    <div className="relative mt-3">
+      <button type="button" className="w-full rounded-lg border border-cyan-300/40 bg-cyan-300/10 py-2.5 font-bold text-cyan-100" onClick={copyReport}>
+        📋 复制战报分享
+      </button>
+      {copied && <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg bg-teal-200 text-center text-xs font-bold text-teal-950">
+        已复制战报，快发给好友炫耀吧！
+      </div>}
+    </div>
+    {manualReport && <label className="mt-2 block text-xs text-amber-100">
+      无法自动复制，请长按或选中下方战报复制。
+      <textarea autoFocus readOnly className="mt-2 h-32 w-full resize-none select-text rounded-lg bg-slate-950 p-2 text-slate-100"
+        value={manualReport} onFocus={event => event.currentTarget.select()} />
+    </label>}
+  </section>;
+}

@@ -1,0 +1,312 @@
+import { BOUNTIES, freshBounties } from '@/data/bounties';
+import { MASTERY_TIERS } from '@/data/collectionMastery';
+import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
+import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
+import { FINAL_STAGE } from '@/data/stages';
+import { STORY_COMICS, storyUnlocked, type StoryId } from '@/data/storyComics';
+import { isChipId, type ChipId } from '@/data/tacticalChips';
+import { resolveTutorialDone } from '@/data/tutorial';
+import { clampUltimateEnergy } from '@/data/ultimate';
+import { isWeapon, WEAPON_CAPACITY, type Armory, type EquippedWeapons, type Weapon } from '@/data/weapons';
+import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_DEFS, type BossId, type RelicLevels } from '@/data/relics';
+import {
+  ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL,
+  STAGE_NAMES, TALENT_DEFS, UNIT_DEFS, unitAtLevel, type BuffId, type SkillId, type TalentLevels,
+} from '@/data/towerData';
+
+export const SAVE_KEY = 'zombie-tower-save-v1';
+
+export interface Progress extends ReturnType<typeof freshBounties>, Armory {
+  gold: number;
+  gems: number;
+  prestigeMedals: number;
+  prestigeCount: number;
+  prestigeNeedsClear: boolean;
+  stageIndex: number;
+  highestStageIndex: number;
+  seenStoryIds: StoryId[];
+  claimedStoryRewards: StoryId[];
+  endlessUnlocked: boolean;
+  endlessWave: number;
+  bestEndlessWave: number;
+  advisorEnabled: boolean;
+  wallLevel: number;
+  facilityLevels: FacilityLevels;
+  units: Record<string, ReturnType<typeof unitAtLevel>>;
+  skillLevels: Record<SkillId, number>;
+  heroBuffLevels: Record<BuffId, number>;
+  talentLevels: TalentLevels;
+  relicLevels: RelicLevels;
+  relicShards: number;
+  bossDefeatCounts: Record<BossId, number>;
+  encounteredBosses: BossId[];
+  claimedBossCodex: BossId[];
+  totalKills: number;
+  bossKills: number;
+  eliteKills: number;
+  maxComboRecord: number;
+  runKills: number;
+  runBossKills: number;
+  runDamageLog: Record<string, number>;
+  activeChips: ChipId[];
+  chipOptions: ChipId[];
+  autoPickChips: boolean;
+  tutorialDone: boolean;
+  skipTitleSplash: boolean;
+  questKills: number;
+  questTarget: number;
+  autoCast: boolean;
+  ultimateEnergy: number;
+  ultimateCasts: number;
+  autoUpgradeEnabled: boolean;
+  gameSpeed: 1 | 2 | 3;
+  graphicsQuality: 'smooth' | 'high';
+  muted: boolean;
+  volume: number;
+  bgmEnabled: boolean;
+  bgmVolume: number;
+  goldBoostUntil: number;
+  claimedSupplyDays: number;
+  lastSupplyDate: string;
+  claimedAchievements: string[];
+  claimedMasteryTiers: number[];
+}
+
+const integer = (value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max ? value : fallback;
+
+function supplyDate(value: unknown): string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : '';
+}
+
+function levels<Id extends string>(defs: readonly { id: Id }[], saved: Record<Id, number> | undefined, min: number, max: number) {
+  return Object.fromEntries(defs.map(({ id }) => [id, integer(saved?.[id], min, min, max)])) as Record<Id, number>;
+}
+
+type SaveData = Progress & { savedAt: number };
+
+const defaultMusic = { bgmEnabled: true, bgmVolume: 0.35 };
+const defaultTactics = { advisorEnabled: true, endlessUnlocked: false, endlessWave: 0, bestEndlessWave: 0 };
+const damageSources = [...UNIT_DEFS, ...FACILITY_DEFS.filter(def => def.id !== 'repairDrone'), { id: 'ultimate' }];
+
+function normalizeRun(saved: Partial<Progress>) {
+  const runKills = integer(saved.runKills, 0);
+  const runDamageLog: Record<string, number> = {};
+  for (const { id } of damageSources) {
+    const damage = saved.runDamageLog?.[id];
+    if (typeof damage === 'number' && Number.isFinite(damage) && damage >= 0) runDamageLog[id] = damage;
+  }
+  const options = saved.chipOptions;
+  const autoPickChips = saved.autoPickChips === true;
+  return {
+    runKills, runBossKills: integer(saved.runBossKills, 0, 0, runKills), runDamageLog,
+    ultimateEnergy: clampUltimateEnergy(integer(saved.ultimateEnergy, 0)),
+    ultimateCasts: integer(saved.ultimateCasts, 0),
+    autoUpgradeEnabled: saved.autoUpgradeEnabled === true,
+    activeChips: Array.isArray(saved.activeChips) ? saved.activeChips.filter(isChipId) : [],
+    chipOptions: !autoPickChips && Array.isArray(options) && options.length === 3 &&
+      new Set(options).size === 3 && options.every(isChipId) ? options : [],
+    autoPickChips, tutorialDone: resolveTutorialDone(saved),
+  };
+}
+
+function normalizeArmory(saved: Partial<Progress>) {
+  const bossDefeatCounts = levels(BOSS_DEFS, saved.bossDefeatCounts, 0, Number.MAX_SAFE_INTEGER);
+  const ids = BOSS_DEFS.map(boss => boss.id);
+  const equippedWeapons: EquippedWeapons = {};
+  const seen = new Set<string>();
+  function accept(weapon: unknown): weapon is Weapon {
+    if (!isWeapon(weapon) || seen.has(weapon.id)) return false;
+    seen.add(weapon.id);
+    return true;
+  }
+  for (const { heroId } of UNIT_DEFS) {
+    const weapon = saved.equippedWeapons?.[heroId];
+    if (weapon?.heroId === heroId && accept(weapon)) equippedWeapons[heroId] = weapon;
+  }
+  const weaponInventory = Array.isArray(saved.weaponInventory)
+    ? saved.weaponInventory.filter(accept).slice(0, WEAPON_CAPACITY) : [];
+  return {
+    equippedWeapons, weaponInventory,
+    facilityLevels: levels(FACILITY_DEFS, saved.facilityLevels, 0, MAX_FACILITY_LEVEL),
+    relicLevels: levels(RELIC_DEFS, saved.relicLevels, 0, MAX_RELIC_LEVEL),
+    relicShards: integer(saved.relicShards, 0),
+    bossDefeatCounts,
+    encounteredBosses: ids.filter(id => Array.isArray(saved.encounteredBosses) && saved.encounteredBosses.includes(id)),
+    claimedBossCodex: ids.filter(id => bossDefeatCounts[id] > 0 && Array.isArray(saved.claimedBossCodex) && saved.claimedBossCodex.includes(id)),
+  };
+}
+
+function normalizeBounties(saved: Partial<Progress>, today: string) {
+  const daily = freshBounties(today);
+  if (saved.dailyBountyDate !== today) return daily;
+  for (const { id, target } of BOUNTIES) {
+    daily.dailyBountyProgress[id] = integer(saved.dailyBountyProgress?.[id], 0, 0, target);
+    if (daily.dailyBountyProgress[id] === target && Array.isArray(saved.claimedBounties) && saved.claimedBounties.includes(id)) {
+      daily.claimedBounties.push(id);
+    }
+  }
+  daily.claimedBountyChest = saved.claimedBountyChest === true && daily.claimedBounties.length === BOUNTIES.length;
+  return daily;
+}
+
+export function loadGame(): SaveData {
+  try {
+    return normalizeSave(JSON.parse(localStorage.getItem(SAVE_KEY) ?? '{}') ?? {});
+  } catch {
+    return normalizeSave({});
+  }
+}
+
+function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveData {
+  const stageIndex = integer(saved.stageIndex, 0, 0, STAGE_NAMES.length - 1);
+  const highestStageIndex = integer(saved.highestStageIndex, stageIndex, stageIndex, FINAL_STAGE);
+  const endlessUnlocked = highestStageIndex === FINAL_STAGE && saved.endlessUnlocked === true;
+  const legacyStories = saved.seenStoryIds === undefined && saved.claimedStoryRewards === undefined &&
+    (saved.savedAt !== undefined || highestStageIndex > 0 || (saved.totalKills ?? 0) > 0);
+  const unlocked = STORY_COMICS.filter(comic => storyUnlocked({ highestStageIndex, endlessUnlocked }, comic));
+  const seenStoryIds = unlocked.filter(({ id }) => legacyStories ||
+    (Array.isArray(saved.seenStoryIds) && saved.seenStoryIds.includes(id))).map(comic => comic.id);
+  const claimedStoryRewards = unlocked.filter(({ id }) => Array.isArray(saved.claimedStoryRewards) &&
+    saved.claimedStoryRewards.includes(id)).map(comic => comic.id);
+  const bestEndlessWave = endlessUnlocked ? integer(saved.bestEndlessWave, 0) : 0;
+  const questTarget = integer(saved.questTarget, 25, 1);
+  const claimed = new Set(Array.isArray(saved.claimedAchievements) ? saved.claimedAchievements : []);
+  return {
+    ...normalizeArmory(saved),
+    ...normalizeRun(saved),
+    ...normalizeBounties(saved, today),
+    skipTitleSplash: saved.skipTitleSplash === true,
+    gold: integer(saved.gold, 160), gems: integer(saved.gems, 36),
+    prestigeMedals: integer(saved.prestigeMedals, 0), prestigeCount: integer(saved.prestigeCount, 0),
+    prestigeNeedsClear: saved.prestigeNeedsClear === true, stageIndex,
+    highestStageIndex, endlessUnlocked, bestEndlessWave, seenStoryIds, claimedStoryRewards,
+    endlessWave: endlessUnlocked ? integer(saved.endlessWave, 0, 0, bestEndlessWave + 1) : 0,
+    advisorEnabled: saved.advisorEnabled !== false,
+    wallLevel: integer(saved.wallLevel, 2, 1, MAX_WALL_LEVEL),
+    units: Object.fromEntries(UNIT_DEFS.map(({ id }, index) => {
+      const min = index === 0 ? 1 : 0;
+      return [id, unitAtLevel(id, integer(saved.units?.[id]?.level, min, min, 1000))];
+    })),
+    skillLevels: levels(ACTIVE_SKILLS, saved.skillLevels, 1, MAX_SKILL_LEVEL),
+    heroBuffLevels: levels(HERO_BUFF_SKILLS, saved.heroBuffLevels, 1, MAX_SKILL_LEVEL),
+    talentLevels: levels(TALENT_DEFS, saved.talentLevels, 0, MAX_TALENT_LEVEL),
+    totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
+    eliteKills: integer(saved.eliteKills, 0),
+    maxComboRecord: integer(saved.maxComboRecord, 0),
+    questKills: integer(saved.questKills, 0, 0, questTarget), questTarget,
+    autoCast: typeof saved.autoCast === 'boolean' ? saved.autoCast : true,
+    gameSpeed: saved.gameSpeed === 2 || saved.gameSpeed === 3 ? saved.gameSpeed : 1,
+    graphicsQuality: saved.graphicsQuality === 'smooth' ? 'smooth' : 'high',
+    muted: saved.muted === true,
+    volume: typeof saved.volume === 'number' && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 1,
+    bgmEnabled: typeof saved.bgmEnabled === 'boolean' ? saved.bgmEnabled : defaultMusic.bgmEnabled,
+    bgmVolume: typeof saved.bgmVolume === 'number' && saved.bgmVolume >= 0 && saved.bgmVolume <= 1
+      ? saved.bgmVolume : defaultMusic.bgmVolume,
+    claimedSupplyDays: integer(saved.claimedSupplyDays, 0, 0, DAILY_SUPPLY_DAYS.length),
+    lastSupplyDate: supplyDate(saved.lastSupplyDate),
+    claimedAchievements: ACHIEVEMENT_DEFS.map(def => def.id).filter(id => claimed.has(id)),
+    claimedMasteryTiers: MASTERY_TIERS.map(tier => tier.percent).filter(percent =>
+      Array.isArray(saved.claimedMasteryTiers) && saved.claimedMasteryTiers.includes(percent)),
+    goldBoostUntil: integer(saved.goldBoostUntil, 0), savedAt: integer(saved.savedAt, Date.now()),
+  };
+}
+
+export function exportGame(state: Progress, savedAt = Date.now()) {
+  const { gold, gems, prestigeMedals, prestigeCount, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
+    talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
+    claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume } = state;
+  return JSON.stringify({
+    eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
+    runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
+    ultimateEnergy: state.ultimateEnergy, ultimateCasts: state.ultimateCasts, autoUpgradeEnabled: state.autoUpgradeEnabled,
+    activeChips: state.activeChips, chipOptions: state.chipOptions,
+    autoPickChips: state.autoPickChips, tutorialDone: state.tutorialDone,
+    skipTitleSplash: state.skipTitleSplash,
+    seenStoryIds: state.seenStoryIds, claimedStoryRewards: state.claimedStoryRewards,
+    dailyBountyDate: state.dailyBountyDate, dailyBountyProgress: state.dailyBountyProgress,
+    claimedBounties: state.claimedBounties, claimedBountyChest: state.claimedBountyChest,
+    equippedWeapons: state.equippedWeapons, weaponInventory: state.weaponInventory,
+    facilityLevels: state.facilityLevels,
+    relicLevels: state.relicLevels, relicShards: state.relicShards, bossDefeatCounts: state.bossDefeatCounts,
+    encounteredBosses: state.encounteredBosses, claimedBossCodex: state.claimedBossCodex,
+    advisorEnabled: state.advisorEnabled, endlessUnlocked: state.endlessUnlocked,
+    endlessWave: state.endlessWave, bestEndlessWave: state.bestEndlessWave,
+    prestigeMedals, prestigeCount, prestigeNeedsClear: state.prestigeNeedsClear,
+    gold, gems, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
+    talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
+    claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume, savedAt,
+  } satisfies SaveData);
+}
+
+export function newGame(): Progress {
+  const { savedAt, ...progress } = normalizeSave({});
+  return progress;
+}
+
+export function importGame(json: string): Progress | null {
+  try {
+    const input = JSON.parse(json);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+    const daily = freshBounties();
+    const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
+    const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics,
+      prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false,
+      skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
+      ...normalizeArmory({}), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
+    const dailyBountyDate = supplyDate(saved.dailyBountyDate);
+    if (!dailyBountyDate || Object.keys(saved.dailyBountyProgress ?? {}).length !== BOUNTIES.length) return null;
+    const { savedAt, ...progress } = normalizeSave(saved, dailyBountyDate);
+    if (!('seenStoryIds' in saved) && !('claimedStoryRewards' in saved)) {
+      saved.seenStoryIds = progress.seenStoryIds;
+      saved.claimedStoryRewards = progress.claimedStoryRewards;
+    }
+    if (saved.savedAt !== savedAt || progress.bossKills > progress.totalKills) return null;
+    for (const [key, value] of Object.entries(progress)) {
+      if (Array.isArray(value)) {
+        const ids = saved[key];
+        if (!Array.isArray(ids) || ids.length !== value.length || !value.every(id => ids.includes(id))) return null;
+      } else if (key === 'equippedWeapons') {
+        const slots = saved.equippedWeapons;
+        if (!slots || typeof slots !== 'object' || Array.isArray(slots) || Object.keys(slots).length !== Object.keys(value).length) return null;
+      } else if (key === 'runDamageLog') {
+        const log = saved.runDamageLog;
+        if (!log || typeof log !== 'object' || Array.isArray(log) || Object.keys(log).length !== Object.keys(value).length) return null;
+      } else if (key === 'units') {
+        if (UNIT_DEFS.some(({ id }) => saved.units?.[id]?.level !== progress.units[id].level)) return null;
+      } else if (typeof value === 'object') {
+        if (key === 'facilityLevels' && Object.keys(saved.facilityLevels ?? {}).length !== FACILITY_DEFS.length) return null;
+        if (Object.entries(value).some(([id, level]) => saved[key]?.[id] !== level)) return null;
+      } else if (saved[key] !== value) return null;
+    }
+    return dailyBountyDate === daily.dailyBountyDate ? progress : { ...progress, ...daily };
+  } catch {
+    return null;
+  }
+}
+
+export function saveGame(state: Progress, savedAt = Date.now()) {
+  try {
+    localStorage.setItem(SAVE_KEY, exportGame(state, savedAt));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const defenseGold = (seconds: number, dps: number, stageIndex: number) =>
+  Math.max(1, Math.floor(seconds * dps * 0.015 * (1 + stageIndex * 0.12)));
+
+export const offlineSupplyBonus = (seconds: number) => seconds >= 3600 ? 2 : 0;
+
+export function calculateOfflineEarnings(savedAt: number, dps: number, stageIndex: number, now = Date.now()) {
+  const seconds = Math.min(8 * 3600, Math.floor((now - savedAt) / 1000));
+  if (!(seconds >= 60)) return { seconds: 0, gold: 0, gems: 0 };
+  return {
+    seconds,
+    gold: defenseGold(seconds, dps, stageIndex),
+    gems: 1 + Math.floor(seconds / 1800) + offlineSupplyBonus(seconds),
+  };
+}

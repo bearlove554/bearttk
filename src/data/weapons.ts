@@ -1,0 +1,141 @@
+import type { HeroId } from './towerData';
+
+export const WEAPON_CAPACITY = 24;
+export const FORGE_COST = 12;
+export const WEAPON_RARITIES = {
+  common: { label: '普通', color: '#d4dce5', count: 1, scale: 0.55, gold: 100 },
+  rare: { label: '稀有', color: '#55baff', count: 2, scale: 0.8, gold: 240 },
+  epic: { label: '史诗', color: '#cb84ff', count: 2, scale: 1.15, gold: 480 },
+  legendary: { label: '传奇', color: '#ffaf38', count: 3, scale: 1.45, gold: 900 },
+} as const;
+export type WeaponRarity = keyof typeof WEAPON_RARITIES;
+const rarities = Object.keys(WEAPON_RARITIES) as WeaponRarity[];
+const names: Record<HeroId, string[]> = {
+  laosi: ['制式步枪', '脉冲卡宾', '穿甲魔导枪', '末日苍穹步枪'],
+  yanxiong: ['双管猎枪', '龙息连喷', '裂地重霰', '狂熊灭世轰鸣'],
+  laopeng: ['寒冰发射器', '极地冰棱枪', '暴雪核芯炮', '绝对零度主宰'],
+  wangmengxin: ['栓动步枪', '穿云狙击镜', '幽影电磁轨', '终焉星陨狙'],
+  xiaoshuo: ['燃油喷灯', '凝固汽油炮', '地狱火龙嘴', '焚天熔炉之心'],
+};
+const heroes = Object.keys(names) as HeroId[];
+
+const affixDefs = {
+  atkPct: { label: '攻击力', base: 20 },
+  fireRatePct: { label: '射速', base: 16 },
+  critChance: { label: '暴击率', base: 7 },
+  critDmgPct: { label: '暴击伤害', base: 40 },
+  knockbackPct: { label: '击退', base: 30 },
+  bossDmgPct: { label: '首领增伤', base: 30 },
+  goldPct: { label: '全队金币', base: 14 },
+};
+type AffixKey = keyof typeof affixDefs;
+export type WeaponAffix = { type: AffixKey; value: number };
+export interface Weapon {
+  id: string;
+  heroId: HeroId;
+  name: string;
+  rarity: WeaponRarity;
+  affixes: WeaponAffix[];
+}
+export type EquippedWeapons = Partial<Record<HeroId, Weapon>>;
+export interface Armory {
+  equippedWeapons: EquippedWeapons;
+  weaponInventory: Weapon[];
+}
+
+export const formatAffix = ({ type, value }: WeaponAffix) => `${affixDefs[type].label} +${value}%`;
+
+interface RollOptions {
+  stageIndex?: number;
+  endlessWave?: number;
+  heroId?: HeroId;
+  minRarity?: WeaponRarity;
+  rng?: () => number;
+}
+
+export function rollWeapon({ stageIndex = 0, endlessWave = 0, heroId, minRarity = 'common', rng = Math.random }: RollOptions = {}): Weapon {
+  const depth = Math.max(0, stageIndex) + Math.max(0, endlessWave) * 0.6;
+  const progress = depth / (depth + 24);
+  const chance = rng();
+  const rank = chance < 0.6 - progress * 0.48 ? 0 : chance < 0.89 - progress * 0.46 ? 1
+    : chance < 0.98 - progress * 0.2 ? 2 : 3;
+  const rarity = rarities[Math.max(rank, rarities.indexOf(minRarity))];
+  const owner = heroId ?? heroes[Math.floor(rng() * heroes.length)];
+  const { count, scale } = WEAPON_RARITIES[rarity];
+  const pool = Object.keys(affixDefs) as AffixKey[];
+  const affixes = Array.from({ length: count }, () => {
+    const [type] = pool.splice(Math.floor(rng() * pool.length), 1);
+    const value = Math.round(affixDefs[type].base * scale * (0.7 + rng() * 0.3) * (1 + progress));
+    return { type, value };
+  });
+  const id = Math.floor(rng() * Number.MAX_SAFE_INTEGER).toString(36);
+  return { id, heroId: owner, rarity, name: names[owner][rarities.indexOf(rarity)], affixes };
+}
+
+export function weaponPowerScore(weapon: Weapon) {
+  return Math.round(weapon.affixes.reduce((score, { type, value }) => score + 100 * value / affixDefs[type].base, 0));
+}
+
+export function salvageValue({ rarity }: Weapon) {
+  return { gold: WEAPON_RARITIES[rarity].gold, shards: rarity === 'epic' || rarity === 'legendary' ? 1 : 0 };
+}
+
+export function aggregateWeaponBonuses(equippedWeapons: EquippedWeapons = {}) {
+  const perHero: Partial<Record<HeroId, Partial<Record<AffixKey, number>>>> = {};
+  let goldPct = 0;
+  for (const weapon of Object.values(equippedWeapons)) {
+    if (!weapon) continue;
+    const bonuses: Partial<Record<AffixKey, number>> = {};
+    for (const { type, value } of weapon.affixes) {
+      if (type === 'goldPct') goldPct += value;
+      else bonuses[type] = value;
+    }
+    perHero[weapon.heroId] = bonuses;
+  }
+  return { perHero, goldPct };
+}
+
+export function addWeapon({ equippedWeapons, weaponInventory }: Armory, weapon: Weapon) {
+  const ids = new Set([...weaponInventory, ...Object.values(equippedWeapons)].map(item => item.id));
+  let id = weapon.id;
+  for (let suffix = 1; ids.has(id); suffix++) id = `${weapon.id}-${suffix}`;
+  const inventory = [{ ...weapon, id }, ...weaponInventory];
+  let salvaged: Weapon | undefined;
+  if (inventory.length > WEAPON_CAPACITY) {
+    const weakest = inventory.reduce((worst, item) => weaponPowerScore(item) <= weaponPowerScore(worst) ? item : worst);
+    [salvaged] = inventory.splice(inventory.indexOf(weakest), 1);
+  }
+  return { weaponInventory: inventory, salvaged };
+}
+
+export function autoEquipBestWeapons({ equippedWeapons, weaponInventory }: Armory): Armory {
+  const best = { ...equippedWeapons };
+  const remaining: Weapon[] = [];
+  for (const item of weaponInventory) {
+    const current = best[item.heroId];
+    if (current && weaponPowerScore(current) >= weaponPowerScore(item)) remaining.push(item);
+    else {
+      if (current) remaining.push(current);
+      best[item.heroId] = item;
+    }
+  }
+  return { equippedWeapons: best, weaponInventory: remaining };
+}
+
+export function salvageUnusedWeapons(weapons: Weapon[]) {
+  return weapons.reduce((total, weapon) => {
+    const { gold, shards } = salvageValue(weapon);
+    return { gold: total.gold + gold, shards: total.shards + shards };
+  }, { gold: 0, shards: 0 });
+}
+
+export function isWeapon(item: unknown): item is Weapon {
+  if (!item || typeof item !== 'object') return false;
+  const { id, heroId, name, rarity, affixes } = item as Weapon;
+  return typeof id === 'string' && id.length > 0 && heroes.includes(heroId) && rarities.includes(rarity)
+    && name === names[heroId][rarities.indexOf(rarity)] && Array.isArray(affixes)
+    && affixes.length === WEAPON_RARITIES[rarity].count
+    && affixes.every(affix => affix && Object.hasOwn(affixDefs, affix.type) && Number.isInteger(affix.value)
+      && affix.value > 0 && affix.value <= Math.ceil(affixDefs[affix.type].base * WEAPON_RARITIES[rarity].scale * 2))
+    && new Set(affixes.map(affix => affix.type)).size === affixes.length;
+}

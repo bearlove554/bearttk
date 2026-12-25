@@ -1,0 +1,14 @@
+{
+  "name": "五雄末日高楼 · 无限大考验",
+  "short_name": "五雄末日高楼",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0b1020",
+  "background_color": "#0b1020",
+  "icons": [
+    { "src": "./assets/icons/app_icon_512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

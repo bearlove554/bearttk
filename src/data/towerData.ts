@@ -1,0 +1,337 @@
+import { achievementMultiplier } from '@/data/eventsAndAchievements';
+import type { DailyMutator } from '@/data/mutators';
+import { RELIC_STEP, type RelicLevels } from '@/data/relics';
+import { synergyBonuses, type SynergyUnits } from '@/data/synergies';
+import { chipBonuses, type ChipId } from '@/data/tacticalChips';
+import { aggregateWeaponBonuses, type EquippedWeapons } from '@/data/weapons';
+import { getPrestigeBonuses } from '@/data/prestige';
+
+export type HeroId = 'yanxiong' | 'laopeng' | 'laosi' | 'xiaoshuo' | 'wangmengxin';
+
+export interface UnitDef {
+  id: string;
+  name: string;
+  heroId: HeroId;
+  roleTag: string;
+  color: string;
+  tint: number;
+  baseCost: number;
+  costGrowth: number;
+  baseDamage: number;
+  damagePerLevel: number;
+  fireRate: number; // shots/sec per soldier
+  pellets: number; // e.g., shotgun fires 4 pellets
+  splashRadius: number;
+  knockback: number;
+  slowAmount: number;
+  unlockCost: number;
+}
+
+export const UNIT_DEFS: UnitDef[] = [
+  {
+    id: 'rifleman',
+    name: '步枪兵 · 老司小队',
+    heroId: 'laosi',
+    roleTag: '高频点射',
+    color: '#5ef2db',
+    tint: 0x5ef2db,
+    baseCost: 25,
+    costGrowth: 1.15,
+    baseDamage: 18,
+    damagePerLevel: 7,
+    fireRate: 2.6,
+    pellets: 1,
+    splashRadius: 0,
+    knockback: 8,
+    slowAmount: 0,
+    unlockCost: 0,
+  },
+  {
+    id: 'shotgunner',
+    name: '霰弹枪手 · 言熊防线',
+    heroId: 'yanxiong',
+    roleTag: '近距击退',
+    color: '#f59e0b',
+    tint: 0xf59e0b,
+    baseCost: 80,
+    costGrowth: 1.16,
+    baseDamage: 14,
+    damagePerLevel: 5,
+    fireRate: 1.4,
+    pellets: 4,
+    splashRadius: 24,
+    knockback: 38,
+    slowAmount: 0,
+    unlockCost: 120,
+  },
+  {
+    id: 'frostmage',
+    name: '冰火炮手 · 老彭法阵',
+    heroId: 'laopeng',
+    roleTag: '范围减速',
+    color: '#a78bfa',
+    tint: 0xa78bfa,
+    baseCost: 180,
+    costGrowth: 1.17,
+    baseDamage: 42,
+    damagePerLevel: 15,
+    fireRate: 1.0,
+    pellets: 1,
+    splashRadius: 68,
+    knockback: 16,
+    slowAmount: 0.45,
+    unlockCost: 350,
+  },
+  {
+    id: 'rocket',
+    name: '火箭兵 · 王萌新爆破',
+    heroId: 'wangmengxin',
+    roleTag: '重型溅射',
+    color: '#86efac',
+    tint: 0x86efac,
+    baseCost: 360,
+    costGrowth: 1.18,
+    baseDamage: 95,
+    damagePerLevel: 32,
+    fireRate: 0.65,
+    pellets: 1,
+    splashRadius: 96,
+    knockback: 46,
+    slowAmount: 0.15,
+    unlockCost: 800,
+  },
+  {
+    id: 'sniper',
+    name: '圣光狙击 · 小硕审判',
+    heroId: 'xiaoshuo',
+    roleTag: '超远斩杀',
+    color: '#fde047',
+    tint: 0xfde047,
+    baseCost: 650,
+    costGrowth: 1.19,
+    baseDamage: 160,
+    damagePerLevel: 55,
+    fireRate: 0.9,
+    pellets: 1,
+    splashRadius: 36,
+    knockback: 26,
+    slowAmount: 0,
+    unlockCost: 1600,
+  },
+];
+
+interface TraitEffects {
+  extraPellets?: number;
+  pierce?: number;
+  critBonus?: number;
+  knockbackScale?: number;
+  splashScale?: number;
+  damageScale?: number;
+  slowMs?: number;
+  corrosion?: number;
+  execute?: number;
+  healEvery?: number;
+}
+
+interface UnitTrait {
+  level: 10 | 25 | 50;
+  name: string;
+  description: string;
+  effect: TraitEffects;
+}
+
+export const UNIT_TRAITS: Record<string, UnitTrait[]> = {
+  rifleman: [
+    { level: 10, name: '双连发', description: '每次射击额外发射 1 枚子弹', effect: { extraPellets: 1 } },
+    { level: 25, name: '穿甲弹', description: '子弹额外穿透 1 个目标', effect: { pierce: 1 } },
+    { level: 50, name: '致命精准', description: '暴击率 +15%', effect: { critBonus: 0.15 } },
+  ],
+  shotgunner: [
+    { level: 10, name: '宽幅散射', description: '每次射击额外发射 2 枚弹丸', effect: { extraPellets: 2 } },
+    { level: 25, name: '震撼冲击', description: '击退距离 +40%', effect: { knockbackScale: 1.4 } },
+    { level: 50, name: '燃烧霰弹', description: '伤害 +30%，溅射半径 +50%', effect: { damageScale: 1.3, splashScale: 1.5 } },
+  ],
+  frostmage: [
+    { level: 10, name: '极寒霜环', description: '减速时间延长至 3.5 秒', effect: { slowMs: 3500 } },
+    { level: 25, name: '熔岩余烬', description: '溅射半径 +30%', effect: { splashScale: 1.3 } },
+    { level: 50, name: '元素过载', description: '伤害 +45%', effect: { damageScale: 1.45 } },
+  ],
+  rocket: [
+    { level: 10, name: '集束弹头', description: '溅射半径 +25%', effect: { splashScale: 1.25 } },
+    { level: 25, name: '酸液腐蚀', description: '对减速或受伤目标伤害 +25%', effect: { corrosion: 1.25 } },
+    { level: 50, name: '史莱姆核弹', description: '伤害 +55%', effect: { damageScale: 1.55 } },
+  ],
+  sniper: [
+    { level: 10, name: '圣光穿透', description: '子弹额外穿透 2 个目标', effect: { pierce: 2 } },
+    { level: 25, name: '审判处决', description: '对生命低于 40% 的目标造成 1.8 倍伤害', effect: { execute: 1.8 } },
+    { level: 50, name: '晨曦庇护', description: '每击杀 15 个目标，恢复 1 点防线', effect: { healEvery: 15 } },
+  ],
+};
+
+export interface ActiveSkillDef {
+  id: 'missile' | 'lightning' | 'barrage';
+  name: string;
+  icon: string;
+  cooldownSec: number;
+  color: string;
+  description: string;
+}
+
+export const ACTIVE_SKILLS: ActiveSkillDef[] = [
+  { id: 'missile', name: '精准高爆弹', icon: '🚀', cooldownSec: 12, color: '#38bdf8', description: '向尸堆中心发射高爆导弹，击退并重创尸山' },
+  { id: 'lightning', name: '高压天雷阵', icon: '⚡', cooldownSec: 20, color: '#818cf8', description: '召唤 8 道天雷劈击全场僵尸并麻痹减速' },
+  { id: 'barrage', name: '三连地毯轰炸', icon: '☄️', cooldownSec: 32, color: '#fb7185', description: '连续轰炸 10 次，覆盖整条道路！' },
+];
+
+export interface HeroActiveBuffDef {
+  id: 'yanxiong' | 'laopeng' | 'laosi';
+  heroId: HeroId;
+  name: string;
+  buffTitle: string;
+  durationSec: number;
+  cooldownSec: number;
+  color: string;
+  description: string;
+}
+
+export const HERO_BUFF_SKILLS: HeroActiveBuffDef[] = [
+  { id: 'yanxiong', heroId: 'yanxiong', name: '言熊', buffTitle: '钢铁防线', durationSec: 12, cooldownSec: 24, color: '#f59e0b', description: '击退 ×2 · 立即修复 2 点防线' },
+  { id: 'laosi', heroId: 'laosi', name: '老司', buffTitle: '火力全开', durationSec: 14, cooldownSec: 26, color: '#5ef2db', description: '全队射速 ×2' },
+  { id: 'laopeng', heroId: 'laopeng', name: '老彭', buffTitle: '一路碾压', durationSec: 15, cooldownSec: 30, color: '#c084fc', description: '伤害 ×2.2 · 金币掉落 ×2' },
+];
+
+export type BuyMode = 1 | 10 | 'max';
+export type SkillId = ActiveSkillDef['id'];
+export type BuffId = HeroActiveBuffDef['id'];
+export const MAX_SKILL_LEVEL = 10;
+export const skillUpgradeCost = (level: number) => 4 + level * 2;
+export const skillMultiplier = (id: SkillId, level: number) =>
+  ({ missile: 2.4, lightning: 1.8, barrage: 1.6 })[id] * (1 + (level - 1) * 0.2);
+export const skillCooldown = (def: ActiveSkillDef, level: number, relics?: RelicLevels, chips: ChipId[] = [],
+  units?: SynergyUnits, mutator: DailyMutator | null = null) =>
+  Math.round(def.cooldownSec * (1 - (level - 1) * 0.04) * 10) / 10 * (100 - (relics?.tome ?? 0) * RELIC_STEP.cooldown) / 100
+  * (1 - chipBonuses(chips).cooldown) * (1 - synergyBonuses(units).cooldown) * (mutator?.modifiers.cooldownMultiplier ?? 1);
+export const buffDuration = (def: HeroActiveBuffDef, level: number) => def.durationSec + level - 1;
+
+export const TALENT_DEFS = [
+  { id: 'critChance', name: '致命一击', icon: '🎯', effect: '暴击率', step: 4, currency: 'gems' },
+  { id: 'critDamage', name: '爆裂弹头', icon: '💥', effect: '暴击伤害', step: 25, currency: 'gold' },
+  { id: 'fireRate', name: '弹药装填', icon: '🔩', effect: '全队射速', step: 8, currency: 'gems' },
+  { id: 'knockback', name: '冲击波强化', icon: '🌊', effect: '全队击退', step: 12, currency: 'gold' },
+  { id: 'goldBonus', name: '战地搜刮', icon: '🪙', effect: '金币获取', step: 15, currency: 'gold' },
+  { id: 'wallArmor', name: '合金加固', icon: '🛡️', effect: '每关防线上限', step: 2, currency: 'gold' },
+] as const;
+export type TalentDef = typeof TALENT_DEFS[number];
+export type TalentId = TalentDef['id'];
+export type TalentLevels = Record<TalentId, number>;
+export const MAX_TALENT_LEVEL = 10;
+export const talentUpgradeCost = (def: TalentDef, level: number) =>
+  def.currency === 'gold' ? Math.round(200 * 1.7 ** level) : 5 + level * 3;
+export const maxBreach = (levels: TalentLevels, relics?: RelicLevels) =>
+  20 + levels.wallArmor * 2 + (relics?.bowl ?? 0) * RELIC_STEP.wall;
+export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0) =>
+  (1 + levels.goldBonus * 0.15) * (1 + (relics?.abacus ?? 0) * RELIC_STEP.gold / 100)
+  * (1 + aggregateWeaponBonuses(equippedWeapons).goldPct / 100) * getPrestigeBonuses(prestigeMedals).goldMult;
+
+export const masteryAttackPercent = (claimed: readonly number[]) => claimed.length * 5;
+
+export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt: number }[] = [],
+  claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
+  equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [], prestigeMedals = 0) {
+  const bonus = chipBonuses(chips);
+  const synergy = synergyBonuses(units);
+  const modifiers = mutator?.modifiers;
+  const active = (id: BuffId | 'overdrive') => buffs.some((buff) => buff.id === id && buff.expiresAt > now);
+  return {
+    weapons: aggregateWeaponBonuses(equippedWeapons).perHero,
+    damage: (active('laopeng') ? 2.2 : 1) * achievementMultiplier(claimedAchievements)
+      * (1 + (relics?.bond ?? 0) * RELIC_STEP.attack / 100) * (1 + bonus.attack) * (1 + synergy.attack)
+      * (1 + masteryAttackPercent(claimedMasteryTiers) / 100) * getPrestigeBonuses(prestigeMedals).atkMult * (modifiers?.damageMultiplier ?? 1),
+    rate: (1 + levels.fireRate * 0.08) * (active('laosi') ? 2 : 1) * (active('overdrive') ? 1.6 : 1)
+      * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate),
+    knockback: (1 + levels.knockback * 0.12) * (active('yanxiong') ? 2 : 1) * (1 + synergy.knockback),
+    critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
+      + (modifiers?.critChanceBonus ?? 0),
+    critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0),
+  };
+}
+
+export const SHOP_COSTS = { repair: 5, chest: 10, boost: 8 } as const;
+export type ShopItem = keyof typeof SHOP_COSTS;
+
+export const STAGE_NAMES = [
+  '老城 1-1', '老城 1-2', '老城 1-3', '老城 1-4',
+  '港口 2-1', '港口 2-2', '港口 2-3', '港口 2-4',
+  '炼油厂 3-1', '炼油厂 3-2', '炼油厂 3-3', '炼油厂 3-4',
+  '冰封水坝 4-1', '冰封水坝 4-2', '冰封水坝 4-3', '冰封水坝 4-4',
+];
+
+export const MAX_WALL_LEVEL = 11;
+export const wallHeightMeters = (wallLevel: number): number => Math.min(30, 6 + (wallLevel - 1) * 2.4);
+export const wallUpgradeCost = (wallLevel: number): number => Math.round(90 * Math.pow(1.65, wallLevel - 1));
+
+export const unitUpgradeCost = (def: UnitDef, level: number): number =>
+  Math.round(def.baseCost * Math.pow(def.costGrowth, Math.max(0, level - 1)));
+
+function quoteUpgrades(priceAtLevel: (level: number) => number, currentLevel: number, gold: number,
+  buyMode: BuyMode, maxLevel: number) {
+  let cost = 0;
+  let levels = 0;
+  while (currentLevel + levels < maxLevel && (buyMode === 'max' || levels < buyMode)) {
+    const nextCost = cost + priceAtLevel(currentLevel + levels);
+    if (!Number.isFinite(nextCost) || (buyMode === 'max' && nextCost > gold)) break;
+    cost = nextCost;
+    levels++;
+  }
+  return { cost, levels, canAfford: levels > 0 && cost <= gold };
+}
+
+export function computeBulkUnitUpgrade(def: UnitDef, currentLevel: number, gold: number, buyMode: BuyMode) {
+  return quoteUpgrades(level => unitUpgradeCost(def, level), currentLevel, gold, buyMode, Infinity);
+}
+
+export function computeBulkWallUpgrade(currentLevel: number, gold: number, buyMode: BuyMode, maxLevel = MAX_WALL_LEVEL) {
+  return quoteUpgrades(wallUpgradeCost, currentLevel, gold, buyMode, maxLevel);
+}
+
+export function unitAtLevel(id: string, level: number) {
+  const ranks = Math.floor(level / 10);
+  return {
+    id, level, unlocked: level > 0,
+    stars: Math.min(7, 1 + ranks),
+    count: level === 0 ? 0 : Math.min(6, 1 + ranks + (id === 'rifleman' ? 1 : 0)),
+  };
+}
+
+export const unitDamage = (def: UnitDef, level: number, stars: number): number =>
+  Math.round((def.baseDamage + (level - 1) * def.damagePerLevel) * (1 + (stars - 1) * 0.45));
+
+export function unitAttack(def: UnitDef, unit: ReturnType<typeof unitAtLevel>, stats: ReturnType<typeof combatStats>) {
+  const weapon = stats.weapons[def.heroId];
+  const effects: TraitEffects = {};
+  for (const trait of UNIT_TRAITS[def.id]) {
+    if (unit.level >= trait.level) Object.assign(effects, trait.effect);
+  }
+  return {
+    damage: Math.round(unitDamage(def, Math.max(1, unit.level), unit.stars) * stats.damage * (effects.damageScale ?? 1)
+      * (1 + (weapon?.atkPct ?? 0) / 100)),
+    rate: stats.rate * (1 + (weapon?.fireRatePct ?? 0) / 100),
+    critDamage: stats.critDamage + (weapon?.critDmgPct ?? 0) / 100,
+    bossDamage: 1 + (weapon?.bossDmgPct ?? 0) / 100,
+    pellets: def.pellets + (effects.extraPellets ?? 0),
+    pierce: effects.pierce ?? 0,
+    critChance: Math.min(1, stats.critChance + (effects.critBonus ?? 0) + (weapon?.critChance ?? 0) / 100),
+    knockback: def.knockback * stats.knockback * (effects.knockbackScale ?? 1) * (1 + (weapon?.knockbackPct ?? 0) / 100),
+    splash: def.splashRadius * (effects.splashScale ?? 1),
+    slowMs: def.slowAmount ? effects.slowMs ?? 2200 : 0,
+    corrosion: effects.corrosion ?? 1,
+    execute: effects.execute ?? 1,
+    healEvery: effects.healEvery ?? 0,
+  };
+}
+
+export const formatNum = (n: number): string => {
+  if (n >= 100_000_000) return `${(n / 100_000_000).toFixed(2)}亿`;
+  if (n >= 10_000) return `${(n / 10_000).toFixed(2)}万`;
+  return Math.round(n).toLocaleString();
+};
