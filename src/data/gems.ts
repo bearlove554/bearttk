@@ -184,3 +184,51 @@ export function getGemResonance(equippedGems: EquippedGems | undefined): GemReso
     critChanceBonus: 0,
   };
 }
+
+const AUTO_SOCKET_HEROES: readonly HeroId[] = ['laosi', 'yanxiong', 'laopeng', 'xiaoshuo', 'wangmengxin'];
+const DPS_GEM_PRIORITY: Record<GemType, number> = { ruby: 5, sapphire: 4, emerald: 3, amethyst: 2, topaz: 1 };
+const GOLD_GEM_PRIORITY: Record<GemType, number> = { topaz: 5, ruby: 4, sapphire: 3, emerald: 2, amethyst: 1 };
+
+export function planAutoSocketGems(
+  gemInventory: GemInventory,
+  equippedGems: EquippedGems,
+  mode: 'dps' | 'gold' = 'dps',
+): { gemInventory: GemInventory; equippedGems: EquippedGems; changed: number } {
+  const pool: SocketedGem[] = [];
+  for (const [key, count] of Object.entries(gemInventory)) {
+    const parsed = parseGemKey(key);
+    if (!parsed || count <= 0) continue;
+    for (let i = 0; i < count; i++) pool.push({ ...parsed });
+  }
+  for (const heroId of AUTO_SOCKET_HEROES) {
+    const gem = equippedGems[heroId];
+    if (gem) pool.push({ type: gem.type, tier: gem.tier });
+  }
+  const priority = mode === 'gold' ? GOLD_GEM_PRIORITY : DPS_GEM_PRIORITY;
+  pool.sort((a, b) => {
+    if (mode === 'gold') {
+      const aGold = a.type === 'topaz' ? 1 : 0;
+      const bGold = b.type === 'topaz' ? 1 : 0;
+      if (aGold !== bGold) return bGold - aGold;
+    }
+    return b.tier - a.tier || priority[b.type] - priority[a.type];
+  });
+
+  const nextEquipped: EquippedGems = {};
+  for (const heroId of AUTO_SOCKET_HEROES) {
+    const best = pool.shift();
+    if (best) nextEquipped[heroId] = best;
+  }
+  const nextInv: GemInventory = {};
+  for (const gem of pool) {
+    const key = getGemKey(gem.type, gem.tier);
+    nextInv[key] = (nextInv[key] ?? 0) + 1;
+  }
+  let changed = 0;
+  for (const heroId of AUTO_SOCKET_HEROES) {
+    const prev = equippedGems[heroId];
+    const next = nextEquipped[heroId];
+    if (prev?.type !== next?.type || prev?.tier !== next?.tier) changed++;
+  }
+  return { gemInventory: nextInv, equippedGems: nextEquipped, changed };
+}

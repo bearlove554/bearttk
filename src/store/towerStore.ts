@@ -30,7 +30,7 @@ import { recordChronicleEntry, type ChronicleEntry } from '@/data/chronicle';
 import { getFormationDef, nextFormationId, type FormationId } from '@/data/formations';
 import {
   formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST, GEM_TYPES, getGemKey, MAX_GEM_TIER,
-  rollRandomGemType, type GemTier, type GemType,
+  planAutoSocketGems, rollRandomGemType, type GemTier, type GemType,
 } from '@/data/gems';
 import { calculateOfflineEarnings, defenseGold, defenseGoldRate, loadGame, MAX_OFFLINE_SECONDS, newGame, saveGame, type Progress } from '@/engine/save';
 import { playSfx } from '@/engine/sfx';
@@ -138,12 +138,14 @@ export interface TowerGameState extends Progress {
   applyBuildLoadout: (slotIndex: LoadoutSlot) => boolean;
   applySmartArchetype: (archetypeId: ArchetypeId) => boolean;
   salvageUnusedWeapons: () => boolean;
+  lockHighRarityWeapons: () => number;
   grantGem: (type: GemType, tier?: GemTier, count?: number) => void;
   socketGem: (heroId: HeroId, type: GemType, tier: GemTier) => boolean;
   unsocketGem: (heroId: HeroId) => boolean;
   combineGems: (type: GemType, tier: GemTier) => boolean;
   combineAllGems: () => number;
   craftRandomGem: () => boolean;
+  autoSocketBestGems: (mode?: 'dps' | 'gold') => number;
   enterEndless: () => void;
   trialActive: boolean;
   trialTimeLeft: number;
@@ -1043,6 +1045,40 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('anvil');
     return true;
+  },
+
+  autoSocketBestGems: (mode = 'dps') => {
+    const state = get();
+    if (state.offline) return 0;
+    const plan = planAutoSocketGems(state.gemInventory, state.equippedGems, mode);
+    if (plan.changed <= 0) return 0;
+    set({
+      gemInventory: plan.gemInventory,
+      equippedGems: plan.equippedGems,
+      toast: supplyToast(`⚡ 已按${mode === 'gold' ? '刷金' : '火力'}优先一键镶嵌 ${plan.changed} 个宝石槽`),
+    });
+    playSfx('level');
+    return plan.changed;
+  },
+
+  lockHighRarityWeapons: () => {
+    const state = get();
+    if (state.offline) return 0;
+    let lockedCount = 0;
+    const weaponInventory = state.weaponInventory.map(item => {
+      if (!item.locked && (item.rarity === 'epic' || item.rarity === 'legendary')) {
+        lockedCount++;
+        return { ...item, locked: true };
+      }
+      return item;
+    });
+    if (lockedCount <= 0) return 0;
+    set({
+      weaponInventory,
+      toast: supplyToast(`🔒 已锁定保护 ${lockedCount} 件史诗/传奇武器`),
+    });
+    playSfx('level');
+    return lockedCount;
   },
 
   equipWeapon: id => {

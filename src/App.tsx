@@ -524,6 +524,9 @@ function GemWorkshop({ state, hero, selectHero }: {
     <div className="gem-head">
       <strong>💎 元素宝石工坊{globalGold > 0 ? ` · 全队金币 +${globalGold}%` : ''}</strong>
       <div className="gem-actions">
+        <button type="button" disabled={ownedEntries.length === 0} onClick={() => state.autoSocketBestGems('dps')}>
+          ⚡ 一键最优镶嵌
+        </button>
         <button type="button" disabled={combinable <= 0} onClick={() => state.combineAllGems()}>
           ✨ 一键合成{combinable > 0 ? ` (${combinable})` : ''}
         </button>
@@ -593,6 +596,8 @@ function WeaponArmory({ state, hero, selectHero }: {
     <AutoSalvageSelector state={state} />
     <div className="weapon-tools">
       <button className="weapon-auto" disabled={!upgrades.size} onClick={state.autoEquipBestWeapons}>⚡ 一键最强换装</button>
+      <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && (item.rarity === 'epic' || item.rarity === 'legendary'))}
+        onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
       <button className="weapon-salvage" disabled={!weaponInventory.some(item => !item.locked)}
         onClick={state.salvageUnusedWeapons}>♻️ 分解未锁定装备</button>
       <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST} title="随机锻造一件稀有或更高品质的武器"

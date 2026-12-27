@@ -8,7 +8,7 @@ import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } fr
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemKey,
-  getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses,
+  getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems,
 } from '../src/data/gems';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
@@ -5692,5 +5692,54 @@ describe('Z43 gem resonance, peak DPS record & cheapest facility upgrade', () =>
     assert.isTrue(getState().upgradeCheapestFacility());
     const totalLevels = Object.values(getState().facilityLevels).reduce((sum, n) => sum + n, 0);
     assert.equal(totalLevels, 1);
+  });
+});
+
+describe('Z44 auto-socket gems & bulk high-rarity weapon lock', () => {
+  test('planAutoSocketGems conserves every gem and prioritizes DPS vs gold mode accurately', () => {
+    const inv = { 'ruby:4': 1, 'sapphire:3': 1, 'emerald:2': 2, 'topaz:1': 2, 'amethyst:1': 1 };
+    const dpsPlan = planAutoSocketGems(inv, {}, 'dps');
+    assert.equal(dpsPlan.changed, 5);
+    assert.deepEqual(dpsPlan.equippedGems.laosi, { type: 'ruby', tier: 4 });
+    assert.deepEqual(dpsPlan.equippedGems.yanxiong, { type: 'sapphire', tier: 3 });
+    const dpsTotal = Object.keys(dpsPlan.equippedGems).length
+      + Object.values(dpsPlan.gemInventory).reduce((s, n) => s + n, 0);
+    assert.equal(dpsTotal, 7);
+
+    const goldPlan = planAutoSocketGems(dpsPlan.gemInventory, dpsPlan.equippedGems, 'gold');
+    assert.deepEqual(goldPlan.equippedGems.laosi, { type: 'topaz', tier: 1 });
+    assert.deepEqual(goldPlan.equippedGems.yanxiong, { type: 'topaz', tier: 1 });
+    assert.deepEqual(goldPlan.equippedGems.laopeng, { type: 'ruby', tier: 4 });
+    const goldTotal = Object.keys(goldPlan.equippedGems).length
+      + Object.values(goldPlan.gemInventory).reduce((s, n) => s + n, 0);
+    assert.equal(goldTotal, 7);
+  });
+
+  test('autoSocketBestGems equips best gems in store and returns 0 when already optimal', () => {
+    getState().grantGem('ruby', 3, 2);
+    getState().grantGem('sapphire', 2, 3);
+    assert.equal(getState().autoSocketBestGems('dps'), 5);
+    assert.equal(getGemResonance(getState().equippedGems).tier, 1);
+    assert.equal(getState().autoSocketBestGems('dps'), 0);
+  });
+
+  test('lockHighRarityWeapons protects epic/legendary gear from salvageUnusedWeapons', () => {
+    const epic = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' });
+    const rare = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), rarity: 'rare' as const };
+    const legendary = { ...rollWeapon({ stageIndex: 15, endlessWave: 0, minRarity: 'legendary' }), rarity: 'legendary' as const };
+    setState({ weaponInventory: [rare, epic, legendary] });
+    assert.equal(getState().lockHighRarityWeapons(), 2);
+    assert.equal(getState().lockHighRarityWeapons(), 0);
+    assert.isTrue(getState().salvageUnusedWeapons());
+    assert.lengthOf(getState().weaponInventory, 2);
+    assert.isTrue(getState().weaponInventory.every(item => item.locked));
+  });
+
+  test('autoSocketBestGems respects offline lock and does nothing when bag is empty', () => {
+    assert.equal(getState().autoSocketBestGems('dps'), 0);
+    getState().grantGem('ruby', 2, 1);
+    setState({ offline: { seconds: 120, gold: 100, gems: 1, estimatedKills: 5 } });
+    assert.equal(getState().autoSocketBestGems('dps'), 0);
+    assert.equal(getState().lockHighRarityWeapons(), 0);
   });
 });
