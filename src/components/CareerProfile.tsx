@@ -83,7 +83,6 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     ['遗物总等级', `${summary.relicTotal} 级`], ['成就进度', summary.achievements],
     ...(stats.peakDpsRecord > 0 ? [['历史峰值秒伤', stats.peakDpsRecord.toLocaleString()]] : []),
     ...(stats.streakDays > 0 ? [['连续打卡', `${stats.streakDays} 天`]] : []),
-    ...(stats.perfectClearStreak > 0 ? [['无伤连胜', `${stats.perfectClearStreak} 关`]] : []),
     ...(stats.bestTrialDamage > 0 ? [
       ['试炼最高总伤', stats.bestTrialDamage.toLocaleString()],
       [`${DPS_TRIAL_DURATION_SEC}秒火力试炼评级`, getTrialRating(stats.bestTrialDamage)],
@@ -125,7 +124,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
       <span className="rounded border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-xs font-black text-amber-200">{rank.rank}</span>
     </div>
     <div className="mb-1 flex justify-between text-xs text-slate-300">
-      <span>{rank.nextRank ? `下一军衔 · ${rank.nextRank}` : '已达最高军衔'}</span>
+      <span>{rank.nextRank ? `下一军衔 · ${rank.nextRank}（差 ${rank.pointsToNextRank} 分）` : '已达最高军衔'}</span>
       <span className="hud-accent">{percent}%</span>
     </div>
     <div className="mb-3 h-1.5 overflow-hidden rounded bg-slate-800" role="progressbar" aria-label="军衔晋升进度" aria-valuenow={percent}>

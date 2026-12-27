@@ -73,6 +73,7 @@ export function getCommanderRank(stats: RankStats) {
     progress: next ? (score - current.threshold) / (next.threshold - current.threshold) : 1,
     score: Math.floor(score),
     nextRank: next?.name ?? null,
+    pointsToNextRank: next ? Math.max(0, Math.ceil(next.threshold - score)) : 0,
   };
 }
 

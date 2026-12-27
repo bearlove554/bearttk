@@ -7351,3 +7351,24 @@ describe('Z133 next battlefield weather forecast', () => {
     assert.equal(getNextStageWeather(2, 0, true).id, 'clear');
   });
 });
+
+describe('Z134 commander rank promotion points countdown', () => {
+  test('reports exact pointsToNextRank and 0 at maximum rank', () => {
+    const start = getCommanderRank(newGame());
+    assert.equal(start.nextRank, '前线班长');
+    assert.equal(start.pointsToNextRank, 100);
+
+    const mid = getCommanderRank({ ...newGame(), highestStageIndex: 1 });
+    assert.equal(mid.pointsToNextRank, 20);
+
+    const maxRank = getCommanderRank({
+      ...newGame(),
+      highestStageIndex: 15,
+      bestEndlessWave: 30,
+      bossKills: 30,
+      totalKills: 10_000,
+    });
+    assert.isNull(maxRank.nextRank);
+    assert.equal(maxRank.pointsToNextRank, 0);
+  });
+});
