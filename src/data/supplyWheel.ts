@@ -28,3 +28,7 @@ export function rollSupplyWheel(rng = Math.random): SupplyWheelPrize {
 export function freshSupplyWheel(wheelDate: string) {
   return { wheelDate, freeSpinUsed: false, paidSpinsToday: 0 };
 }
+
+export function getPrizeProbabilityPct(prize: SupplyWheelPrize): number {
+  return totalWeight > 0 ? Math.round((prize.weight / totalWeight) * 100) : 0;
+}

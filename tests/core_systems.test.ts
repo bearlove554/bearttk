@@ -50,7 +50,7 @@ import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
-import { freshSupplyWheel, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
+import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, synergyBonuses } from '../src/data/synergies';
 import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
@@ -6965,5 +6965,13 @@ describe('Z110 daily black market inventory summary', () => {
     const soldOut = getDailyMarketSummary('2026-06-01', 4, offers.map(o => o.id), 99_999);
     assert.equal(soldOut.remainingCount, 0);
     assert.equal(soldOut.goldOffersRemaining, 0);
+  });
+});
+
+describe('Z111 supply wheel transparent odds disclosure', () => {
+  test('exposes exact prize probabilities summing to 100%', () => {
+    const probs = SUPPLY_WHEEL_PRIZES.map(p => getPrizeProbabilityPct(p));
+    assert.isTrue(probs.every(p => p > 0 && p < 100));
+    assert.equal(probs.reduce((a, b) => a + b, 0), 100);
   });
 });

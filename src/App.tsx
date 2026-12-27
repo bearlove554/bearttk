@@ -65,7 +65,7 @@ import {
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket';
-import { SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
+import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig } from '@/data/stages';
@@ -896,9 +896,12 @@ function SupplyWheel({ state }: { state: TowerGameState }) {
     <div className="wheel-grid">
       {SUPPLY_WHEEL_PRIZES.map((prize, index) => {
         const cell = wheelCells[index] - 1;
+        const pct = getPrizeProbabilityPct(prize);
         return <div key={prize.id} className="wheel-prize" data-active={active === index}
+          title={`${prize.name} · 抽取概率 ${pct}%`}
           style={{ gridRow: Math.floor(cell / 3) + 1, gridColumn: cell % 3 + 1 }}>
           <span>{prize.icon}{'gems' in prize && <b> +{prize.gems}</b>}</span>{prize.name}
+          <small className="block text-[9px] font-mono text-slate-400">{pct}%</small>
         </div>;
       })}
       <button className="wheel-spin" onClick={event => spin(event.currentTarget)} disabled={spinning || capped || short || !!state.offline || !!state.trialCampaign}>
