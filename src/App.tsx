@@ -82,6 +82,7 @@ import CareerProfile from '@/components/CareerProfile';
 import DefensePower from '@/components/BuildBreakdown';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
 import { getDailyMutator } from '@/data/mutators';
+import { ENDLESS_MILESTONES } from '@/data/endlessMilestones';
 import { nextStory } from '@/data/storyComics';
 
 const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
@@ -349,6 +350,27 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
         <strong className="mt-3 block text-xs text-cyan-200">{!state.endlessUnlocked ? '🔒 通关 4-4 解锁' : state.endlessWave ? `战斗中 · 第 ${state.endlessWave} 波` : '进入深渊 · 从第 1 波开始  ▶'}</strong>
       </button>
       <EndlessHall entries={state.endlessHall} />
+      {state.endlessUnlocked && <details className="mt-2 rounded-xl border border-violet-300/30 bg-violet-950/35 px-3 py-2 text-xs">
+        <summary className="cursor-pointer font-black text-violet-200">
+          🏆 深渊波次里程碑 ({state.claimedEndlessMilestones.length}/{ENDLESS_MILESTONES.length})
+        </summary>
+        <div className="mt-2 space-y-1.5">
+          {ENDLESS_MILESTONES.map(m => {
+            const claimed = state.claimedEndlessMilestones.includes(m.wave);
+            const ready = !claimed && state.bestEndlessWave >= m.wave;
+            return <div key={m.wave} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/75 px-2.5 py-1.5">
+              <div className="min-w-0">
+                <div className="font-bold text-violet-100">第 {m.wave} 波 · {m.title}</div>
+                <div className="text-[11px] text-slate-300">💎+{m.gems} · ◆+{m.shards} · {formatGemLabel(m.gemReward.type, m.gemReward.tier)}</div>
+              </div>
+              <button type="button" className="reward-label w-16" disabled={!ready}
+                onClick={() => state.claimEndlessMilestone(m.wave)}>
+                {claimed ? '已领取' : ready ? '领取' : `${Math.min(state.bestEndlessWave, m.wave)}/${m.wave}`}
+              </button>
+            </div>;
+          })}
+        </div>
+      </details>}
       <article className="trial-card">
         <header className="flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-black text-cyan-100">🎯 极限火力试炼 <small>({DPS_TRIAL_DURATION_SEC}秒靶场)</small></h3>

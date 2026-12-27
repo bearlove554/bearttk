@@ -29,6 +29,7 @@ import { getCollectionMastery } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
+import { ENDLESS_MILESTONES, getClaimableEndlessMilestones } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
@@ -5949,5 +5950,36 @@ describe('Z51 dynamic battlefield weather', () => {
     const stormBreakdown = computeBuildBreakdown(getState());
     assert.equal(stormBreakdown.weather.id, 'thunderstorm');
     assert.closeTo(stormBreakdown.skillCooldownReduction, 0.1, 1e-6);
+  });
+});
+
+describe('Z52 endless wave milestones', () => {
+  test('pays gems, shards, and tiered elemental gems once per milestone and integrates with claimAllActivityRewards', () => {
+    assert.lengthOf(ENDLESS_MILESTONES, 5);
+    assert.isFalse(getState().claimEndlessMilestone(5));
+
+    setState({ highestStageIndex: 15, endlessUnlocked: true, bestEndlessWave: 12 });
+    assert.deepEqual(getClaimableEndlessMilestones(12, []).map(m => m.wave), [5, 10]);
+
+    const gemsBefore = getState().gems;
+    const shardsBefore = getState().relicShards;
+    assert.isTrue(getState().claimEndlessMilestone(5));
+    assert.isFalse(getState().claimEndlessMilestone(5));
+    assert.equal(getState().gems, gemsBefore + 10);
+    assert.equal(getState().relicShards, shardsBefore + 1);
+    assert.equal(getState().gemInventory['ruby:2'], 1);
+
+    // Remaining wave-10 milestone collected via claimAllActivityRewards
+    const summary = getState().claimAllActivityRewards();
+    assert.isAtLeast(summary.claimedCount, 1);
+    assert.include(getState().claimedEndlessMilestones, 10);
+    assert.equal(getState().gemInventory['sapphire:2'], 1);
+
+    // Export/import round-trip & legacy save compatibility
+    const exported = exportGame(getState());
+    assert.deepEqual(importGame(exported)?.claimedEndlessMilestones, [5, 10]);
+    const legacy = JSON.parse(exported);
+    delete legacy.claimedEndlessMilestones;
+    assert.deepEqual(importGame(JSON.stringify(legacy))?.claimedEndlessMilestones, []);
   });
 });

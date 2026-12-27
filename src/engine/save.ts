@@ -9,6 +9,7 @@ import { getUnlockedTitles, type CommanderTitleId } from '@/data/careerProfile';
 import { MASTERY_TIERS } from '@/data/collectionMastery';
 import { TRIAL_MILESTONES } from '@/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '@/data/endlessHall';
+import { ENDLESS_MILESTONES } from '@/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
 import { CHRONICLE_MAX_ENTRIES, isChronicleEntry, type ChronicleEntry } from '@/data/chronicle';
@@ -51,6 +52,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   endlessWave: number;
   bestEndlessWave: number;
   endlessHall: EndlessHallEntry[];
+  claimedEndlessMilestones: number[];
   bestTrialDamage: number;
   peakDpsRecord: number;
   claimedTrialMilestones: string[];
@@ -346,6 +348,8 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
       Array.isArray(saved.claimedPassTiers) && saved.claimedPassTiers.includes(tier)),
     claimedTrialMilestones: TRIAL_MILESTONES.map(tier => tier.id).filter(id =>
       Array.isArray(saved.claimedTrialMilestones) && saved.claimedTrialMilestones.includes(id)),
+    claimedEndlessMilestones: ENDLESS_MILESTONES.map(m => m.wave).filter(wave => wave <= bestEndlessWave
+      && Array.isArray(saved.claimedEndlessMilestones) && saved.claimedEndlessMilestones.includes(wave)),
     endlessWave: endlessUnlocked ? integer(saved.endlessWave, 0, 0, bestEndlessWave + 1) : 0,
     advisorEnabled: saved.advisorEnabled !== false,
     units: Object.fromEntries(UNIT_DEFS.map(({ id }, index) => {
@@ -388,6 +392,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
     discoveredWeaponKeys: state.discoveredWeaponKeys, claimedWeaponCodexTiers: state.claimedWeaponCodexTiers,
     endlessHall: state.endlessHall,
+    claimedEndlessMilestones: state.claimedEndlessMilestones,
     damageNumberMode: state.damageNumberMode, claimedMedals: state.claimedMedals,
     flawlessBossClears: state.flawlessBossClears, meteorsIntercepted: state.meteorsIntercepted,
     bossBreaks: state.bossBreaks, speed3Clears: state.speed3Clears,
@@ -444,7 +449,7 @@ export function importGame(json: string): Progress | null {
       bestTrialDamage: 0, peakDpsRecord: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       ...freshSupplyWheel(daily.dailyBountyDate),
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
-      claimedWeaponCodexTiers: [], endlessHall: [], gemInventory: {}, equippedGems: {},
+      claimedWeaponCodexTiers: [], endlessHall: [], claimedEndlessMilestones: [], gemInventory: {}, equippedGems: {},
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {}, buildLoadouts: normalizeLoadouts(),
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeBestiary(input), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };

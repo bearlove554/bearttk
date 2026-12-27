@@ -16,6 +16,7 @@ import { getCollectionMastery } from '@/data/collectionMastery';
 import { discoverWeapon, getWeaponCodex } from '@/data/weaponCodex';
 import { calculateMvp } from '@/data/defeatAdvice';
 import { recordEndlessHallEntry } from '@/data/endlessHall';
+import { ENDLESS_MILESTONES, getClaimableEndlessMilestones } from '@/data/endlessMilestones';
 import { getClaimablePassTiers, MAX_PASS_XP, PASS_XP } from '@/data/battlePass';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
 import { freshSupplyWheel, rollSupplyWheel, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST, type SupplyWheelPrize } from '@/data/supplyWheel';
@@ -92,6 +93,7 @@ export interface TowerGameState extends Progress {
   claimBounty: (id: BountyId) => boolean;
   claimBountyChest: () => boolean;
   claimBossBounty: () => boolean;
+  claimEndlessMilestone: (wave: number) => boolean;
   claimPassTier: (tier: number) => boolean;
   claimAllPassTiers: () => boolean;
   comboCount: number;
@@ -472,6 +474,7 @@ export function getActivityPlan(state: Progress, today: string) {
   const claimedBounties = [...state.claimedBounties, ...bounties.map(item => item.id)];
   const chest = canClaimBountyChest({ ...state, claimedBounties });
   const bossBounty = canClaimBossBounty(state, today);
+  const endlessMilestones = getClaimableEndlessMilestones(state.bestEndlessWave, state.claimedEndlessMilestones);
   const passXp = Math.min(MAX_PASS_XP, state.passXp + bounties.length * PASS_XP.bounty);
   const tiers = collectiblePassTiers(state, passXp);
   const achievements = ACHIEVEMENT_DEFS.filter(def => !state.claimedAchievements.includes(def.id) && achievementProgress(state, def) >= def.target);
@@ -480,21 +483,22 @@ export function getActivityPlan(state: Progress, today: string) {
   const codex = weaponCodexRewards(state);
   const bosses = BOSS_DEFS.filter(({ id }) => canClaimBossCodex(state, id));
   const mobs = BESTIARY.filter(({ id }) => canClaimBestiary(state, id));
-  const claimedCount = Number(!!supply) + bounties.length + Number(chest) + Number(bossBounty) + tiers.length + achievements.length
+  const claimedCount = Number(!!supply) + bounties.length + Number(chest) + Number(bossBounty) + endlessMilestones.length + tiers.length + achievements.length
     + mastery.length + bosses.length + mobs.length + codex.claimedCount;
-  return { claimedCount, tiers, supply, bossBounty, patch: {
+  return { claimedCount, tiers, supply, bossBounty, endlessMilestones, patch: {
     claimedBounties, claimedBountyChest: state.claimedBountyChest || chest, passXp, claimedAchievements,
     bossBountyClaimed: state.bossBountyClaimed || bossBounty,
+    claimedEndlessMilestones: [...state.claimedEndlessMilestones, ...endlessMilestones.map(m => m.wave)],
     claimedSupplyDays: state.claimedSupplyDays + Number(!!supply), lastSupplyDate: supply ? today : state.lastSupplyDate,
     claimedMasteryTiers: [...state.claimedMasteryTiers, ...mastery.map(item => item.percent)],
     claimedWeaponCodexTiers: codex.patch.claimedWeaponCodexTiers,
     claimedBossCodex: [...state.claimedBossCodex, ...bosses.map(item => item.id)],
     claimedBestiaryIds: [...state.claimedBestiaryIds, ...mobs.map(item => item.id)],
     gold: bounties.reduce((sum, item) => sum + item.gold, state.gold + (supply?.gold ?? 0)),
-    gems: [...bounties, ...achievements, ...mastery].reduce((sum, item) => sum + item.gems, codex.patch.gems)
+    gems: [...bounties, ...achievements, ...mastery, ...endlessMilestones].reduce((sum, item) => sum + item.gems, codex.patch.gems)
       + (supply?.gems ?? 0) + (chest ? BOUNTY_CHEST.gems : 0) + (bossBounty ? BOSS_BOUNTY_REWARD.gems : 0)
       + bosses.length * CODEX_REWARD + mobs.length * BESTIARY_REWARD,
-    relicShards: mastery.reduce((sum, item) => sum + item.shards, codex.patch.relicShards)
+    relicShards: [...mastery, ...endlessMilestones].reduce((sum, item) => sum + item.shards, codex.patch.relicShards)
       + (chest ? BOUNTY_CHEST.relicShards : 0) + (bossBounty ? BOSS_BOUNTY_REWARD.shards : 0),
   } };
 }
@@ -855,18 +859,35 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  claimEndlessMilestone: (wave) => {
+    const state = get();
+    const def = ENDLESS_MILESTONES.find(m => m.wave === wave);
+    if (state.offline || !def || state.bestEndlessWave < def.wave || state.claimedEndlessMilestones.includes(def.wave)) return false;
+    const key = getGemKey(def.gemReward.type, def.gemReward.tier);
+    set({
+      claimedEndlessMilestones: [...state.claimedEndlessMilestones, def.wave],
+      gems: state.gems + def.gems,
+      relicShards: state.relicShards + def.shards,
+      gemInventory: { ...state.gemInventory, [key]: (state.gemInventory[key] ?? 0) + 1 },
+      toast: supplyToast(`🏆 领取深渊第 ${def.wave} 波里程碑！+${def.gems}💎 +${def.shards}碎片 · ${formatGemLabel(def.gemReward.type, def.gemReward.tier)}`),
+    });
+    playSfx('level');
+    return true;
+  },
+
   claimAllActivityRewards: () => {
     get().refreshBounties();
     const state = get();
     const empty = { claimedCount: 0, gems: 0, gold: 0, shards: 0, weapons: 0 };
     if (state.offline || state.trialCampaign) return empty;
-    const { claimedCount, supply, tiers, bossBounty, patch } = getActivityPlan(state, localDateKey());
+    const { claimedCount, supply, tiers, bossBounty, endlessMilestones, patch } = getActivityPlan(state, localDateKey());
     if (!claimedCount) return empty;
     const pass = passRewards({ ...state, ...patch }, tiers);
     const unlocked = weaponCodexRewards({ ...state, ...patch, ...pass.patch });
     const total = claimedCount + unlocked.claimedCount;
     set({ ...patch, ...pass.patch, ...unlocked.patch, toast: supplyToast(`⚡ 已一键领取 ${total} 项奖励！`) });
     if (bossBounty) get().grantGem(rollRandomGemType(), BOSS_BOUNTY_REWARD.gemTier, 1);
+    for (const m of endlessMilestones) get().grantGem(m.gemReward.type, m.gemReward.tier, 1);
     if (supply) state.broadcast('daily');
     playSfx(pass.weapons.length ? 'level' : 'coin');
     return { claimedCount: total, gems: unlocked.patch.gems - state.gems, gold: pass.patch.gold - state.gold,
@@ -1889,7 +1910,7 @@ useTowerStore.subscribe((state, prev) => {
       state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory || state.buildLoadouts !== prev.buildLoadouts ||
       state.gemInventory !== prev.gemInventory || state.equippedGems !== prev.equippedGems ||
       state.discoveredWeaponKeys !== prev.discoveredWeaponKeys || state.claimedWeaponCodexTiers !== prev.claimedWeaponCodexTiers ||
-      state.endlessHall !== prev.endlessHall ||
+      state.endlessHall !== prev.endlessHall || state.claimedEndlessMilestones !== prev.claimedEndlessMilestones ||
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||
       state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
       state.autoPickChips !== prev.autoPickChips || state.tutorialDone !== prev.tutorialDone ||
