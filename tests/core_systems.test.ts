@@ -62,7 +62,7 @@ import {
   combatStats, computeBulkUnitUpgrade, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
-import { calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
+import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
@@ -6417,5 +6417,11 @@ describe('Z76 balanced bulk unit upgrades', () => {
     getState().unlockAllAffordableUnits();
     const steps = getState().upgradeAllAffordableUnits(12);
     assert.equal(steps, 12);
+  });
+});
+
+describe('Z77 save backup filename helper', () => {
+  test('buildSaveFilename formats clean dated JSON backup filename', () => {
+    assert.equal(buildSaveFilename('2026-12-28'), '五雄末日高楼_存档_2026-12-28.json');
   });
 });

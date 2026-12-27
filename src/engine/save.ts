@@ -546,3 +546,17 @@ export function previewOfflineYields(dps: number, stageIndex: number) {
     maxEightHours: calculateOfflineEarnings(0, dps, stageIndex, MAX_OFFLINE_SECONDS * 1000),
   };
 }
+
+export function buildSaveFilename(date = localDateKey()): string {
+  return `五雄末日高楼_存档_${date}.json`;
+}
+
+export function downloadSaveFile(state: Progress): void {
+  const blob = new Blob([exportGame(state)], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.download = buildSaveFilename();
+  link.href = url;
+  link.click();
+  URL.revokeObjectURL(url);
+}

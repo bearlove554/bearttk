@@ -57,7 +57,7 @@ import {
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
   type GemTier, type GemType,
 } from '@/data/gems';
-import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus, previewOfflineYields } from '@/engine/save';
+import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers } from '@/data/blackMarket';
 import { SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
@@ -965,6 +965,7 @@ function QuickGuide() {
       <dt><kbd>F</kbd></dt><dd>战术阵型 · 均衡 → 狂攻 → 铁壁</dd>
       <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
       <dt><kbd>G</kbd></dt><dd>一键均升 · 强化当前最划算干员</dd>
+      <dt><kbd>H</kbd></dt><dd>战力拉满 · 收菜/集结/宝石/换装/强化</dd>
       <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
       <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
     </dl>
@@ -1098,10 +1099,16 @@ function Settings({ state }: { state: TowerGameState }) {
           </button>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">💾 立即手动存档
-          <button type="button" onClick={() => { state.save(); playSfx('coin'); }}
-            className="rounded-full border border-teal-300/40 bg-teal-950/60 px-3 py-2 text-xs text-teal-200">
-            立即写入本地
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => { state.save(); playSfx('coin'); }}
+              className="rounded-full border border-teal-300/40 bg-teal-950/60 px-3 py-2 text-xs text-teal-200">
+              写入本地
+            </button>
+            <button type="button" onClick={() => { downloadSaveFile(state); playSfx('coin'); }}
+              className="rounded-full border border-cyan-300/40 bg-cyan-950/60 px-3 py-2 text-xs text-cyan-200">
+              📥 下载备份
+            </button>
+          </div>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">🤖 全自动省电挂机
           <button type="button" onClick={state.applyIdleFarmingPreset}
@@ -1880,7 +1887,7 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
@@ -1891,6 +1898,7 @@ export default function App(): ReactElement {
       else if (key === 'f') current.cycleFormation();
       else if (key === 'm') current.setSettings({ muted: !current.muted });
       else if (key === 'g' && !current.trialActive) { if (current.upgradeCheapestUnit()) playSfx('level'); }
+      else if (key === 'h' && !current.trialActive) current.runFullOptimization();
       else if (key === 'r') current.castUltimate();
     };
     window.addEventListener('keydown', onKey);
