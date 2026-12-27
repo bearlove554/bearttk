@@ -70,7 +70,7 @@ import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
-import { chipById, chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
+import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
@@ -1842,6 +1842,7 @@ function ChipInventory({ state }: { state: TowerGameState }) {
 }
 
 function ChipChoices({ state }: { state: TowerGameState }) {
+  const recommendedId = state.chipOptions.length ? pickBestChip(state.chipOptions) : null;
   return <>
     <h2 id="battle-title">空投战术芯片 · 三选一</h2>
     <p>战斗已暂停 · 选择一枚芯片，立即投入战斗</p>
@@ -1850,7 +1851,7 @@ function ChipChoices({ state }: { state: TowerGameState }) {
       const count = state.activeChips.filter(active => active === id).length;
       return <button key={id} className="chip-row" data-rarity={chip.rarity} onClick={() => state.pickChip(id)}>
         <span>{chip.icon}</span>
-        <div><b>{chip.name}</b><em>{rarityNames[chip.rarity]}</em>{count > 0 && <strong>已有 ×{count}</strong>}
+        <div><b>{chip.name}</b><em>{rarityNames[chip.rarity]}</em>{id === recommendedId && <strong>⭐ 推荐</strong>}{count > 0 && <strong>已有 ×{count}</strong>}
           <small>{chip.description}</small></div>
       </button>;
     })}

@@ -86,3 +86,26 @@ export function chipSummary(id: ChipId, count: number): string {
   const key = Object.keys(chip.effects)[0] as keyof ChipBonuses;
   return chip.description.replace(/\d+%/, `${Math.round(totals[key] * 100)}%`);
 }
+
+export interface ChipLoadoutSummary {
+  total: number;
+  unique: number;
+  epic: number;
+  rare: number;
+  common: number;
+}
+
+export function getChipLoadoutSummary(ids: readonly ChipId[]): ChipLoadoutSummary {
+  let epic = 0;
+  let rare = 0;
+  let common = 0;
+  const seen = new Set<ChipId>();
+  for (const id of ids) {
+    seen.add(id);
+    const r = chipById(id).rarity;
+    if (r === 'epic') epic += 1;
+    else if (r === 'rare') rare += 1;
+    else common += 1;
+  }
+  return { total: ids.length, unique: seen.size, epic, rare, common };
+}

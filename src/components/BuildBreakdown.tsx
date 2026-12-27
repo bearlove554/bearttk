@@ -10,7 +10,7 @@ import { RELIC_DEFS } from '@/data/relics';
 import { getNextResonanceGoal, RESONANCE_DEFS } from '@/data/resonances';
 import { activeSpec, SPECIALIZATIONS } from '@/data/specializations';
 import { getNextSynergyGoal, SYNERGIES } from '@/data/synergies';
-import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
+import { chipSummary, getChipLoadoutSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
 import { formatAffix, weaponLabel } from '@/data/weapons';
 import { weaponCodexCritPercent } from '@/data/weaponCodex';
@@ -163,6 +163,12 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
       </div>;
     })()}
     <details><summary>全队效果与技能冷却</summary>
+      {state.activeChips.length > 0 && (() => {
+        const cs = getChipLoadoutSummary(state.activeChips);
+        return <div className="font-bold text-amber-200">
+          本局战术芯片：共 {cs.total} 枚（{cs.unique} 种 · 史诗 {cs.epic} / 稀有 {cs.rare} / 普通 {cs.common}）
+        </div>;
+      })()}
       {effects.map(effect => <div key={effect}>{effect}</div>)}
       <div>含技能等级：{build.cooldowns.map(skill => `${skill.name} ${skill.seconds.toFixed(1)} 秒`).join(' · ')}</div>
     </details>

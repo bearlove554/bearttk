@@ -54,7 +54,7 @@ import { STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics'
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
-import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
+import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import { getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
 import {
@@ -7035,5 +7035,15 @@ describe('Z114 cosmetic collection progress tracker', () => {
     assert.equal(full.themesUnlocked, full.themesTotal);
     assert.equal(full.skinsUnlocked, full.skinsTotal);
     assert.equal(full.percent, 100);
+  });
+});
+
+describe('Z115 tactical chip loadout rarity summary', () => {
+  test('counts total, unique, epic, rare and common active chips accurately', () => {
+    const empty = getChipLoadoutSummary([]);
+    assert.deepEqual(empty, { total: 0, unique: 0, epic: 0, rare: 0, common: 0 });
+
+    const mix = getChipLoadoutSummary(['magazine', 'magazine', 'headshot', 'precision', 'slayer']);
+    assert.deepEqual(mix, { total: 5, unique: 4, epic: 3, rare: 1, common: 1 });
   });
 });
