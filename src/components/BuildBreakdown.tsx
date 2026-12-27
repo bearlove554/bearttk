@@ -99,6 +99,11 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
       </div>
       {powerTier.next && <span className="font-mono text-[11px] text-amber-200">目标 {formatNum(powerTier.next.minDps)}</span>}
     </div>
+    {!state.trialActive && <button type="button" disabled={!!state.offline}
+      className="mb-2.5 w-full rounded-lg border border-amber-300/60 bg-gradient-to-r from-amber-500/20 via-teal-500/20 to-cyan-500/20 py-2 text-xs font-black text-amber-100"
+      onClick={() => state.runFullOptimization()}>
+      🚀 一键全能战力拉满（收菜 + 集结 + 宝石 + 换装 + 强化）
+    </button>}
     {tips.length > 0 && <div className="mb-2.5 rounded-xl border border-teal-300/30 bg-teal-950/35 p-2.5">
       <div className="mb-1.5 text-xs font-black text-teal-200">💡 战术变强建议</div>
       <div className="space-y-1.5">

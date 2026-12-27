@@ -6305,3 +6305,26 @@ describe('Z69 unlockAllAffordableUnits & advisor unlock tip', () => {
     assert.equal(getState().unlockAllAffordableUnits(), 0);
   });
 });
+
+describe('Z70 v5.0 one-tap full optimization lifecycle', () => {
+  test('runFullOptimization executes claim-all, hero unlock, gem optimize, best equip, and bulk enhance in one call', () => {
+    const epic = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }), heroId: 'laosi' as const, enhanceLevel: 0 };
+    setState({
+      gold: 1_000_000,
+      weaponInventory: [epic],
+      highestStageIndex: 15,
+      endlessUnlocked: true,
+      bestEndlessWave: 10,
+    });
+    getState().grantGem('ruby', 1, 3);
+
+    const summary = getState().runFullOptimization();
+    assert.isAtLeast(summary.activities, 2);
+    assert.equal(summary.unlockedUnits, 4);
+    assert.equal(summary.gemsCombined, 1);
+    assert.equal(summary.weaponsEnhanced, 10);
+    assert.equal(getState().equippedWeapons.laosi?.id, epic.id);
+    assert.equal(getState().equippedWeapons.laosi?.enhanceLevel, 10);
+    assert.isTrue(UNIT_DEFS.every(def => getState().units[def.id].unlocked));
+  });
+});

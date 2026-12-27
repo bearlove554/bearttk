@@ -127,6 +127,7 @@ export interface TowerGameState extends Progress {
   upgradeCheapestUnit: () => boolean;
   upgradeWallMax: () => number;
   unlockAllAffordableUnits: () => number;
+  runFullOptimization: () => { activities: number; unlockedUnits: number; gemsCombined: number; weaponsEnhanced: number };
   notices: Notice[];
   toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
   advisorCooldowns: Partial<Record<Broadcast, number>>;
@@ -1413,6 +1414,26 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       playSfx('level');
     }
     return unlockedCount;
+  },
+
+  runFullOptimization: () => {
+    const state = get();
+    if (state.offline || state.trialCampaign) {
+      return { activities: 0, unlockedUnits: 0, gemsCombined: 0, weaponsEnhanced: 0 };
+    }
+    const activities = get().claimAllActivityRewards().claimedCount;
+    const unlockedUnits = get().unlockAllAffordableUnits();
+    const gemsCombined = get().optimizeAllGems('dps').combined;
+    get().autoEquipBestWeapons();
+    const weaponsEnhanced = get().enhanceAllEquippedWeapons();
+    const totalOps = activities + unlockedUnits + gemsCombined + weaponsEnhanced;
+    if (totalOps > 0) {
+      set({
+        toast: supplyToast(`🚀 一键战力拉满！领奖${activities} · 集结${unlockedUnits} · 合成${gemsCombined} · 强化+${weaponsEnhanced}`),
+      });
+      playSfx('level');
+    }
+    return { activities, unlockedUnits, gemsCombined, weaponsEnhanced };
   },
 
   lockHighRarityWeapons: () => {
