@@ -1474,11 +1474,19 @@ function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<
   const dossiers = useRef<HTMLElement>(null);
   const ready = state.encounteredMobs.length - state.claimedBestiaryIds.length;
   const overview = getCodexOverview(state);
+  const anyCodexReady =
+    weapons.tiers.some(t => t.claimable) ||
+    BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id)) ||
+    BESTIARY.some(({ id }) => canClaimBestiary(state, id));
   return <div className="mt-3 min-h-0 space-y-3 overflow-y-auto overscroll-contain">
     <div className="rounded-xl border border-cyan-300/25 bg-slate-950/70 p-2.5 text-xs">
       <div className="mb-1 flex items-center justify-between gap-2 font-black text-cyan-100">
         <span>📚 末日图鉴总收集</span>
-        <span className="font-mono text-amber-200">{overview.totalCollected}/{overview.totalEntries} ({overview.percent}%)</span>
+        <div className="flex items-center gap-1.5">
+          {anyCodexReady && <button type="button" className="defense-pill"
+            onClick={() => { if (state.claimAllCodexRewards() > 0) playSfx('coin'); }}>⚡ 一键全领</button>}
+          <span className="font-mono text-amber-200">{overview.totalCollected}/{overview.totalEntries} ({overview.percent}%)</span>
+        </div>
       </div>
       <div className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
         <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-amber-300" style={{ width: `${overview.percent}%` }} />

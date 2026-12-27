@@ -7716,3 +7716,18 @@ describe('Z155 chronicle milestone category counters', () => {
     });
   });
 });
+
+describe('Z156 claimAllCodexRewards one-tap codex collector', () => {
+  test('claims all eligible weapon codex, boss codex and bestiary rewards in one tap', () => {
+    setState({
+      discoveredWeaponKeys: ['laosi:rare', 'laosi:epic', 'laosi:legendary', 'yanxiong:rare', 'yanxiong:epic'],
+      bossDefeatCounts: { ch1: 1, ch2: 1, ch3: 0, ch4: 0 },
+      encounteredMobs: ['walker', 'runner'],
+      gems: 0,
+    });
+    const claimed = getState().claimAllCodexRewards();
+    assert.equal(claimed, 5);
+    assert.isAbove(getState().gems, 0);
+    assert.equal(getState().claimAllCodexRewards(), 0);
+  });
+});

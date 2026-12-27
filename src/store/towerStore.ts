@@ -15,7 +15,7 @@ import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSuppl
 import { advanceDailyStreak } from '@/data/dailyStreak';
 import { isPerfectStreakMilestone, nextPerfectStreak } from '@/data/perfectStreak';
 import { getCollectionMastery } from '@/data/collectionMastery';
-import { discoverWeapon, getWeaponCodex } from '@/data/weaponCodex';
+import { discoverWeapon, getWeaponCodex, WEAPON_CODEX_TIERS } from '@/data/weaponCodex';
 import { calculateMvp } from '@/data/defeatAdvice';
 import { recordEndlessHallEntry } from '@/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones } from '@/data/endlessMilestones';
@@ -129,6 +129,7 @@ export interface TowerGameState extends Progress {
   claimBossCodex: (id: BossId) => boolean;
   encounterMob: (id: MobId) => void;
   claimBestiary: (id: MobId) => boolean;
+  claimAllCodexRewards: () => number;
   upgradeRelic: (id: RelicId, currency: keyof typeof RELIC_COST) => boolean;
   upgradeCheapestRelic: () => boolean;
   upgradeAllAffordableRelics: () => number;
@@ -1973,6 +1974,19 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (state.offline || state.trialCampaign || !canClaimBestiary(state, id)) return false;
     set({ gems: state.gems + BESTIARY_REWARD, claimedBestiaryIds: [...state.claimedBestiaryIds, id] });
     return true;
+  },
+  claimAllCodexRewards: () => {
+    let claimed = 0;
+    for (const tier of WEAPON_CODEX_TIERS) {
+      if (get().claimWeaponCodexTier(tier.count)) claimed += 1;
+    }
+    for (const boss of BOSS_DEFS) {
+      if (get().claimBossCodex(boss.id)) claimed += 1;
+    }
+    for (const mob of BESTIARY) {
+      if (get().claimBestiary(mob.id)) claimed += 1;
+    }
+    return claimed;
   },
 
   upgradeRelic: (id, currency) => {
