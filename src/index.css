@@ -981,6 +981,85 @@ button.chip-row:is(:focus-visible, :hover) { border-color: var(--accent); filter
   image-rendering: pixelated;
 }
 .abyss-card:enabled { box-shadow: inset 0 0 18px #9c72fa77, 0 0 12px #9c72fa55; }
+.stage-selector .reward-dot { right: 2px; }
+.trial-card, .trial-hud, .trial-score {
+  border: 1px solid #60d9e3;
+  border-radius: 10px;
+  background: linear-gradient(115deg, #133e50fa, #0c1a2afa 72%, #302923fa);
+  box-shadow: inset 0 0 0 3px #08152280;
+  color: #cde3ed;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.trial-card {
+  margin-top: 10px;
+  padding: clamp(10px, 3vw, 14px);
+  font-size: clamp(13px, 3.8vw, 15px);
+}
+.trial-grade {
+  flex: none;
+  padding: 3px 8px;
+  border: 1px solid #ffce6c88;
+  border-radius: 6px;
+  color: #ffe198;
+  background: #392b1c;
+  font-weight: 900;
+  font-size: 12px;
+}
+.trial-action {
+  min-height: 40px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: linear-gradient(#ffdf77, #f4a926);
+  box-shadow: inset 0 1px #fff8b7, inset 0 -2px #be781e;
+  color: #462501;
+  font-size: 14px;
+  font-weight: 900;
+}
+.trial-hud {
+  position: absolute;
+  inset: 38px 2% auto;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: center;
+  padding: 5px 2cqw;
+  text-align: center;
+  font-size: clamp(11px, 3cqw, 13px);
+  font-weight: 800;
+  line-height: 1.25;
+}
+.trial-hud > div + div { border-left: 1px solid #8ecdd44d; }
+.trial-hud strong { font-size: clamp(14px, 4cqw, 18px); }
+.trial-hud button {
+  min-height: 38px;
+  padding-inline: 2cqw;
+  border: 1px solid #ffc97980;
+  border-radius: 7px;
+  background: #422d20;
+  color: #ffe6ba;
+  white-space: nowrap;
+}
+.trial-score {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px 8px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.trial-score .trial-grade { font-size: clamp(14px, 4.5vw, 18px); }
+.battle-arena:has(.trial-hud) .ultimate-banner {
+  inset: 32% 2% auto auto;
+  border-radius: 8px;
+  font-size: 3cqw;
+  animation-duration: 0.65s;
+}
+.battle-arena:has(.trial-hud) .ultimate-banner img { width: 6cqw; height: 6cqw; }
+.trial-settlement .battle-results { grid-template-columns: repeat(2, minmax(0, 1fr)); overflow-wrap: anywhere; }
+.trial-settlement .mvp-strip img { width: clamp(54px, 17vw, 74px); height: auto; }
+.trial-settlement .trial-action { padding-inline: 4px; }
 .mutator-pill {
   display: inline-block;
   padding: 3px 7px;

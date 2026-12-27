@@ -32,7 +32,8 @@ import { getProjectileVisualTier, getWallVisualTier, PROJECTILE_COLORS, SKILL_CA
 export { getProjectileVisualTier, SKILL_CALLOUTS } from './combatVisuals';
 
 const battleOverlayOpen = (state: TowerGameState) => state.titleSplashOpen || !!state.activeStoryId || !!nextStory(state);
-const battlePaused = (state: TowerGameState) => state.gameOver || !!state.offline || state.chipOptions.length > 0 || document.hidden;
+const battlePaused = (state: TowerGameState) => !!state.trialResult || state.gameOver || !!state.offline || state.chipOptions.length > 0 || document.hidden;
+const TRIAL_SCENE = 'DpsTrialArena';
 
 const W = 440;
 const H = 430;
@@ -253,11 +254,12 @@ export class ZombieTowerScene extends Phaser.Scene {
   private pendingDamage: Record<string, number> | null = null;
   private nextDamageSync = 0;
 
-  public constructor() {
-    super('ZombieTowerScene');
+  public constructor(private readonly campaignEngine?: TowerGameState['engine']) {
+    super(campaignEngine ? TRIAL_SCENE : 'ZombieTowerScene');
   }
 
   public preload(): void {
+    if (this.campaignEngine) return;
     const assets = `${import.meta.env.BASE_URL}assets`;
     for (const { background } of CHAPTERS) {
       this.load.image(background, `${assets}/bg/${background}.png`);
@@ -320,6 +322,23 @@ export class ZombieTowerScene extends Phaser.Scene {
       onWeaponDrop: (weapon, point = DEFAULT_DROP_POINT) => this.weaponDrops.push({ weapon, point }),
       onRestart: () => this.resetScene(),
       onResetDamage: () => this.flushDamage(),
+      onTrialChange: active => {
+        if (this.campaignEngine) {
+          if (active) this.resetScene();
+          else this.campaignEngine.onTrialChange?.(false);
+        } else if (active) {
+          this.flushDamage();
+          this.callouts.replaceChildren();
+          this.ultimateBanner?.remove();
+          this.game.scene.sleep(this);
+          this.game.scene.add(TRIAL_SCENE, new ZombieTowerScene(engine), true);
+        } else {
+          useTowerStore.getState().registerEngine(engine);
+          this.game.scene.remove(TRIAL_SCENE);
+          this.game.scene.wake(this);
+          engine.onUnitsChanged?.();
+        }
+      },
     };
     useTowerStore.getState().registerEngine(engine);
 
@@ -339,6 +358,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, detach);
     this.events.once(Phaser.Scenes.Events.DESTROY, detach);
     this.resetScene();
+    if (!this.campaignEngine && useTowerStore.getState().trialActive) engine.onTrialChange?.(true);
     void document.fonts.ready.then(() => {
       if (useTowerStore.getState().engine !== engine) return;
       for (const label of this.rulerTexts) {
@@ -403,11 +423,15 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
 
     const seconds = Math.min(0.05, delta / 1000);
-    const dt = seconds * state.gameSpeed;
+    const dt = Math.min(seconds * state.gameSpeed, state.trialActive ? state.trialTimeLeft : Infinity);
 
-    this.updateWeaponDrops(seconds, smooth);
-    this.updateSupply(seconds);
-    this.updateSpawning(dt);
+    if (state.trialActive) {
+      this.time.timeScale = state.gameSpeed;
+    } else {
+      this.updateWeaponDrops(seconds, smooth);
+      this.updateSupply(seconds);
+      this.updateSpawning(dt);
+    }
     const current = useTowerStore.getState();
     if (current !== state && (battleOverlayOpen(current) || battlePaused(current))) {
       this.flushDamage();
@@ -426,6 +450,10 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
     if (this.coins.length) this.updateCoins(delta / 1000);
     this.updateAutoCast(dt);
+    if (state.trialActive) {
+      state.tickDpsTrial(dt);
+      return;
+    }
     this.autoUpgradeElapsed = state.autoUpgradeEnabled ? this.autoUpgradeElapsed + seconds : 0;
     if (this.autoUpgradeElapsed >= 2.5) {
       this.autoUpgradeElapsed = 0;
@@ -553,10 +581,16 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.turretAngle = 0.25;
     this.facilityGfx.clear();
     this.nextCritBurst = this.nextLegendBurst = this.nextCritNova = 0;
-    this.syncBossHud();
     this.weather.clear();
     this.dropTimer = Phaser.Math.Between(45, 60);
-    this.beginWave(0);
+    if (this.campaignEngine) {
+      const state = useTowerStore.getState();
+      this.wave = battleWave(state.stageIndex, state.waveIndex, state.endlessWave, state.dailyMutator);
+      this.spawnZombie('boss', (WALL_RIGHT + W) / 2);
+    } else {
+      this.syncBossHud();
+      this.beginWave(0);
+    }
     this.rebuildContainerWall();
   }
 
@@ -725,8 +759,8 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private updateRoofEffects(time: number, smooth: boolean, delta = 0): void {
-    const { units, activeBuffs } = useTowerStore.getState();
-    const now = Date.now();
+    const { units, activeBuffs, getCombatTime } = useTowerStore.getState();
+    const now = getCombatTime();
     const recoil = Math.exp(-delta / 44);
     for (const { unitId, heroId, aura, sprite } of this.roofHeroes) {
       const buffed = activeBuffs.some(buff => buff.heroId === heroId && buff.expiresAt > now);
@@ -836,6 +870,19 @@ export class ZombieTowerScene extends Phaser.Scene {
       alive: true,
     };
     this.zombies.push(zombie);
+    if (this.campaignEngine) {
+      zombie.speed = 0;
+      zombie.hp = zombie.maxHp = Infinity;
+      zombie.y = GROUND_Y - 53;
+      sprite.setName('🎯 末日钢铁靶魔').setDisplaySize(114, 114).setY(GROUND_Y);
+      const label = this.add.text(x, zombie.y - 133, sprite.name, {
+        fontFamily: PIXEL_FONT, fontSize: '15px', fontStyle: 'bold', resolution: 2,
+        color: '#ffe291', stroke: '#082031', strokeThickness: 4,
+        backgroundColor: '#062434df', padding: { x: 8, y: 4 },
+      }).setOrigin(0.5).setDepth(58);
+      this.skillEffects.add(label);
+      return;
+    }
     if (elite) {
       sprite.setName('⭐ 变异精英');
       zombie.elite = {
@@ -1026,7 +1073,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private updateWallFacilities(dt: number): void {
     const state = useTowerStore.getState();
     const { repairDrone, teslaGrid } = state.facilityLevels;
-    if (repairDrone) {
+    if (repairDrone && !state.trialActive) {
       const drone = getFacilityStats('repairDrone', repairDrone);
       this.repairTimer += dt;
       if (this.repairTimer >= drone.interval) {
@@ -1044,7 +1091,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.gridTimer += dt;
     if (this.gridTimer < grid.interval) return;
     const roofY = this.getRoofY();
-    const nearWall = this.zombies.filter(target => target.alive && target.x <= WALL_RIGHT + 86 && target.y >= roofY - 12);
+    const nearWall = this.zombies.filter(target => target.alive && (state.trialActive || (target.x <= WALL_RIGHT + 86 && target.y >= roofY - 12)));
     if (!nearWall.length) {
       this.gridTimer = grid.interval;
       return;
@@ -1055,10 +1102,9 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.zapPoints.length = 0;
     const gridDamage = Math.round(grid.damage * (state.dailyMutator?.modifiers.gridDamageMultiplier ?? 1));
     for (const target of nearWall.slice(0, grid.targets)) {
-      const { x, y, hp } = target;
+      const { x, y } = target;
       this.zapPoints.push({ x, y });
-      const damage = this.hitZombie(target, gridDamage, 0, grid.slowMs, 'zap');
-      this.recordDamage('teslaGrid', Math.min(hp, damage));
+      this.hitZombie(target, 'teslaGrid', gridDamage, 0, grid.slowMs, 'zap');
     }
   }
 
@@ -1119,7 +1165,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     const state = useTowerStore.getState();
     for (const actor of this.roofHeroes) actor.fireTimer -= dt;
     if (!state.facilityLevels.sentryTurret && !this.roofHeroes.some(actor => actor.fireTimer <= 0)) return;
-    const now = Date.now();
+    const now = state.getCombatTime();
     const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now,
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
 
@@ -1149,7 +1195,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       for (let i = 0; i < attack.pellets * shots; i += 1) {
         const critical = Math.random() < attack.critChance;
         const spread = def.id === 'shotgunner' ? (i % attack.pellets - (attack.pellets - 1) / 2) * 0.08 : (Math.random() - 0.5) * 0.04;
-        const a = baseAngle + spread;
+        const a = baseAngle + (state.trialActive ? spread * 0.28 : spread);
         const gfx = this.add.image(originX, originY, texture).setOrigin(40 / 44, 0.5).setRotation(a).setDepth(45);
         this.bullets.push({
           unitId: def.id,
@@ -1249,9 +1295,9 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private updateBullets(dt: number): void {
     if (dt <= 0 || !this.bullets.length) return;
-    const { graphicsQuality, activeBuffs } = useTowerStore.getState();
+    const { graphicsQuality, activeBuffs, getCombatTime } = useTowerStore.getState();
     const high = graphicsQuality === 'high';
-    const now = Date.now();
+    const now = getCombatTime();
     const overdrive = activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
     const targetCount = this.zombies.length;
     const contacts: { target: Zombie; along: number }[] = [];
@@ -1327,26 +1373,24 @@ export class ZombieTowerScene extends Phaser.Scene {
     useTowerStore.getState().addUnitDamage(damage);
   }
 
-  private recordDamage(source: string, amount: number): void {
-    this.pendingDamage ??= {};
-    this.pendingDamage[source] = (this.pendingDamage[source] ?? 0) + amount;
+  private get statusTime(): number {
+    return this.campaignEngine ? useTowerStore.getState().getCombatTime() : this.time.now;
   }
 
   private applyBulletHit(bullet: Bullet, target: Zombie, direct: boolean): void {
     bullet.hitIds.add(target.id);
     const { attack } = bullet;
-    const now = this.time.now;
+    const now = this.statusTime;
     const chilled = Math.max(target.slowUntil, target.chillUntil, target.frozenUntil) > now;
-    const weakened = chilled || target.hp < target.maxHp;
+    const weakened = chilled || target.hp < target.maxHp || !!this.campaignEngine;
     const armor = target.kind === 'shield' && !attack.splash ? 0.6 : 1;
     const bossMultiplier = target.isBoss ? attack.bossDamage : target.elite ? attack.eliteDamage : 1;
     const execute = target.hp < target.maxHp * 0.4 && attack.execute > 1;
     const shatter = bullet.critical && chilled ? attack.damage * attack.slowCritBonus : 0;
     const baseDamage = Math.round((bullet.damage + shatter) * armor * bossMultiplier * (weakened ? attack.corrosion : 1)
       * (execute ? attack.execute : 1) * (direct ? 1 : 1 + attack.shockDamage));
-    const hpBefore = target.hp;
     const effect = execute ? 'execute' : bossMultiplier > 1 ? 'slayer' : 'normal';
-    const damage = this.hitZombie(target, baseDamage, attack.knockback, attack.slowMs, effect, bullet.critical, attack);
+    const damage = this.hitZombie(target, bullet.unitId, baseDamage, attack.knockback, attack.slowMs, effect, bullet.critical, attack);
     if (target.alive && attack.slowBonus) {
       target.deepSlowUntil = now + attack.slowMs;
       target.slowBonus = attack.slowBonus;
@@ -1356,7 +1400,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       }
     }
     const source = bullet.unitId;
-    if (target === this.boss && source === 'frostmage') target.chillUntil = Math.max(target.chillUntil, now + attack.slowMs);
+    if (target.isBoss && source === 'frostmage') target.chillUntil = Math.max(target.chillUntil, now + attack.slowMs);
     if (target.alive && attack.burnDamage && (source === 'shotgunner' || source === 'sniper')) {
       target.burns ??= {};
       const burn = target.burns[source] ??= { damage: 0, ticks: 0, next: 0, healEvery: attack.healEvery };
@@ -1367,7 +1411,6 @@ export class ZombieTowerScene extends Phaser.Scene {
     } else if (source === 'rocket' || (source === 'shotgunner' && attack.splash > 24 && !attack.shockDamage)) {
       target.burnUntil = Math.max(target.burnUntil, now + 460);
     }
-    this.recordDamage(bullet.unitId, Math.min(hpBefore, damage));
     if (direct && bullet.critical) {
       playSfx('crit');
       if (bullet.tier < 4 && bullet.unitId !== 'rocket' && damage >= attack.damage * 3 && this.time.now >= this.nextCritNova) {
@@ -1387,9 +1430,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       burn.damage -= amount;
       burn.ticks--;
       burn.next += BURN_INTERVAL;
-      const hp = target.hp;
-      const dealt = this.hitZombie(target, amount, 0, 0);
-      this.recordDamage(source, Math.min(hp, dealt));
+      this.hitZombie(target, source, amount, 0, 0);
       if (!target.alive) {
         this.checkSniperHeal(burn.healEvery);
         return;
@@ -1410,6 +1451,12 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private updateZombieMountain(dt: number): void {
     const now = this.time.now;
+    if (this.campaignEngine) {
+      const target = this.zombies[0];
+      this.tickBurns(target, this.statusTime);
+      this.drawTrialTarget(target, now);
+      return;
+    }
     const roofY = this.getRoofY();
     const ground = this.zombies.filter(zombie => zombie.alive && zombie.kind !== 'flyer');
     const { activeChips, dailyMutator } = useTowerStore.getState();
@@ -1524,12 +1571,13 @@ export class ZombieTowerScene extends Phaser.Scene {
     });
   }
 
-  private hitZombie(z: Zombie, amount: number, knockback: number, slowMs = 2200, effect: HitEffect = 'normal',
+  private hitZombie(z: Zombie, source: string, amount: number, knockback: number, slowMs = 2200, effect: HitEffect = 'normal',
     critical = false, attack?: Bullet['attack']): number {
     if (!z.alive) return 0;
     const state = useTowerStore.getState();
     const bonus = chipBonuses(state.activeChips);
-    const adjusted = applyStatusDamage(amount, z, this.time.now, synergyBonuses(state.units).statusDamage);
+    const now = this.statusTime;
+    const adjusted = applyStatusDamage(amount, z, now, synergyBonuses(state.units).statusDamage);
     let damage = targetDamage(adjusted, z.kind, state.relicLevels, bonus.bossDamage);
     if (z === this.boss) {
       const boss = this.boss;
@@ -1545,21 +1593,29 @@ export class ZombieTowerScene extends Phaser.Scene {
         }
       }
     }
-    if (attack?.executeThreshold && damage < z.hp && z.hp - damage <= z.maxHp * attack.executeThreshold) {
+    if (!this.campaignEngine && attack?.executeThreshold && damage < z.hp && z.hp - damage <= z.maxHp * attack.executeThreshold) {
       damage = z.hp;
       effect = 'execute';
     }
     if (z.kind === 'shield') playSfx('block');
     z.flashUntil = this.time.now + 55;
     if (critical && state.graphicsQuality === 'high') z.critFlashUntil = this.time.now + 95;
-    z.hp -= damage;
-    if (knockback > 0) z.x = Math.min(W - 8, z.x + knockback * (z.isBoss ? 0.15 : 0.65));
-    if (slowMs > 0) z.slowUntil = Math.max(z.slowUntil, this.time.now + slowMs);
-    if (bonus.slow) z.chillUntil = this.time.now + Math.max(2200, slowMs);
+    if (slowMs > 0) z.slowUntil = Math.max(z.slowUntil, now + slowMs);
+    if (bonus.slow) z.chillUntil = now + Math.max(2200, slowMs);
     if (effect === 'normal' && (z.isBoss || z.kind === 'brute' || z.kind === 'shield') && (bonus.bossDamage || state.relicLevels.star)) {
       effect = 'slayer';
     }
     this.showDamage(z, damage, effect, critical);
+    if (this.campaignEngine) {
+      state.addTrialDamage(damage, source, critical);
+      return damage;
+    }
+    if (source !== 'skill') {
+      this.pendingDamage ??= {};
+      this.pendingDamage[source] = (this.pendingDamage[source] ?? 0) + Math.min(z.hp, damage);
+    }
+    z.hp -= damage;
+    if (knockback > 0) z.x = Math.min(W - 8, z.x + knockback * (z.isBoss ? 0.15 : 0.65));
 
     if (z.hp <= 0) {
       if (state.graphicsQuality === 'high') this.scatterPixels(z);
@@ -1715,7 +1771,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.impact(0.003);
       return;
     }
-    const chilled = front.filter(zombie => Math.max(zombie.slowUntil, zombie.chillUntil) > this.time.now);
+    const chilled = front.filter(zombie => Math.max(zombie.slowUntil, zombie.chillUntil) > this.statusTime);
     const targets = chilled.length ? chilled : front;
     this.playSkillFx('frost', WALL_RIGHT - 26, this.getRoofY() - 4, 136);
     this.playAlongLane('frost', targets, high ? 7 : 4);
@@ -1785,9 +1841,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.playSkillFx('missile', center, GROUND_Y - 8, 140, delay + 165);
     }
     for (const target of targets) {
-      const hp = target.hp;
-      const dealt = this.hitZombie(target, damage, target.isBoss ? 0 : 160, 0, 'slayer');
-      this.recordDamage('ultimate', Math.min(hp, dealt));
+      this.hitZombie(target, 'ultimate', damage, target.isBoss ? 0 : 160, 0, 'slayer');
       if (target.alive && !target.isBoss) {
         target.frozenUntil = this.time.now + 2000;
         target.sprite.anims.pause();
@@ -1802,7 +1856,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     const high = state.graphicsQuality === 'high';
     const alive = this.zombies.filter((z) => z.alive);
     const damage = Math.round(state.getTotalDps() * skillMultiplier(skillId, state.skillLevels[skillId]));
-    const { knockback } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, Date.now(),
+    const { knockback } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, state.getCombatTime(),
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
     playSfx(skillId);
 
@@ -1818,21 +1872,21 @@ export class ZombieTowerScene extends Phaser.Scene {
         this.playSkillFx('missile', bx + 48, by + 4, 108, 120);
       }
       for (const z of alive) {
-        if (Math.hypot(z.x - bx, z.y - by) <= 105) this.hitZombie(z, damage, 75 * knockback);
+        if (Math.hypot(z.x - bx, z.y - by) <= 105) this.hitZombie(z, 'skill', damage, 75 * knockback);
       }
     } else if (skillId === 'lightning') {
       this.interruptCharge();
       const chain = alive.filter(zombie => zombie.x <= W).sort((first, second) => first.x - second.x);
       this.playAlongLane('lightning', chain, high ? 8 : 5);
-      for (const z of alive) this.hitZombie(z, damage, 30 * knockback);
+      for (const z of alive) this.hitZombie(z, 'skill', damage, 30 * knockback);
     } else {
       for (let i = 0; i < 10; i += 1) {
         this.scheduleSkill(i * 55, () => {
-          const bx = WALL_RIGHT + 24 + Math.random() * (W - WALL_RIGHT - 40);
+          const bx = state.trialActive ? alive[0].x + (Math.random() - 0.5) * 92 : WALL_RIGHT + 24 + Math.random() * (W - WALL_RIGHT - 40);
           const by = GROUND_Y - 20 - Math.random() * 50;
           this.playSkillFx('barrage', bx, by, 146);
           for (const z of this.zombies) {
-            if (z.alive && Math.hypot(z.x - bx, z.y - by) <= 75) this.hitZombie(z, damage, 50 * knockback);
+            if (z.alive && Math.hypot(z.x - bx, z.y - by) <= 75) this.hitZombie(z, 'skill', damage, 50 * knockback);
           }
         });
       }
@@ -1850,8 +1904,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     if (this.autoCastTimer > 0) return;
     this.autoCastTimer = 0.9;
 
-    if (this.zombies.length < 4) return;
-    const now = Date.now();
+    if (!state.trialActive && this.zombies.length < 4) return;
+    const now = state.getCombatTime();
     for (const sk of ACTIVE_SKILLS) {
       if ((state.skillCooldowns[sk.id] ?? 0) <= now) {
         state.castSkill(sk.id);
@@ -1906,6 +1960,31 @@ export class ZombieTowerScene extends Phaser.Scene {
         c.gfx.destroy();
         this.coins.splice(i, 1);
       }
+    }
+  }
+
+  private drawTrialTarget(target: Zombie, now: number): void {
+    const { x, y, sprite, hpBar } = target;
+    const pulse = (1 + Math.sin(now / 235)) / 2;
+    const impact = Math.max(0, (target.flashUntil - now) / 55);
+    const critical = target.critFlashUntil > now;
+    const radius = 51 + pulse * 3 + impact * 4;
+    const gold = 0xffcf59;
+    const cyan = 0x5ff6ff;
+    sprite.setDisplaySize(114 + impact * 6, 114 - impact * 4);
+    if (impact > 0.6) sprite.setTint(critical ? gold : 0xbcfaff);
+    else sprite.clearTint();
+    hpBar.clear().setPosition(x, y);
+    hpBar.lineStyle(8, cyan, 0.1 + pulse * 0.12).strokeCircle(0, 0, radius);
+    hpBar.lineStyle(2, cyan, 0.85).strokeCircle(0, 0, radius);
+    hpBar.lineStyle(2, gold, 0.9).strokeCircle(0, 0, 14 + impact * 5);
+    hpBar.fillStyle(gold).fillCircle(0, 0, 3);
+    for (let index = 0; index < 4; index++) {
+      const angle = index * Math.PI / 2;
+      const dx = Math.cos(angle);
+      const dy = Math.sin(angle);
+      hpBar.lineStyle(3, gold).lineBetween(dx * 36, dy * 36, dx * 59, dy * 59);
+      hpBar.beginPath().arc(0, 0, radius - 5, angle - 0.32, angle + 0.32).strokePath();
     }
   }
 
@@ -1965,7 +2044,7 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private showDamage(target: Zombie, damage: number, effect: HitEffect, critical: boolean): void {
     const heavy = effect === 'execute' || effect === 'slayer';
-    const chilled = Math.max(target.slowUntil, target.chillUntil) > this.time.now;
+    const chilled = Math.max(target.slowUntil, target.chillUntil) > this.statusTime;
     const color = heavy ? '#ff4261' : effect === 'zap' ? '#419aff' : critical ? (chilled ? '#79faff' : '#ffc337') : '#fff5df';
     const top = target.y - (target.elite ? 80 : target.isBoss ? 64 : 38);
     const kind = critical || effect === 'execute' ? 'heavy' : effect;

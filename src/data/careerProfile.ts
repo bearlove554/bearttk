@@ -1,5 +1,6 @@
 import type { Progress } from '@/engine/save';
 import { getCollectionMastery } from './collectionMastery';
+import { DPS_TRIAL_DURATION_SEC, getTrialRating } from './dpsTrial';
 import { ACHIEVEMENT_DEFS } from './eventsAndAchievements';
 import { STAGE_NAMES } from './towerData';
 import { activeSynergies, type SynergyUnits } from './synergies';
@@ -52,10 +53,12 @@ export function careerSummary(stats: CareerStats) {
 
 export function formatBattleReport(stats: Progress, collectionPct = getCollectionMastery(stats).percent): string {
   const { stage, synergies, relicTotal, achievements } = careerSummary(stats);
+  const { bestTrialDamage } = stats;
   const medals = stats.prestigeMedals > 0 ? `　军功勋章：${stats.prestigeMedals} 枚` : '';
   return [
     `🏅 五雄末日高楼 · ${getCommanderRank(stats).rank}战报`,
     `最高防区：${stage}　无尽纪录：${stats.bestEndlessWave} 波`,
+    ...(bestTrialDamage > 0 ? [`🎯 极限火力试炼 · ${DPS_TRIAL_DURATION_SEC}秒最高总伤：${bestTrialDamage}　评级：${getTrialRating(bestTrialDamage)}`] : []),
     `累计击杀：${stats.totalKills}　首领击杀：${stats.bossKills}`,
     `最高连杀：${stats.maxComboRecord}　遗物总等级：${relicTotal}`,
     `激活羁绊：${synergies.length} 组${synergies.length ? `（${synergies.join('、')}）` : ''}`,

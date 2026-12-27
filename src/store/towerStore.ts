@@ -13,6 +13,7 @@ import {
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
 import { calculateOfflineEarnings, defenseGold, loadGame, newGame, saveGame, type Progress } from '@/engine/save';
 import { playSfx } from '@/engine/sfx';
@@ -91,6 +92,19 @@ export interface TowerGameState extends Progress {
   autoEquipBestWeapons: () => boolean;
   salvageUnusedWeapons: () => boolean;
   enterEndless: () => void;
+  trialActive: boolean;
+  trialTimeLeft: number;
+  trialDamage: number;
+  trialDamageLog: Record<string, number>;
+  trialPeakDps: number;
+  trialSecondDamage: number;
+  trialResult: TrialResult | null;
+  trialCampaign: Pick<TowerGameState, 'ultimateEnergy' | 'skillCooldowns' | 'heroCooldowns' | 'activeBuffs' | 'dailyMutator'> | null;
+  startDpsTrial: () => boolean;
+  exitDpsTrial: () => void;
+  tickDpsTrial: (dt: number) => void;
+  addTrialDamage: (amount: number, source: string, critical?: boolean) => void;
+  getCombatTime: () => number;
   breachHp: number; // 20 / 20
   breachMaxHp: number;
   skillCooldowns: Record<ActiveSkillDef['id'], number>; // expiresAt ms
@@ -105,6 +119,7 @@ export interface TowerGameState extends Progress {
     onWallUpgraded?: () => void;
     onUnitsChanged?: () => void;
     onRestart?: () => void;
+    onTrialChange?: (active: boolean) => void;
     onResetDamage?: () => void;
   };
 
@@ -152,11 +167,11 @@ export interface TowerGameState extends Progress {
 }
 
 function combatBlocked(state: TowerGameState) {
-  return state.titleSplashOpen || state.activeStoryId || state.gameOver || state.offline || state.chipOptions.length;
+  return state.titleSplashOpen || state.activeStoryId || state.gameOver || state.offline || state.chipOptions.length || state.trialResult;
 }
 
-function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null) {
-  const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, Date.now(), state.relicLevels,
+function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null, now = Date.now()) {
+  const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, now, state.relicLevels,
     state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
   let total = 0;
   for (const def of UNIT_DEFS) {
@@ -240,6 +255,21 @@ function battleMaxHp(state: Progress) {
   return maxBreach(state.talentLevels, state.relicLevels) + chipBonuses(state.activeChips).wallHp;
 }
 
+function emptyTrial() {
+  return {
+    trialActive: false, trialTimeLeft: 0, trialDamage: 0, trialDamageLog: {},
+    trialPeakDps: 0, trialSecondDamage: 0, trialResult: null, trialCampaign: null,
+  };
+}
+
+function freshSkills() {
+  return {
+    skillCooldowns: { missile: 0, lightning: 0, barrage: 0 },
+    heroCooldowns: { yanxiong: 0, laosi: 0, laopeng: 0 },
+    activeBuffs: [],
+  };
+}
+
 function initialBattle(progress: Progress) {
   const maxHp = battleMaxHp(progress);
   return {
@@ -260,9 +290,8 @@ function initialBattle(progress: Progress) {
     ...emptyBoss,
     breachHp: maxHp,
     breachMaxHp: maxHp,
-    skillCooldowns: { missile: 0, lightning: 0, barrage: 0 },
-    heroCooldowns: { yanxiong: 0, laosi: 0, laopeng: 0 },
-    activeBuffs: [],
+    ...freshSkills(),
+    ...emptyTrial(),
     gameOver: false,
   };
 }
@@ -281,7 +310,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   },
   openStory: id => {
     const state = get();
-    if (state.titleSplashOpen || state.offline || state.activeStoryId) return false;
+    if (state.titleSplashOpen || state.offline || state.activeStoryId || state.trialCampaign) return false;
     const comic = id ? STORY_COMICS.find(entry => entry.id === id) : nextStory(state);
     if (!comic || !storyUnlocked(state, comic)) return false;
     set({
@@ -308,7 +337,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     set({ notices: scheduleNotice(notices, event, now), advisorCooldowns: { ...advisorCooldowns, [event]: now + cooldown } });
   },
   restoreProgress: (next) => {
-    if (!saveGame(next)) return false;
+    if (get().trialCampaign || !saveGame(next)) return false;
     clearTimeout(comboTimer);
     set(initialBattle(next));
     get().engine.onRestart?.();
@@ -374,7 +403,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   refreshBounties: () => {
     const today = localDateKey();
-    const dailyMutator = get().endlessWave ? getDailyMutator(today) : null;
+    const dailyMutator = get().endlessWave && !get().trialCampaign ? getDailyMutator(today) : null;
     if (get().dailyMutator !== dailyMutator) set({ dailyMutator });
     if (get().dailyBountyDate !== today) set(freshBounties(today));
   },
@@ -561,6 +590,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   upgradeRelic: (id, currency) => {
     const state = get();
+    if (state.trialCampaign) return false;
     const level = state.relicLevels[id];
     const balance = currency === 'shards' ? 'relicShards' : 'gems';
     const cost = RELIC_COST[currency];
@@ -577,6 +607,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   addGoldAndKill: (goldGain, countKill = true, isBoss = false, point, isElite = false, attack, critical = false) => {
     const state = get();
+    if (state.trialCampaign) return 0;
     const now = Date.now();
     const doubled = state.goldBoostUntil > now || state.activeBuffs.some((buff) => buff.id === 'laopeng' && buff.expiresAt > now);
     const comboCount = countKill ? (state.comboExpiresAt > now ? state.comboCount + 1 : 1) : 0;
@@ -632,6 +663,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   advanceStage: (point) => {
     const state = get();
+    if (state.trialCampaign) return;
     const { endlessWave, bestEndlessWave } = state;
     const milestone = !endlessWave || endlessWave % BOSS_INTERVAL === 0;
     const repair = 5 + state.relicLevels.bowl * RELIC_STEP.wall;
@@ -662,21 +694,21 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   damageBreach: (amount = 1) => {
     const state = get();
-    if (state.gameOver) return;
+    if (state.gameOver || state.trialCampaign) return;
     const next = Math.max(0, state.breachHp - amount);
     set({ breachHp: next, gameOver: next <= 0 });
     if (state.breachHp > 6 && next <= 6) state.broadcast('critical');
   },
 
   restoreBreach: (amount = 1) => {
-    const { gameOver, breachHp, breachMaxHp } = get();
-    if (gameOver || breachHp >= breachMaxHp || (amount !== 1 && amount !== 2)) return;
+    const { gameOver, breachHp, breachMaxHp, trialCampaign } = get();
+    if (trialCampaign || gameOver || breachHp >= breachMaxHp || (amount !== 1 && amount !== 2)) return;
     set({ breachHp: Math.min(breachMaxHp, breachHp + amount) });
   },
 
   runAutoUpgrade: () => {
     const state = get();
-    if (combatBlocked(state)) return false;
+    if (state.trialActive || combatBlocked(state)) return false;
     const next = pickNextAutoUpgrade(state);
     if (!next) return false;
     if (next.kind === 'wall') return state.upgradeWall(true);
@@ -686,6 +718,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   upgradeWall: (automatic = false) => {
     const state = get();
+    if (state.trialCampaign) return false;
     const quote = computeBulkWallUpgrade(state.wallLevel, state.gold, 1);
     if (!quote.canAfford) return false;
     set({
@@ -748,6 +781,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   upgradeTalent: (id) => {
     const state = get();
+    if (state.trialCampaign) return;
     const def = TALENT_DEFS.find((talent) => talent.id === id);
     const level = state.talentLevels[id];
     if (!def || level >= MAX_TALENT_LEVEL) return;
@@ -766,7 +800,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const state = get();
     const gems = state.gems - SHOP_COSTS[item];
     if (gems < 0) return;
-    if (item === 'repair' && state.breachHp < state.breachMaxHp) {
+    if (item === 'repair' && !state.trialCampaign && state.breachHp < state.breachMaxHp) {
       set({ gems, breachHp: state.breachMaxHp, gameOver: false });
     } else if (item === 'chest') {
       set({ gems, gold: state.gold + chestGold(state) });
@@ -778,7 +812,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   castUltimate: () => {
     const state = get();
     if (combatBlocked(state) || state.ultimateEnergy < ULTIMATE_MAX_ENERGY) return false;
-    set({
+    set(state.trialActive ? { ultimateEnergy: 0 } : {
       ultimateEnergy: 0, ultimateCasts: state.ultimateCasts + 1,
       breachHp: Math.min(state.breachMaxHp, state.breachHp + 2),
     });
@@ -788,13 +822,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   castSkill: (skillId) => {
     const s = get();
-    const now = Date.now();
+    const now = s.getCombatTime();
     const def = ACTIVE_SKILLS.find((k) => k.id === skillId);
     if (!def || combatBlocked(s) || s.skillCooldowns[skillId] > now) return false;
     set({
       ultimateEnergy: chargeUltimateEnergy(s.ultimateEnergy, 'cast'),
-      ...advanceBounties(s, { casts: 1 }),
-      ...tutorialUpdate(s, 'cast'),
+      ...(!s.trialActive && advanceBounties(s, { casts: 1 })),
+      ...(!s.trialActive && tutorialUpdate(s, 'cast')),
       skillCooldowns: {
         ...s.skillCooldowns,
         [skillId]: now + Math.round(skillCooldown(def, s.skillLevels[skillId], s.relicLevels, s.activeChips, s.units, s.dailyMutator, s.heroSpecs) * 1000),
@@ -806,7 +840,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   castHeroBuff: (heroBuffId) => {
     const s = get();
-    const now = Date.now();
+    const now = s.getCombatTime();
     const def = HERO_BUFF_SKILLS.find((k) => k.id === heroBuffId);
     if (!def || combatBlocked(s) || s.heroCooldowns[heroBuffId] > now) return false;
     const nextBuff: ActiveBuffBanner = {
@@ -818,27 +852,92 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     };
     set({
       ultimateEnergy: chargeUltimateEnergy(s.ultimateEnergy, 'cast'),
-      ...advanceBounties(s, { casts: 1 }),
-      ...tutorialUpdate(s, 'cast'),
+      ...(!s.trialActive && advanceBounties(s, { casts: 1 })),
+      ...(!s.trialActive && tutorialUpdate(s, 'cast')),
       heroCooldowns: { ...s.heroCooldowns, [heroBuffId]: now + Math.round(heroBuffCooldown(def, s.units, s.dailyMutator, s.heroSpecs) * 1000) },
       activeBuffs: [...s.activeBuffs.filter((b) => b.id !== def.id && b.expiresAt > now), nextBuff],
-      breachHp: def.id === 'yanxiong' ? Math.min(s.breachMaxHp, s.breachHp + 2) : s.breachHp,
+      breachHp: !s.trialActive && def.id === 'yanxiong' ? Math.min(s.breachMaxHp, s.breachHp + 2) : s.breachHp,
     });
     get().engine.onHeroBuff?.(def.id);
     playSfx(def.id === 'laosi' ? 'barrage' : def.id === 'laopeng' ? 'frost' : 'ult');
     return true;
   },
 
-  getTotalDps: () => totalDps(get(), get().activeBuffs, get().dailyMutator),
+  getCombatTime: () => {
+    const state = get();
+    return state.trialActive ? Math.round((DPS_TRIAL_DURATION_SEC - state.trialTimeLeft) * 1000) : Date.now();
+  },
+
+  getTotalDps: () => totalDps(get(), get().activeBuffs, get().dailyMutator, get().getCombatTime()),
+
+  startDpsTrial: () => {
+    const state = get();
+    if (state.trialActive || (!state.trialResult && combatBlocked(state))) return false;
+    const { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs, dailyMutator } = state;
+    set({
+      ...emptyTrial(), ...freshSkills(),
+      trialCampaign: state.trialCampaign ?? { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs, dailyMutator },
+      trialActive: true, trialTimeLeft: DPS_TRIAL_DURATION_SEC, ultimateEnergy: 0, dailyMutator: null, toast: null,
+    });
+    state.engine.onTrialChange?.(true);
+    return true;
+  },
+
+  addTrialDamage: (amount, source, critical = false) => {
+    const state = get();
+    if (!state.trialActive || !Number.isFinite(amount) || amount <= 0) return;
+    const secondDamage = state.trialSecondDamage + amount;
+    set({
+      trialDamage: state.trialDamage + amount,
+      trialDamageLog: { ...state.trialDamageLog, [source]: (state.trialDamageLog[source] ?? 0) + amount },
+      trialSecondDamage: secondDamage, trialPeakDps: Math.max(state.trialPeakDps, secondDamage),
+      ultimateEnergy: chargeUltimateEnergy(state.ultimateEnergy, critical ? 'elite' : 'normal'),
+    });
+  },
+
+  tickDpsTrial: dt => {
+    const state = get();
+    if (!state.trialActive || !Number.isFinite(dt) || dt <= 0) return;
+    const remaining = state.trialTimeLeft - dt;
+    if (remaining > 1e-9) {
+      const crossedSecond = Math.ceil(remaining - 1e-9) < Math.ceil(state.trialTimeLeft - 1e-9);
+      set({ trialTimeLeft: remaining, trialSecondDamage: crossedSecond ? 0 : state.trialSecondDamage });
+      return;
+    }
+    const damage = Math.floor(state.trialDamage);
+    const tiers = getNewlyReachedTrialMilestones(damage, state.claimedTrialMilestones);
+    const newlyUnlockedIds = tiers.map(tier => tier.id);
+    const gemsEarned = tiers.reduce((sum, tier) => sum + tier.gems, 0);
+    const shardsEarned = tiers.reduce((sum, tier) => sum + tier.shards, 0);
+    const rating = getTrialRating(damage);
+    const isNewRecord = damage > state.bestTrialDamage;
+    set({
+      ...state.trialCampaign,
+      trialActive: false, trialTimeLeft: 0,
+      trialResult: { damage, peakDps: state.trialPeakDps, rating, isNewRecord, newlyUnlockedIds, gemsEarned, shardsEarned },
+      bestTrialDamage: Math.max(state.bestTrialDamage, damage),
+      claimedTrialMilestones: tiers.length ? [...state.claimedTrialMilestones, ...newlyUnlockedIds] : state.claimedTrialMilestones,
+      gems: state.gems + gemsEarned, relicShards: state.relicShards + shardsEarned,
+      toast: supplyToast(`火力试炼 · ${rating} 级${isNewRecord ? ' · 刷新纪录！' : ' · 挑战完成！'}`),
+    });
+  },
+
+  exitDpsTrial: () => {
+    const state = get();
+    if (!state.trialCampaign) return;
+    set({ ...state.trialCampaign, ...emptyTrial(), toast: null });
+    state.engine.onTrialChange?.(false);
+  },
 
   enterEndless: () => {
-    if (!get().endlessUnlocked || get().endlessWave) return;
+    if (get().trialCampaign || !get().endlessUnlocked || get().endlessWave) return;
     set({ endlessWave: 1, stageIndex: FINAL_STAGE, dailyMutator: getDailyMutator(localDateKey()) });
     get().restartGame();
   },
 
   teleport: (stageIndex) => {
     const state = get();
+    if (state.trialCampaign) return;
     if (!Number.isInteger(stageIndex) || stageIndex < 0 || stageIndex > state.highestStageIndex ||
         (!state.endlessWave && stageIndex === state.stageIndex)) return;
     set({ stageIndex, endlessWave: 0, dailyMutator: null });
@@ -848,7 +947,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   executePrestige: () => {
     const state = get();
     const pendingMedals = computePendingPrestigeMedals(state);
-    if (!pendingMedals || state.offline || state.activeStoryId) return false;
+    if (!pendingMedals || state.offline || state.activeStoryId || state.trialCampaign) return false;
     clearTimeout(comboTimer);
     const { units, facilityLevels } = newGame();
     set({
@@ -865,8 +964,9 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   },
 
   restartGame: () => {
-    clearTimeout(comboTimer);
     const state = get();
+    if (state.trialCampaign) return;
+    clearTimeout(comboTimer);
     const breachMaxHp = maxBreach(state.talentLevels, state.relicLevels);
     set({
       ...emptyCombo,
@@ -903,7 +1003,8 @@ useTowerStore.subscribe((state, prev) => {
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||
       state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
       state.autoPickChips !== prev.autoPickChips || state.tutorialDone !== prev.tutorialDone ||
-      state.ultimateEnergy !== prev.ultimateEnergy || state.ultimateCasts !== prev.ultimateCasts ||
+      state.bestTrialDamage !== prev.bestTrialDamage || state.claimedTrialMilestones !== prev.claimedTrialMilestones ||
+      (!state.trialCampaign && !prev.trialCampaign && state.ultimateEnergy !== prev.ultimateEnergy) || state.ultimateCasts !== prev.ultimateCasts ||
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
       state.autoUpgradeEnabled !== prev.autoUpgradeEnabled ||
       state.autoCast !== prev.autoCast || state.gameSpeed !== prev.gameSpeed || state.goldBoostUntil !== prev.goldBoostUntil) {

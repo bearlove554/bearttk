@@ -1,5 +1,6 @@
 import { BOUNTIES, freshBounties } from '@/data/bounties';
 import { MASTERY_TIERS } from '@/data/collectionMastery';
+import { TRIAL_MILESTONES } from '@/data/dpsTrial';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
 import { FINAL_STAGE } from '@/data/stages';
@@ -30,6 +31,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   endlessUnlocked: boolean;
   endlessWave: number;
   bestEndlessWave: number;
+  bestTrialDamage: number;
+  claimedTrialMilestones: string[];
   advisorEnabled: boolean;
   wallLevel: number;
   facilityLevels: FacilityLevels;
@@ -193,6 +196,9 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
     prestigeMedals: integer(saved.prestigeMedals, 0), prestigeCount: integer(saved.prestigeCount, 0),
     prestigeNeedsClear: saved.prestigeNeedsClear === true, stageIndex,
     highestStageIndex, endlessUnlocked, bestEndlessWave, seenStoryIds, claimedStoryRewards,
+    bestTrialDamage: integer(saved.bestTrialDamage, 0),
+    claimedTrialMilestones: TRIAL_MILESTONES.map(tier => tier.id).filter(id =>
+      Array.isArray(saved.claimedTrialMilestones) && saved.claimedTrialMilestones.includes(id)),
     endlessWave: endlessUnlocked ? integer(saved.endlessWave, 0, 0, bestEndlessWave + 1) : 0,
     advisorEnabled: saved.advisorEnabled !== false,
     wallLevel: integer(saved.wallLevel, 2, 1, MAX_WALL_LEVEL),
@@ -224,7 +230,7 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
   };
 }
 
-export function exportGame(state: Progress, savedAt = Date.now()) {
+export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy: number } | null }, savedAt = Date.now()) {
   const { gold, gems, prestigeMedals, prestigeCount, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
     claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume } = state;
@@ -232,7 +238,8 @@ export function exportGame(state: Progress, savedAt = Date.now()) {
     heroSpecs: state.heroSpecs, aegisKills: state.aegisKills,
     eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
     runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
-    ultimateEnergy: state.ultimateEnergy, ultimateCasts: state.ultimateCasts, autoUpgradeEnabled: state.autoUpgradeEnabled,
+    ultimateEnergy: state.trialCampaign?.ultimateEnergy ?? state.ultimateEnergy,
+    ultimateCasts: state.ultimateCasts, autoUpgradeEnabled: state.autoUpgradeEnabled,
     activeChips: state.activeChips, chipOptions: state.chipOptions,
     autoPickChips: state.autoPickChips, tutorialDone: state.tutorialDone,
     skipTitleSplash: state.skipTitleSplash,
@@ -245,6 +252,7 @@ export function exportGame(state: Progress, savedAt = Date.now()) {
     encounteredBosses: state.encounteredBosses, claimedBossCodex: state.claimedBossCodex,
     advisorEnabled: state.advisorEnabled, endlessUnlocked: state.endlessUnlocked,
     endlessWave: state.endlessWave, bestEndlessWave: state.bestEndlessWave,
+    bestTrialDamage: state.bestTrialDamage, claimedTrialMilestones: state.claimedTrialMilestones,
     prestigeMedals, prestigeCount, prestigeNeedsClear: state.prestigeNeedsClear,
     gold, gems, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
@@ -264,6 +272,7 @@ export function importGame(json: string): Progress | null {
     const daily = freshBounties();
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics,
+      bestTrialDamage: 0, claimedTrialMilestones: [],
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };

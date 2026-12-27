@@ -46,6 +46,7 @@ import { syncBgm, stopBgm } from '@/engine/bgm';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig } from '@/data/stages';
+import { DPS_TRIAL_DURATION_SEC, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
@@ -224,7 +225,7 @@ function PrestigeCard({ state }: { state: TowerGameState }) {
         <h3 className="font-black text-rose-300">重置本轮 · 回到老城 1-1</h3>
         <p>金币变为 120，城墙和老司回到 1 级，其余小队重新招募。设施、芯片、终极能量和本局战绩清零，防线回满。</p>
         <h3 className="mt-3 font-black text-emerald-300">永久保留</h3>
-        <p>钻石、武器、遗物和碎片、技能、天赋、成就、签到与悬赏、图鉴、漫画和精通奖励、最高防区、无尽解锁与纪录、累计战绩及全部设置。</p>
+        <p>钻石、武器、遗物和碎片、技能、天赋、成就、签到与悬赏、图鉴、漫画和精通奖励、最高防区、无尽解锁与纪录、火力试炼纪录与奖励进度、累计战绩及全部设置。</p>
         <p className="mt-3 text-xs text-rose-200">操作不可撤销，确认要开始新一轮防守吗？</p>
         <div className="mt-4 grid grid-cols-2 gap-2 font-bold">
           <button className="rounded-lg border border-white/30 py-2" onClick={() => dialog.current?.close()}>再想想</button>
@@ -244,13 +245,14 @@ function TalentCards({ state }: { state: TowerGameState }) {
     const suffix = def.id === 'wallArmor' ? '' : '%';
     return <MetaCard key={def.id} icon={def.icon} title={def.name} level={level}
       detail={<>{def.effect} <b className="text-teal-200">+{level * def.step}{suffix}</b> · +{def.step}{suffix}/级</>}
-      gems={def.currency === 'gems'} cost={cost} disabled={maxed || state[def.currency] < cost}
+      gems={def.currency === 'gems'} cost={cost} disabled={state.trialActive || maxed || state[def.currency] < cost}
       label={maxed ? '已满级' : undefined} onClick={() => state.upgradeTalent(def.id)} />;
   });
 }
 
 function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog: React.RefObject<HTMLDialogElement | null>; today: string }) {
   const mutator = getDailyMutator(today);
+  const nextTier = TRIAL_MILESTONES.find(tier => !state.claimedTrialMilestones.includes(tier.id));
   return <dialog ref={dialog} className="armory stage-selector" aria-labelledby="stages-title"
     onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
     <div className="max-h-[88dvh] overflow-y-auto p-4">
@@ -269,6 +271,27 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
         <span className="mt-1.5 block text-xs leading-relaxed text-violet-100">{mutator.description}</span>
         <strong className="mt-3 block text-xs text-cyan-200">{!state.endlessUnlocked ? '🔒 通关 4-4 解锁' : state.endlessWave ? `战斗中 · 第 ${state.endlessWave} 波` : '进入深渊 · 从第 1 波开始  ▶'}</strong>
       </button>
+      <article className="trial-card">
+        <header className="flex flex-wrap items-center justify-between gap-1">
+          <h3 className="font-black text-cyan-100">🎯 极限火力试炼 <small>({DPS_TRIAL_DURATION_SEC}秒靶场)</small></h3>
+          <strong className="trial-grade">评级 {getTrialRating(state.bestTrialDamage)}</strong>
+        </header>
+        <div className="my-2 flex flex-wrap items-center justify-between gap-1 text-xs">
+          <span>历史最高总伤 <b className="text-amber-200">{state.bestTrialDamage.toLocaleString()}</b></span>
+          <span>已完成 {state.claimedTrialMilestones.length}/{TRIAL_MILESTONES.length} 档奖励</span>
+        </div>
+        <div className="flex gap-1" aria-hidden="true">
+          {TRIAL_MILESTONES.map(tier => <span key={tier.id} className={'h-1 flex-1 rounded-full ' +
+            (state.claimedTrialMilestones.includes(tier.id) ? 'bg-amber-300' : 'bg-slate-600')} />)}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs text-cyan-100">{nextTier ? <>
+            下一档 · {nextTier.name} <b>{formatNum(nextTier.damage)}</b>
+            <div className="mt-1 text-amber-200">+{nextTier.gems} 💎{nextTier.shards > 0 && ` · +${nextTier.shards} 遗物碎片`}</div>
+          </> : '全部奖励已领取'}</div>
+          <button className="trial-action" onClick={() => { if (state.startDpsTrial()) dialog.current?.close(); }}>▶ 开始试炼</button>
+        </div>
+      </article>
       <p className="mt-4 text-xs font-bold text-slate-300">普通章节 · 切换防区从第一波开始</p>
       {['老城', '港口', '炼油厂', '冰封水坝'].map((name, chapter) => <section className="mt-3" key={name}>
         <h3 className="mb-1.5 text-xs font-bold text-amber-100">{name}</h3>
@@ -427,10 +450,10 @@ function RelicArmory({ state }: { state: TowerGameState }) {
           </h3>
           <p className="my-1 text-[11px] text-slate-200">{level ? summary(level) : `锻造后：${summary(1)}`}</p>
           {maxed ? <p className="py-1 text-xs font-bold text-amber-300">✦ 已满级</p> : <div className="grid grid-cols-2 gap-1.5">
-            <button className="reward-label" disabled={state.relicShards < RELIC_COST.shards}
+            <button className="reward-label" disabled={state.trialActive || state.relicShards < RELIC_COST.shards}
               aria-label={`${name} ${action} ${RELIC_COST.shards} 碎片`} onClick={() => state.upgradeRelic(id, 'shards')}>
               {action} · {RELIC_COST.shards} 碎片</button>
-            <button className="purchase" data-gems="true" disabled={state.gems < RELIC_COST.gems}
+            <button className="purchase" data-gems="true" disabled={state.trialActive || state.gems < RELIC_COST.gems}
               aria-label={`${name} ${action} ${RELIC_COST.gems} 钻石`} onClick={() => state.upgradeRelic(id, 'gems')}>
               {action} · {RELIC_COST.gems} 💎</button>
           </div>}
@@ -440,20 +463,20 @@ function RelicArmory({ state }: { state: TowerGameState }) {
   </section>;
 }
 
-function ShopCards({ state, openMap }: { state: TowerGameState; openMap: () => void }) {
+function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => void }) {
   const full = state.breachHp >= state.breachMaxHp;
   return <>
     <MetaCard icon="🧰" title="紧急城墙维修包" detail={`立即修复至 ${state.breachMaxHp} 点防线`} gems cost={SHOP_COSTS.repair}
-      disabled={full || state.gems < SHOP_COSTS.repair} label={full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />
+      disabled={state.trialActive || full || state.gems < SHOP_COSTS.repair} label={full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />
     <MetaCard icon="🪙" title="战地金币箱" detail={`5 分钟驻守收益 · +${formatNum(chestGold(state))} 金币`} gems cost={SHOP_COSTS.chest}
       disabled={state.gems < SHOP_COSTS.chest} onClick={() => state.buyItem('chest')} />
     <MetaCard icon="⚡" title="极速双倍金币卡" detail="双倍掉落 +5 分钟 · 可叠加时长" gems cost={SHOP_COSTS.boost}
       disabled={state.gems < SHOP_COSTS.boost} onClick={() => state.buyItem('boost')} />
-    <button className="meta-card w-full text-left" aria-haspopup="dialog" onClick={openMap}>
+    {openMap && <button className="meta-card w-full text-left" aria-haspopup="dialog" onClick={openMap}>
       <span className="meta-icon">🗺️</span>
       <span className="flex-1 text-[13px] font-black">章节快速传送<small className="block text-slate-400">已解锁 {state.highestStageIndex + 1}/{STAGE_NAMES.length} 关 · 无尽深渊</small></span>
       <span className="text-xs font-bold text-cyan-200">选择防区 ▶</span>
-    </button>
+    </button>}
   </>;
 }
 
@@ -656,20 +679,22 @@ function FacilityPanel({ state }: { state: TowerGameState }) {
 }
 
 function DamageMeter({ state }: { state: TowerGameState }) {
+  const damageLog = state.trialActive ? state.trialDamageLog : state.unitDamageLog;
   const squads = [
     ...UNIT_DEFS.filter(def => state.units[def.id].unlocked),
     ...FACILITY_DEFS.filter(def => def.id !== 'repairDrone' && state.facilityLevels[def.id] > 0)
       .map(def => ({ ...def, color: def.id === 'teslaGrid' ? '#67e8f9' : '#fbbf24' })),
-    ...(state.unitDamageLog.ultimate > 0 ? [{ id: 'ultimate', icon: '⚡', shortName: '五雄合击', color: '#fde68a' }] : []),
+    ...(damageLog.skill > 0 ? [{ id: 'skill', icon: '💥', shortName: '主动技能', color: '#fda4af' }] : []),
+    ...(damageLog.ultimate > 0 ? [{ id: 'ultimate', icon: '⚡', shortName: '五雄合击', color: '#fde68a' }] : []),
   ];
-  const total = squads.reduce((sum, def) => sum + (state.unitDamageLog[def.id] ?? 0), 0);
+  const total = squads.reduce((sum, def) => sum + (damageLog[def.id] ?? 0), 0);
   return <section id="damage-meter" aria-label="小队伤害占比" className="mb-2 rounded-xl border border-teal-300/25 bg-slate-950/70 px-3 py-2 text-xs">
     <div className="flex items-center justify-between font-bold text-teal-100">
       小队总伤害 · {formatNum(total)}
-      <button className="rounded-md bg-white/10 px-2 py-1 text-[11px]" onClick={state.resetDamageLog}>清零统计</button>
+      {!state.trialActive && <button className="rounded-md bg-white/10 px-2 py-1 text-[11px]" onClick={state.resetDamageLog}>清零统计</button>}
     </div>
     {squads.map(def => {
-      const damage = state.unitDamageLog[def.id] ?? 0;
+      const damage = damageLog[def.id] ?? 0;
       const share = total ? damage / total * 100 : 0;
       return <div key={def.id} className="mt-1.5 grid grid-cols-[auto_1fr_3rem_4.5rem] items-center gap-2 text-[11px] tabular-nums">
         <span className="flex items-center gap-1" style={{ color: def.color }}>
@@ -957,16 +982,69 @@ function ChipChoices({ state }: { state: TowerGameState }) {
   </>;
 }
 
+function MvpStrip({ damageLog }: { damageLog: Record<string, number> }) {
+  const mvp = calculateMvp(damageLog);
+  return <div className="mvp-strip">
+    {mvp && <img src={heroPortrait(mvp.heroId)} alt={mvp.name} />}
+    <div><small>本局 MVP 英雄</small><b>{mvp?.name ?? '暂无小队伤害记录'}</b></div>
+    {mvp && <div className="ml-auto text-right"><small>伤害占比</small><b>{mvp.share}%</b></div>}
+  </div>;
+}
+
+function closeGameDialogs() {
+  document.querySelectorAll<HTMLDialogElement>('.game-shell dialog[open]').forEach(dialog => dialog.close());
+}
+
+function TrialSettlement({ state, result }: { state: TowerGameState; result: TrialResult }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    const modal = dialog.current!;
+    closeGameDialogs();
+    modal.showModal();
+    return () => modal.close();
+  }, []);
+  const rewards = TRIAL_MILESTONES.filter(tier => result.newlyUnlockedIds.includes(tier.id));
+  return <dialog ref={dialog} className="armory tactical-dialog trial-settlement" aria-labelledby="trial-title"
+    onCancel={event => { event.preventDefault(); state.exitDpsTrial(); }}>
+    <section>
+      <header className="flex items-center gap-2">
+        <img className="size-14 shrink-0" src={`${import.meta.env.BASE_URL}assets/ash/advisor/whale_excited.png`} alt="鲸鱼补给官" />
+        <div>
+          <h2 id="trial-title">🎯 火力试炼结算</h2>
+          <small className="text-slate-300">{DPS_TRIAL_DURATION_SEC}秒靶场 · 末日钢铁靶魔</small>
+        </div>
+      </header>
+      <div className="trial-score">
+        <div>总伤害 {result.isNewRecord && <strong className="text-amber-200">🏆 新纪录</strong>}</div>
+        <strong className="trial-grade">评级 {result.rating}</strong>
+        <b className="col-span-2 text-2xl text-white">{result.damage.toLocaleString()}</b>
+      </div>
+      <dl className="battle-results">
+        <div><dt>平均 DPS</dt><dd>{formatNum(result.damage / DPS_TRIAL_DURATION_SEC)}</dd></div>
+        <div><dt>峰值 DPS</dt><dd>{formatNum(result.peakDps)}</dd></div>
+      </dl>
+      <MvpStrip damageLog={state.trialDamageLog} />
+      <div className="my-4 text-center text-xs leading-5 text-slate-300">
+        {rewards.length ? <>
+          <div>首次达成 · {rewards.map(tier => tier.name).join('、')}</div>
+          <strong className="text-sm text-amber-200">奖励已到账　+{result.gemsEarned} 💎
+            {result.shardsEarned > 0 && ` · +${result.shardsEarned} 遗物碎片`}
+          </strong>
+        </> : '本次未解锁新奖励 · 每档限领一次'}
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <button className="trial-action" onClick={() => state.startDpsTrial()}>🔄 再试一次</button>
+        <button className="rounded-lg border border-cyan-200/40 text-sm font-bold text-cyan-100" onClick={() => state.exitDpsTrial()}>⬅ 返回防区</button>
+      </div>
+    </section>
+  </dialog>;
+}
+
 function DefeatDebrief({ state, stageName }: { state: TowerGameState; stageName: string }) {
-  const mvp = calculateMvp(state.runDamageLog);
   return <>
     <h2 id="battle-title">防线失守 · 战地复盘</h2>
     <p>本局战绩　/　{stageName}{!state.endlessWave && ` · 第 ${state.waveIndex + 1} 波`}</p>
-    <div className="mvp-strip">
-      {mvp && <img src={heroPortrait(mvp.heroId)} alt={mvp.name} />}
-      <div><small>本局 MVP 英雄</small><b>{mvp?.name ?? '暂无小队伤害记录'}</b></div>
-      {mvp && <div className="ml-auto text-right"><small>伤害占比</small><b>{mvp.share}%</b></div>}
-    </div>
+    <MvpStrip damageLog={state.runDamageLog} />
     <dl className="battle-results">
       <div><dt>本局击杀</dt><dd>{formatNum(state.runKills)}</dd></div>
       <div><dt>击败首领</dt><dd>{state.runBossKills}</dd></div>
@@ -1027,20 +1105,22 @@ function cycleSpeed(state: TowerGameState) {
 
 export default function App(): ReactElement {
   const stageDialog = useRef<HTMLDialogElement>(null);
-  const openMap = () => stageDialog.current?.showModal();
   const viewportRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<Phaser.Game | null>(null);
   const state = useTowerStore();
+  const inTrial = state.trialActive || !!state.trialResult;
+  const openMap = inTrial ? undefined : () => stageDialog.current?.showModal();
+  const combatNow = state.getCombatTime();
   const [now, setNow] = useState(() => Date.now());
   const today = localDateKey(new Date(now));
   const { titleSplashOpen, refreshBounties } = state;
   const claimButton = useRef<HTMLButtonElement>(null);
-  const pendingStory = !titleSplashOpen && !state.offline && !state.activeStoryId && nextStory(state);
+  const pendingStory = !inTrial && !titleSplashOpen && !state.offline && !state.activeStoryId && nextStory(state);
   useLayoutEffect(() => {
-    if (!state.offline) return;
-    document.querySelectorAll<HTMLDialogElement>('.game-shell dialog[open]').forEach(dialog => dialog.close());
+    if (!state.offline || inTrial) return;
+    closeGameDialogs();
     claimButton.current?.focus();
-  }, [state.offline]);
+  }, [state.offline, inTrial]);
   useLayoutEffect(() => {
     if (pendingStory) return whenDialogsClosed(state.openStory);
   }, [pendingStory, state.openStory]);
@@ -1048,7 +1128,7 @@ export default function App(): ReactElement {
   const [tab, setTab] = useState<Tab>('防守');
   const [shopPage, setShopPage] = useState<typeof shopPages[number]>(shopPages[0]);
   const [weaponHero, setWeaponHero] = useState<HeroId | null>(null);
-  const tutorial = getTutorialStep(state);
+  const tutorial = inTrial ? null : getTutorialStep(state);
   const guidedUnit = tutorial === 1 ? 'rifleman' : tutorial === 2 ? 'shotgunner' : null;
   const guidedPurchase = useRef<HTMLButtonElement>(null);
   const endless = state.endlessWave ? endlessWaveConfig(state.endlessWave) : null;
@@ -1081,11 +1161,13 @@ export default function App(): ReactElement {
       if (document.querySelector('dialog[open]')) return;
       const current = useTowerStore.getState();
       if (event.key === 'Escape') {
-        if (current.offline) current.claimOffline();
+        if (current.trialActive) current.exitDpsTrial();
+        else if (current.offline) current.claimOffline();
         else if (!current.titleSplashOpen) setShowDamage(false);
         return;
       }
-      if (current.titleSplashOpen || current.offline || current.activeStoryId || current.gameOver || current.chipOptions.length || nextStory(current)) return;
+      if (current.titleSplashOpen || current.offline || current.activeStoryId || current.gameOver || current.chipOptions.length ||
+          current.trialResult || (!current.trialActive && nextStory(current))) return;
       if (event.target instanceof HTMLElement && (event.target.matches('input,textarea,select') || event.target.isContentEditable)) return;
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
@@ -1127,7 +1209,9 @@ export default function App(): ReactElement {
         save();
         hiddenAt = Date.now();
       } else if (hiddenAt) {
-        useTowerStore.getState().resume(hiddenAt);
+        const current = useTowerStore.getState();
+        if (current.trialActive || current.trialResult) current.refreshBounties();
+        else current.resume(hiddenAt);
         hiddenAt = 0;
       }
     };
@@ -1146,16 +1230,16 @@ export default function App(): ReactElement {
   const supplyBonus = offlineSupplyBonus(state.offline?.seconds ?? 0);
   const notice = state.notices.find(item => item.expiresAt > now);
   const toast = state.toast && state.toast.expiresAt > now ? state.toast : null;
-  const advisor = toast ?? (notice && broadcasts[notice.event]);
+  const advisor = inTrial ? null : toast ?? (notice && broadcasts[notice.event]);
   const totalDps = state.getTotalDps();
-  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
+  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, combatNow, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
   const wallMaxed = state.wallLevel >= MAX_WALL_LEVEL;
   const wallCost = wallUpgradeCost(state.wallLevel);
-  const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > now && buff.id !== 'overdrive');
-  const overdrive = state.activeBuffs.find(buff => buff.id === 'overdrive' && buff.expiresAt > now);
+  const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > combatNow && buff.id !== 'overdrive');
+  const overdrive = state.activeBuffs.find(buff => buff.id === 'overdrive' && buff.expiresAt > combatNow);
   const boostLeft = Math.max(0, Math.ceil((state.goldBoostUntil - now) / 1000));
   const questDone = state.questKills >= state.questTarget;
-  const { bossHud } = state;
+  const bossHud = inTrial ? undefined : state.bossHud;
   const bossAbility = bossHud && getBossAbility(bossHud.chapter);
   const compactBossHud = state.wallLevel >= 8;
   const bonus = comboBonus(state.comboCount);
@@ -1163,8 +1247,9 @@ export default function App(): ReactElement {
   return (
     <div className="grid h-dvh place-items-center overflow-hidden bg-[#090d14] text-zinc-100">
       {/* 9:16 Portrait Mobile Game Shell (centered cleanly on desktop, full-width on phone!) */}
-      <div className="game-shell" data-title={titleSplashOpen} inert={!!state.offline}>
-        {!titleSplashOpen && !state.offline && <>
+      <div className="game-shell" data-title={titleSplashOpen} inert={!inTrial && !!state.offline}>
+        {state.trialResult && <TrialSettlement state={state} result={state.trialResult} />}
+        {!inTrial && !titleSplashOpen && !state.offline && <>
           <StageSelector state={state} dialog={stageDialog} today={today} />
           <StoryPanel state={state} />
         </>}
@@ -1172,17 +1257,17 @@ export default function App(): ReactElement {
         <div className="battle-arena relative aspect-[440/430] w-full shrink-0 overflow-hidden bg-[#17212b]">
           <div ref={viewportRef} className="h-full w-full [&>canvas]:!h-full [&>canvas]:!w-full" />
           {!titleSplashOpen && <>
-          {state.bossCutIn && <BossCutIn key={state.bossCutIn.startedAt} chapter={state.bossCutIn.chapter} />}
-          {state.breachHp <= 6 && <div className="danger-vignette pointer-events-none absolute inset-0" aria-hidden="true" />}
+          {!inTrial && state.bossCutIn && <BossCutIn key={state.bossCutIn.startedAt} chapter={state.bossCutIn.chapter} />}
+          {!inTrial && state.breachHp <= 6 && <div className="danger-vignette pointer-events-none absolute inset-0" aria-hidden="true" />}
           {advisor && (toast || !state.bossCutIn) && <div key={toast?.expiresAt ?? notice?.expiresAt} className="advisor-toast pointer-events-none" role="status"
             style={{ top: bossHud ? 117 : 72 }} data-supply={advisor.portrait.startsWith('whale')}>
             <img src={`${import.meta.env.BASE_URL}assets/ash/advisor/${advisor.portrait}.png`} alt="" />
             <div><strong>{advisor.portrait.startsWith('whale') ? '鲸鱼补给官' : '龙娘副官'}</strong>{advisor.message}</div>
           </div>}
           {overdrive && <div className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-full border border-cyan-300 bg-slate-950/90 px-2 py-1 text-xs font-black text-cyan-200">
-            ⚡ {overdrive.title} · {Math.ceil((overdrive.expiresAt - now) / 1000)}s
+            ⚡ {overdrive.title} · {Math.ceil((overdrive.expiresAt - combatNow) / 1000)}s
           </div>}
-          {state.comboCount >= 10 && state.comboExpiresAt > now && <div
+          {!inTrial && state.comboCount >= 10 && state.comboExpiresAt > now && <div
             className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-orange-300/80 bg-gradient-to-r from-red-950/95 to-orange-900/95 px-3 py-1 text-xs font-black text-amber-100 shadow-[0_0_16px_#ff731877]"
             style={advisor ? { bottom: 42 } : { top: bossHud ? 114 : 72 }}>
             <span className="inline-block motion-safe:animate-pulse">🔥</span> {state.comboCount} 连杀
@@ -1220,7 +1305,7 @@ export default function App(): ReactElement {
           {/* Top-Left Currency + Quest HUD */}
           <div className="pointer-events-none absolute inset-0 z-30 flex flex-col items-start gap-1.5 pl-2.5 pt-2">
             <div className="battle-wallet flex items-center gap-1.5">
-              {!state.offline && <Settings state={state} />}
+              {!inTrial && !state.offline && <Settings state={state} />}
               <div className="flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-0.5 text-sm font-black text-amber-300 ring-1 ring-amber-300/30">
                 <span>🪙</span>
                 <span className="font-pixel">{formatNum(state.gold)}</span>
@@ -1231,7 +1316,7 @@ export default function App(): ReactElement {
               </div>
             </div>
 
-            <button
+            {!inTrial && <button
               type="button"
               onClick={() => state.claimQuest()}
               className={
@@ -1244,11 +1329,22 @@ export default function App(): ReactElement {
             >
               <span>📋 击杀 {state.questKills}/{state.questTarget}</span>
               <span className="text-purple-300">{questDone ? '领取 +6💎' : '+6💎'}</span>
-            </button>
+            </button>}
           </div>
+
+          {state.trialActive && <div className="trial-hud">
+            <div>🎯 极限火力试炼
+              <strong role="timer" className="block text-cyan-200">⏱ {Math.max(0, state.trialTimeLeft).toFixed(1)}s</strong>
+            </div>
+            <div>💥 累计伤害
+              <strong className="block text-amber-200">{formatNum(state.trialDamage)}</strong>
+            </div>
+            <button type="button" aria-keyshortcuts="Escape" onClick={state.exitDpsTrial}>⬅ 退出试炼</button>
+          </div>}
 
           {/* Top-Right Stage, Wave Dots, Zombie Counter & 2x Speed */}
           <div className="absolute right-2.5 top-2 z-30 flex flex-col items-end gap-1">
+            {!inTrial && <>
             <button className="battle-map rounded border border-amber-200/40 bg-black/65 px-2 py-0.5 text-xs font-black text-amber-100" aria-haspopup="dialog" onClick={openMap}>🗺 {stageName} ▾</button>
             <div className="flex items-center gap-2 rounded bg-black/50 px-2 py-0.5 text-[11px]">
               {endless && state.dailyMutator ? <button className="mutator-pill" aria-haspopup="dialog" onClick={openMap}
@@ -1270,6 +1366,7 @@ export default function App(): ReactElement {
               </div>}
               <span className="font-mono font-bold text-emerald-300">🧟 {state.zombiesRemaining}</span>
             </div>
+            </>}
             <button
               type="button"
               onClick={() => cycleSpeed(state)} title="切换战斗速度 · 空格键" aria-keyshortcuts="Space"
@@ -1284,13 +1381,13 @@ export default function App(): ReactElement {
             </button>
           </div>
 
-          {!state.offline && <Armory state={state} today={today} />}
+          {!inTrial && !state.offline && <Armory state={state} today={today} />}
 
           {/* Active Hero Buff Floating Banner (like 「一路碾压 0:13」!) */}
           {activeBanners.length > 0 && (
             <div className="pointer-events-none absolute top-1/2 left-[56%] z-30 flex w-max -translate-x-1/2 flex-col gap-1">
               {activeBanners.slice(-2).map((b) => {
-                const sec = Math.max(0, Math.ceil((b.expiresAt - now) / 1000));
+                const sec = Math.max(0, Math.ceil((b.expiresAt - combatNow) / 1000));
                 return (
                   <div
                     key={b.id}
@@ -1306,7 +1403,7 @@ export default function App(): ReactElement {
             </div>
           )}
 
-          {!state.offline && !pendingStory && !state.activeStoryId && (state.gameOver || state.chipOptions.length > 0) &&
+          {!inTrial && !state.offline && !pendingStory && !state.activeStoryId && (state.gameOver || state.chipOptions.length > 0) &&
             <BattleDialog key={state.gameOver ? 'defeat' : 'chips'} state={state} stageName={stageName} />}
           </>}
         </div>
@@ -1330,9 +1427,11 @@ export default function App(): ReactElement {
             {tab === '防守' && <>
               <button aria-label="伤害占比" aria-expanded={showDamage} aria-controls="damage-meter" onClick={() => setShowDamage(!showDamage)}
                 title="伤害占比" className="defense-pill">📊</button>
-              <ChipInventory state={state} />
-              <SynergyPanel state={state} />
-              <AutoUpgradeSwitch state={state} compact />
+              {!inTrial && <>
+                <ChipInventory state={state} />
+                <SynergyPanel state={state} />
+                <AutoUpgradeSwitch state={state} compact />
+              </>}
             </>}
             {tab === '防守' ? <div className="buy-mode" role="group" aria-label="小队升级数量">
               {([1, 10, 'max'] as const).map((mode) => <button key={mode} aria-pressed={mode === state.buyMode}
@@ -1362,7 +1461,7 @@ export default function App(): ReactElement {
 
             <div className="flex items-center gap-1.5">
               {ACTIVE_SKILLS.map((sk, index) => {
-                const cd = Math.max(0, Math.ceil(((state.skillCooldowns[sk.id] ?? 0) - now) / 1000));
+                const cd = Math.max(0, Math.ceil(((state.skillCooldowns[sk.id] ?? 0) - combatNow) / 1000));
                 return (
                   <button
                     key={sk.id}
@@ -1391,7 +1490,7 @@ export default function App(): ReactElement {
 
             <div className="flex items-center gap-1.5">
               {HERO_BUFF_SKILLS.map((hb, index) => {
-                const cd = Math.max(0, Math.ceil(((state.heroCooldowns[hb.id] ?? 0) - now) / 1000));
+                const cd = Math.max(0, Math.ceil(((state.heroCooldowns[hb.id] ?? 0) - combatNow) / 1000));
                 return (
                   <button
                     key={hb.id}
@@ -1423,7 +1522,7 @@ export default function App(): ReactElement {
           {/* Scrollable Upgrade Cards: Wall + 5 Hero/Soldier Squads */}
           <div key={`${tab}-${showDamage}-${shopPage}`} className="card-list">
             {tab === '技能' && <SkillCards state={state} />}
-            {tab === '天赋' && <><PrestigeCard state={state} /><TalentCards state={state} /></>}
+            {tab === '天赋' && <>{!inTrial && <PrestigeCard state={state} />}<TalentCards state={state} /></>}
             {tab === '商店' && <>
               {shopPage === shopPages[0] && <WeaponArmory state={state} hero={weaponHero} selectHero={setWeaponHero} />}
               {shopPage === shopPages[1] && <RelicArmory state={state} />}
@@ -1451,7 +1550,7 @@ export default function App(): ReactElement {
               </div>
               <button
                 type="button"
-                disabled={wallMaxed || state.gold < wallCost}
+                disabled={inTrial || wallMaxed || state.gold < wallCost}
                 onClick={() => state.upgradeWall()}
                 className="purchase"
               >
@@ -1568,7 +1667,7 @@ export default function App(): ReactElement {
         </nav>
         </>}
       </div>
-      {state.offline && <div className="settlement" role="dialog" aria-modal="true" aria-labelledby="settlement-title">
+      {!inTrial && state.offline && <div className="settlement" role="dialog" aria-modal="true" aria-labelledby="settlement-title">
         <div className="max-h-[94dvh] overflow-y-auto">
           <div className="flex items-center justify-center gap-3 text-left">
             <img className="size-20 object-contain" src={`${import.meta.env.BASE_URL}assets/ash/advisor/whale_happy.png`} alt="鲸鱼补给官" />

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { careerSummary, formatBattleReport, getCommanderRank } from '@/data/careerProfile';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
 import type { Progress } from '@/engine/save';
 
 export default function CareerProfile({ stats }: { stats: Progress }) {
@@ -19,6 +20,10 @@ export default function CareerProfile({ stats }: { stats: Progress }) {
     ['精英击杀', stats.eliteKills.toLocaleString()], ['图鉴收藏', `${collectionPct}%`],
     ['最高连杀', stats.maxComboRecord.toLocaleString()], ['激活羁绊', `${summary.synergies.length} 组`],
     ['遗物总等级', `${summary.relicTotal} 级`], ['成就进度', summary.achievements],
+    ...(stats.bestTrialDamage > 0 ? [
+      ['试炼最高总伤', stats.bestTrialDamage.toLocaleString()],
+      [`${DPS_TRIAL_DURATION_SEC}秒火力试炼评级`, getTrialRating(stats.bestTrialDamage)],
+    ] : []),
     ...(stats.prestigeMedals > 0 ? [['军功勋章', `${stats.prestigeMedals} 枚`], ['战术重部署', `${stats.prestigeCount} 次`]] : []),
   ];
 

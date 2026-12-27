@@ -6,6 +6,7 @@ import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '..
 import { formatBattleReport, getCommanderRank } from '../src/data/careerProfile';
 import { getCollectionMastery } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
+import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
@@ -51,6 +52,124 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('60-second extreme firepower trial', () => {
+  test('grades and one-time rewards change exactly at the six inclusive thresholds', () => {
+    assert.equal(DPS_TRIAL_DURATION_SEC, 60);
+    assert.equal(getTrialRating(0), 'C');
+    assert.deepEqual(getNewlyReachedTrialMilestones(9999, []), []);
+    const thresholds = [10_000, 50_000, 200_000, 1_000_000, 5_000_000, 20_000_000];
+    const grades = ['C', 'B', 'A', 'S', 'SS', 'SSS'];
+    assert.deepEqual(TRIAL_MILESTONES.map(tier => tier.damage), thresholds);
+    assert.deepEqual(TRIAL_MILESTONES.map(tier => [tier.gems, tier.shards]), [[8, 0], [12, 0], [16, 1], [20, 1], [25, 2], [35, 2]]);
+    const claimed: string[] = [];
+    thresholds.forEach((threshold, index) => {
+      assert.equal(getTrialRating(threshold - 1), grades[Math.max(0, index - 1)]);
+      assert.equal(getTrialRating(threshold), grades[index]);
+      assert.deepEqual(getNewlyReachedTrialMilestones(threshold, claimed), [TRIAL_MILESTONES[index]]);
+      claimed.push(TRIAL_MILESTONES[index].id);
+    });
+    assert.deepEqual(getNewlyReachedTrialMilestones(99_999_999, claimed), []);
+  });
+
+  test('settles the final hit once, keeps peak and MVP, and pays only new tiers on retries', () => {
+    const onTrialChange = vi.fn();
+    getState().registerEngine({ onTrialChange });
+    setState({ stageIndex: 7, highestStageIndex: 7, waveIndex: 3, wallLevel: 5, breachHp: 4, ultimateEnergy: 31 });
+    const { gems, relicShards, startDpsTrial, tickDpsTrial, addTrialDamage, exitDpsTrial } = getState();
+    assert.isTrue(startDpsTrial());
+    assert.isFalse(startDpsTrial());
+    assert.equal(getState().trialTimeLeft, 60);
+    addTrialDamage(80_000, 'rifleman');
+    addTrialDamage(40_000, 'shotgunner', true);
+    assert.equal(getState().ultimateEnergy, 10);
+    assert.isTrue(getState().castSkill('missile'));
+    assert.equal(getState().ultimateEnergy, 20);
+    tickDpsTrial(59.9);
+    assert.isNull(getState().trialResult);
+    assert.equal(getState().trialDamage, 120_000);
+    addTrialDamage(80_000, 'ultimate');
+    tickDpsTrial(0.1);
+    tickDpsTrial(1);
+    addTrialDamage(1_000_000, 'rifleman');
+    const settled = getState();
+    assert.isFalse(settled.trialActive);
+    assert.equal(settled.trialTimeLeft, 0);
+    assert.equal(calculateMvp(settled.trialDamageLog)?.unitId, 'rifleman');
+    assert.deepEqual(settled.runDamageLog, {});
+    assert.deepEqual(settled.trialResult, {
+      damage: 200_000, peakDps: 120_000, rating: 'A', isNewRecord: true,
+      newlyUnlockedIds: TRIAL_MILESTONES.slice(0, 3).map(tier => tier.id), gemsEarned: 36, shardsEarned: 1,
+    });
+    assert.equal(settled.toast?.portrait, 'whale_excited');
+    assert.equal(loadGame().bestTrialDamage, 200_000);
+    assert.deepEqual(loadGame().claimedTrialMilestones, settled.trialResult!.newlyUnlockedIds);
+    assert.isTrue(startDpsTrial());
+    assert.equal(getState().trialDamage, 0);
+    assert.isNull(getState().trialResult);
+    addTrialDamage(200_000, 'teslaGrid');
+    tickDpsTrial(60);
+    assert.isFalse(getState().trialResult!.isNewRecord);
+    assert.deepEqual(getState().trialResult!.newlyUnlockedIds, []);
+    assert.deepEqual([getState().gems, getState().relicShards], [gems + 36, relicShards + 1]);
+    startDpsTrial();
+    addTrialDamage(20_000_000, 'sentryTurret');
+    tickDpsTrial(61);
+    assert.deepEqual([getState().gems, getState().relicShards], [gems + 116, relicShards + 6]);
+    exitDpsTrial();
+    const restored = getState();
+    assert.isNull(restored.trialResult);
+    assert.deepEqual([restored.stageIndex, restored.waveIndex, restored.wallLevel, restored.breachHp, restored.ultimateEnergy], [7, 3, 5, 4, 31]);
+    assert.deepEqual(onTrialChange.mock.calls, [[true], [true], [true], [false]]);
+  });
+
+  test('early exit discards damage and protects campaign HP, energy, counters and active loadout', () => {
+    const mutator = getDailyMutator(localDateKey());
+    setState({ stageIndex: lastStage, highestStageIndex: lastStage, endlessUnlocked: true, endlessWave: 7,
+      dailyMutator: mutator, ultimateEnergy: 47, breachHp: 3, wallLevel: 6, gameSpeed: 3, activeChips: ['reload'] });
+    const before = exportGame(getState());
+    getState().startDpsTrial();
+    assert.isTrue(getState().castHeroBuff('yanxiong'));
+    for (let hit = 0; hit < 15; hit++) getState().addTrialDamage(100_000, 'sniper', true);
+    assert.isTrue(getState().castUltimate());
+    getState().tickDpsTrial(10 * getState().gameSpeed);
+    assert.equal(getState().getCombatTime(), 30_000);
+    assert.equal(getState().trialTimeLeft, 30);
+    assert.equal(getState().breachHp, 3);
+    getState().save();
+    assert.equal(loadGame().ultimateEnergy, 47);
+    getState().exitDpsTrial();
+    assert.isFalse(getState().trialActive);
+    assert.isNull(getState().trialResult);
+    assert.equal(getState().dailyMutator, mutator);
+    assert.equal(exportGame(getState()), before);
+  });
+
+  test('legacy saves default cleanly and records and claimed rewards survive Prestige and export', () => {
+    const legacy = JSON.parse(exportGame({ ...newGame(), gems: 83 }));
+    delete legacy.bestTrialDamage;
+    delete legacy.claimedTrialMilestones;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const migrated of [loadGame(), importGame(json)]) {
+      assert.ok(migrated);
+      assert.deepEqual([migrated.gems, migrated.bestTrialDamage, migrated.claimedTrialMilestones], [83, 0, []]);
+      assert.notInclude(formatBattleReport(migrated), '火力试炼');
+    }
+    setState({ stageIndex: 7, highestStageIndex: 7 });
+    getState().startDpsTrial();
+    getState().addTrialDamage(50_000, 'rifleman');
+    getState().tickDpsTrial(60);
+    getState().exitDpsTrial();
+    assert.isTrue(getState().executePrestige());
+    for (const progress of [getState(), loadGame(), importGame(exportGame(getState()))]) {
+      assert.ok(progress);
+      assert.equal(progress.bestTrialDamage, 50_000);
+      assert.deepEqual(progress.claimedTrialMilestones, TRIAL_MILESTONES.slice(0, 2).map(tier => tier.id));
+      assert.include(formatBattleReport(progress), '50000');
+    }
+  });
 });
 
 describe('five-hero ultimate', () => {
