@@ -251,3 +251,33 @@ export function getGemCollectionStats(gemInventory: GemInventory, equippedGems: 
   }
   return { totalGems, highestTier, equippedTierTotal };
 }
+
+export function previewGemCombineResult(inventory: GemInventory): {
+  totalCombines: number;
+  produced: { type: GemType; tier: GemTier; count: number }[];
+} {
+  const sim: GemInventory = { ...inventory };
+  const producedMap: Record<string, number> = {};
+  let totalCombines = 0;
+  for (const type of GEM_TYPES) {
+    for (let tier = 1 as GemTier; tier < MAX_GEM_TIER; tier = (tier + 1) as GemTier) {
+      const key = getGemKey(type, tier);
+      const count = sim[key] ?? 0;
+      const made = Math.floor(count / GEM_COMBINE_COUNT);
+      if (made <= 0) continue;
+      sim[key] = count - made * GEM_COMBINE_COUNT;
+      const nextTier = (tier + 1) as GemTier;
+      const nextKey = getGemKey(type, nextTier);
+      sim[nextKey] = (sim[nextKey] ?? 0) + made;
+      producedMap[nextKey] = (producedMap[nextKey] ?? 0) + made;
+      totalCombines += made;
+    }
+  }
+  const produced: { type: GemType; tier: GemTier; count: number }[] = [];
+  for (const [key, count] of Object.entries(producedMap)) {
+    const parsed = parseGemKey(key);
+    if (parsed && count > 0) produced.push({ ...parsed, count });
+  }
+  produced.sort((a, b) => b.tier - a.tier || GEM_TYPES.indexOf(a.type) - GEM_TYPES.indexOf(b.type));
+  return { totalCombines, produced };
+}

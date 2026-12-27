@@ -14,7 +14,7 @@ import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } fr
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
-  getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems,
+  getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
@@ -6549,5 +6549,19 @@ describe('Z85 battle report account score & full optimization spec fill', () => 
     assert.include(report, '综合评分');
     getState().runFullOptimization();
     assert.equal(Object.keys(getState().heroSpecs).length, 5);
+  });
+});
+
+describe('Z86 gem combine preview', () => {
+  test('previewGemCombineResult forecasts cascading multi-tier output without mutating inventory', () => {
+    const bag = { 'ruby:1': 9, 'sapphire:1': 3 };
+    const preview = previewGemCombineResult(bag);
+    assert.equal(preview.totalCombines, 5);
+    assert.deepEqual(preview.produced, [
+      { type: 'ruby', tier: 3, count: 1 },
+      { type: 'ruby', tier: 2, count: 3 },
+      { type: 'sapphire', tier: 2, count: 1 },
+    ]);
+    assert.deepEqual(bag, { 'ruby:1': 9, 'sapphire:1': 3 });
   });
 });

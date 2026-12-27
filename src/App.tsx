@@ -55,7 +55,7 @@ import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
-  type GemTier, type GemType,
+  previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
@@ -393,7 +393,13 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
           <button className="trial-action" onClick={() => { if (state.startDpsTrial()) dialog.current?.close(); }}>▶ 开始试炼</button>
         </div>
       </article>
-      <p className="mt-4 text-xs font-bold text-slate-300">普通章节 · 切换防区从第一波开始</p>
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <p className="text-xs font-bold text-slate-300">普通章节 · 切换防区从第一波开始</p>
+        {(state.endlessWave > 0 || state.stageIndex !== state.highestStageIndex) && <button type="button" className="defense-pill"
+          onClick={() => { state.teleport(state.highestStageIndex); dialog.current?.close(); }}>
+          🚀 回最高防区 ({STAGE_NAMES[state.highestStageIndex]})
+        </button>}
+      </div>
       {['老城', '港口', '炼油厂', '冰封水坝'].map((name, chapter) => {
         const boss = BOSS_DEFS[chapter];
         const ability = getBossAbility(chapter);
@@ -586,7 +592,11 @@ function GemWorkshop({ state, hero, selectHero }: {
         <button type="button" disabled={ownedEntries.length === 0} onClick={() => state.autoSocketBestGems('gold')}>
           🪙 刷金镶嵌
         </button>
-        <button type="button" disabled={combinable <= 0} onClick={() => state.combineAllGems()}>
+        <button type="button" disabled={combinable <= 0}
+          title={combinable > 0
+            ? `预计产出：${previewGemCombineResult(state.gemInventory).produced.map(p => `${formatGemLabel(p.type, p.tier)}×${p.count}`).join('、')}`
+            : '收集 3 颗同色同级宝石即可免费晋升'}
+          onClick={() => state.combineAllGems()}>
           ✨ 一键合成{combinable > 0 ? ` (${combinable})` : ''}
         </button>
         <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST} onClick={() => state.craftRandomGem()}>
