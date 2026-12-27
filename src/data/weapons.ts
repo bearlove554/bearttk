@@ -242,6 +242,19 @@ export function previewBagSummary(weapons: readonly Weapon[]) {
   return counts;
 }
 
+export function weaponRollQuality(weapon: Weapon): { percent: number; grade: '神品' | '极品' | '优良' | '普通'; color: string } {
+  if (!weapon.affixes.length) return { percent: 0, grade: '普通', color: '#94a3b8' };
+  const ratioSum = weapon.affixes.reduce((sum, affix) => {
+    const maxVal = maxAffixValue(affix.type, weapon.rarity);
+    return sum + Math.min(1, Math.max(0, affix.value / Math.max(1, maxVal)));
+  }, 0);
+  const percent = Math.round((ratioSum / weapon.affixes.length) * 100);
+  if (percent >= 92) return { percent, grade: '神品', color: '#fde047' };
+  if (percent >= 78) return { percent, grade: '极品', color: '#c084fc' };
+  if (percent >= 60) return { percent, grade: '优良', color: '#38bdf8' };
+  return { percent, grade: '普通', color: '#94a3b8' };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

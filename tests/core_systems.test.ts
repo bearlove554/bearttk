@@ -55,7 +55,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, previewBagSummary, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, previewBagSummary, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -6326,5 +6326,21 @@ describe('Z70 v5.0 one-tap full optimization lifecycle', () => {
     assert.equal(getState().equippedWeapons.laosi?.id, epic.id);
     assert.equal(getState().equippedWeapons.laosi?.enhanceLevel, 10);
     assert.isTrue(UNIT_DEFS.every(def => getState().units[def.id].unlocked));
+  });
+});
+
+describe('Z71 weapon roll quality grade', () => {
+  test('grades affix roll percentages into 普通/优良/极品/神品 accurately', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'legendary' });
+    const god = weaponRollQuality({ ...base, rarity: 'legendary', affixes: [{ type: 'atkPct', value: 999 }] });
+    assert.equal(god.grade, '神品');
+    assert.equal(god.percent, 100);
+
+    const low = weaponRollQuality({ ...base, rarity: 'legendary', affixes: [{ type: 'atkPct', value: 1 }] });
+    assert.equal(low.grade, '普通');
+    assert.isBelow(low.percent, 60);
+
+    const empty = weaponRollQuality({ ...base, affixes: [] });
+    assert.equal(empty.percent, 0);
   });
 });

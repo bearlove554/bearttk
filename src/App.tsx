@@ -48,7 +48,7 @@ import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
   MAX_WEAPON_ENHANCE, formatAffix, previewBagSummary, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
-  weaponPowerDelta, weaponPowerScore, weaponRarities, type Weapon,
+  weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
@@ -450,6 +450,13 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
       </div>
       <div className="my-1 flex flex-wrap items-center gap-1 text-[11px] font-bold">
         <span className="text-amber-200">评分 {weaponPowerScore(weapon)}</span>
+        {(() => {
+          const quality = weaponRollQuality(weapon);
+          return <span className="rounded px-1 py-0.25 text-[10px]" style={{ color: quality.color, background: `${quality.color}18`, border: `1px solid ${quality.color}55` }}
+            title={`词缀数值达到同品质理论上限的 ${quality.percent}%`}>
+            {quality.grade} {quality.percent}%
+          </span>;
+        })()}
         {equipped ? <span className="text-teal-200">✓ 已装备</span>
           : <span className="weapon-delta" data-upgrade={isUpgrade}>
             {isNewSlot ? '✨ 新槽位' : isUpgrade ? `▲ +${delta}` : delta < 0 ? `▼ ${delta}` : '同分'}
