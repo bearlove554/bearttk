@@ -1,4 +1,5 @@
 import { careerSummary, getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
+import { computeAccountScore } from '@/data/accountScore';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC } from '@/data/dpsTrial';
 import { localDateKey } from '@/data/eventsAndAchievements';
@@ -120,8 +121,8 @@ export function renderBattlePosterCanvas(stats: Progress): HTMLCanvasElement {
   });
   const gemRes = getGemResonance(stats.equippedGems);
   ctx.textAlign = 'center';
-  text(`峰值秒伤 ${count(stats.peakDpsRecord)} · ${gemRes.tier > 0 ? `💎 ${gemRes.name}` : `元素宝石 ${gemRes.socketedCount}/5`}`,
-    360, 962, 20, '#9bf5e6', 640);
+  text(`综合评分 ${count(computeAccountScore(stats))} · 峰值秒伤 ${count(stats.peakDpsRecord)} · ${gemRes.tier > 0 ? `💎 ${gemRes.name}` : `宝石 ${gemRes.socketedCount}/5`}`,
+    360, 962, 19, '#9bf5e6', 640);
   ctx.fillStyle = '#31536b';
   ctx.fillRect(40, 992, 173, 2);
   ctx.fillRect(507, 992, 173, 2);

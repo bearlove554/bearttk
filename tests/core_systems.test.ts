@@ -6565,3 +6565,14 @@ describe('Z86 gem combine preview', () => {
     assert.deepEqual(bag, { 'ruby:1': 9, 'sapphire:1': 3 });
   });
 });
+
+describe('Z87 account score scaling & poster rows stability', () => {
+  test('buildPosterRows keeps 10 clean paired rows while computeAccountScore rewards gems & weapons', () => {
+    const base = newGame();
+    assert.lengthOf(buildPosterRows(base), 10);
+    const s0 = computeAccountScore(base);
+    for (const type of GEM_TYPES) getState().grantGem(type, 4, 1);
+    getState().optimizeAllGems('dps');
+    assert.isAbove(computeAccountScore(getState()), s0 + 2000);
+  });
+});

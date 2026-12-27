@@ -997,6 +997,7 @@ function QuickGuide() {
       <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
       <dt><kbd>G</kbd></dt><dd>一键均升 · 强化当前最划算干员</dd>
       <dt><kbd>H</kbd></dt><dd>战力拉满 · 收菜/集结/宝石/换装/强化</dd>
+      <dt><kbd>D</kbd></dt><dd>一键日课 · 补给/免费转盘/黑市金币</dd>
       <dt><kbd>S</kbd></dt><dd>立即存档 · 手动写入本地缓存</dd>
       <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
       <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
@@ -1939,7 +1940,7 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h' && key !== 's') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h' && key !== 's' && key !== 'd') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
@@ -1951,6 +1952,7 @@ export default function App(): ReactElement {
       else if (key === 'm') current.setSettings({ muted: !current.muted });
       else if (key === 'g' && !current.trialActive) { if (current.upgradeCheapestUnit()) playSfx('level'); }
       else if (key === 'h' && !current.trialActive) current.runFullOptimization();
+      else if (key === 'd' && !current.trialActive) current.runDailyRoutine();
       else if (key === 's') { current.save(); playSfx('coin'); }
       else if (key === 'r') current.castUltimate();
     };
