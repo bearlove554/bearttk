@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
+import { evaluateBuildTips, type AdvisorActionId } from '@/data/buildAdvisor';
 import { computeBuildBreakdown } from '@/data/buildBreakdown';
+import { localDateKey } from '@/data/eventsAndAchievements';
 import { formatGemBonus, formatGemLabel } from '@/data/gems';
 import { medalCritPercent } from '@/data/medals';
 import { getPrestigeBonuses } from '@/data/prestige';
@@ -11,7 +13,7 @@ import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
 import { formatAffix, weaponLabel } from '@/data/weapons';
 import { weaponCodexCritPercent } from '@/data/weaponCodex';
-import type { TowerGameState } from '@/store/towerStore';
+import { cheapestFacilityUpgrade, cheapestTalentUpgrade, getActivityPlan, type TowerGameState } from '@/store/towerStore';
 
 const mult = (value: number) => `×${value.toFixed(2)}`;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -19,6 +21,20 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
 function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
   const build = computeBuildBreakdown(state, now);
   const sources = build.attackSources;
+  const tips = evaluateBuildTips({
+    state,
+    claimableActivities: getActivityPlan(state, localDateKey()).claimedCount,
+    hasCheapestFacility: Boolean(cheapestFacilityUpgrade(state)),
+    hasCheapestTalent: Boolean(cheapestTalentUpgrade(state)),
+  });
+  const runTip = (id: AdvisorActionId) => {
+    if (id === 'claim-activity') state.claimAllActivityRewards();
+    else if (id === 'combine-gems') state.combineAllGems();
+    else if (id === 'socket-gems') state.autoSocketBestGems('dps');
+    else if (id === 'equip-weapons') state.autoEquipBestWeapons();
+    else if (id === 'upgrade-facility') state.upgradeCheapestFacility();
+    else if (id === 'upgrade-talent') state.upgradeCheapestTalent();
+  };
   const metrics = [
     ['总攻击', mult(build.attackMultiplier)], ['射速', mult(build.fireRateMultiplier)], ['暴击率', percent(build.critChance)],
     ['暴击伤害', percent(build.critDamage)], ['技能冷却', `-${percent(build.skillCooldownReduction)}`], ['金币掉落', mult(build.goldDropMultiplier)],
@@ -57,6 +73,19 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);
   if (build.mutator) effects.push(`${build.mutator.name} · ${build.mutator.description}`);
   return <>
+    {tips.length > 0 && <div className="mb-2.5 rounded-xl border border-teal-300/30 bg-teal-950/35 p-2.5">
+      <div className="mb-1.5 text-xs font-black text-teal-200">💡 战术变强建议</div>
+      <div className="space-y-1.5">
+        {tips.map(tip => <div key={tip.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-xs">
+          <div className="min-w-0">
+            <div className="font-bold text-slate-100">{tip.icon} {tip.title}</div>
+            <div className="text-[11px] text-slate-400">{tip.detail}</div>
+          </div>
+          <button type="button" className="shrink-0 rounded-md border border-amber-300/50 bg-amber-300/15 px-2.5 py-1 text-[11px] font-black text-amber-100"
+            onClick={() => runTip(tip.id)}>{tip.actionLabel}</button>
+        </div>)}
+      </div>
+    </div>}
     <dl className="build-metrics">
       {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>

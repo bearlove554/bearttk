@@ -4,6 +4,7 @@ import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
+import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
@@ -5760,5 +5761,38 @@ describe('Z45 formation radio banter & gold-mode gem auto-socket', () => {
     assert.equal(getState().autoSocketBestGems('gold'), 5);
     assert.equal(getGlobalGemGoldBonus(getState().equippedGems), 30);
     assert.include(getState().toast?.message ?? '', '刷金');
+  });
+});
+
+describe('Z46 tactical build advisor', () => {
+  test('surfaces up to 3 prioritized one-tap upgrade tips and clears them as actions execute', () => {
+    const emptyTips = evaluateBuildTips({
+      state: newGame(),
+      claimableActivities: 0,
+      hasCheapestFacility: false,
+      hasCheapestTalent: false,
+    });
+    assert.isEmpty(emptyTips);
+
+    getState().grantGem('ruby', 1, 3);
+    const tips = evaluateBuildTips({
+      state: getState(),
+      claimableActivities: 2,
+      hasCheapestFacility: true,
+      hasCheapestTalent: true,
+    });
+    assert.lengthOf(tips, 3);
+    assert.deepEqual(tips.map(t => t.id), ['claim-activity', 'combine-gems', 'socket-gems']);
+
+    // Executing combine + socket removes those tips cleanly
+    assert.equal(getState().combineAllGems(), 1);
+    assert.equal(getState().autoSocketBestGems('dps'), 1);
+    const afterTips = evaluateBuildTips({
+      state: getState(),
+      claimableActivities: 0,
+      hasCheapestFacility: true,
+      hasCheapestTalent: true,
+    });
+    assert.deepEqual(afterTips.map(t => t.id), ['upgrade-facility', 'upgrade-talent']);
   });
 });

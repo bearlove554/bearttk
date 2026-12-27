@@ -1,0 +1,104 @@
+import { countCombinableGems, planAutoSocketGems } from './gems';
+import { UNIT_DEFS } from './towerData';
+import { weaponPowerDelta } from './weapons';
+import type { Progress } from '@/engine/save';
+
+export type AdvisorActionId =
+  | 'claim-activity'
+  | 'combine-gems'
+  | 'socket-gems'
+  | 'equip-weapons'
+  | 'upgrade-facility'
+  | 'upgrade-talent';
+
+export interface BuildAdviceTip {
+  id: AdvisorActionId;
+  icon: string;
+  title: string;
+  detail: string;
+  actionLabel: string;
+}
+
+export interface AdvisorInput {
+  state: Progress;
+  claimableActivities: number;
+  hasCheapestFacility: boolean;
+  hasCheapestTalent: boolean;
+}
+
+export function evaluateBuildTips({
+  state,
+  claimableActivities,
+  hasCheapestFacility,
+  hasCheapestTalent,
+}: AdvisorInput): BuildAdviceTip[] {
+  const tips: BuildAdviceTip[] = [];
+
+  if (claimableActivities > 0) {
+    tips.push({
+      id: 'claim-activity',
+      icon: '🎁',
+      title: `有 ${claimableActivities} 项活动/悬赏奖励待领`,
+      detail: '立即收菜拿钻石、碎片与元素宝石',
+      actionLabel: '一键全领',
+    });
+  }
+
+  const combinable = countCombinableGems(state.gemInventory);
+  if (combinable > 0) {
+    tips.push({
+      id: 'combine-gems',
+      icon: '✨',
+      title: `元素宝石可三合一晋升 ${combinable} 次`,
+      detail: '合成高阶宝石冲击璀璨星环共振',
+      actionLabel: '一键合成',
+    });
+  }
+
+  const gemPlan = planAutoSocketGems(state.gemInventory, state.equippedGems, 'dps');
+  if (gemPlan.changed > 0) {
+    tips.push({
+      id: 'socket-gems',
+      icon: '💎',
+      title: `可优化 ${gemPlan.changed} 个干员宝石插槽`,
+      detail: '自动为五雄镶嵌最高阶输出宝石',
+      actionLabel: '火力镶嵌',
+    });
+  }
+
+  const hasWeaponUpgrade = UNIT_DEFS.some(({ heroId }) => {
+    const current = state.equippedWeapons[heroId];
+    return state.weaponInventory.some(item => item.heroId === heroId && weaponPowerDelta(item, current).isUpgrade);
+  });
+  if (hasWeaponUpgrade) {
+    tips.push({
+      id: 'equip-weapons',
+      icon: '⚔️',
+      title: '背包里有更高评分的专属武器',
+      detail: '一键换上当前最强武装提升战力',
+      actionLabel: '最强换装',
+    });
+  }
+
+  if (hasCheapestFacility) {
+    tips.push({
+      id: 'upgrade-facility',
+      icon: '🏗️',
+      title: '金币足够改装城防设施',
+      detail: '电网/哨戒炮/维修无人机全面补强防线',
+      actionLabel: '一键改装',
+    });
+  }
+
+  if (hasCheapestTalent) {
+    tips.push({
+      id: 'upgrade-talent',
+      icon: '⭐',
+      title: '可强化永久全局天赋',
+      detail: '暴击/射速/击退/搜刮永久生效全队',
+      actionLabel: '强化天赋',
+    });
+  }
+
+  return tips.slice(0, 3);
+}
