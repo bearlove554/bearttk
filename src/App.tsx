@@ -38,7 +38,7 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBestiary, canClaimBossCodex, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
@@ -51,7 +51,7 @@ import {
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
-  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemKey, getGlobalGemGoldBonus, MAX_GEM_TIER,
+  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
   type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
@@ -511,6 +511,7 @@ function GemWorkshop({ state, hero, selectHero }: {
   const targetHero: HeroId = hero ?? 'laosi';
   const combinable = countCombinableGems(state.gemInventory);
   const globalGold = getGlobalGemGoldBonus(state.equippedGems);
+  const resonance = getGemResonance(state.equippedGems);
   const ownedEntries: { type: GemType; tier: GemTier; count: number }[] = [];
   for (let i = GEM_TIERS.length - 1; i >= 0; i--) {
     const tier = GEM_TIERS[i];
@@ -530,6 +531,9 @@ function GemWorkshop({ state, hero, selectHero }: {
           🔨 {GEM_CRAFT_SHARD_COST}碎片锻造
         </button>
       </div>
+    </div>
+    <div className="text-[11px] font-bold" style={{ color: resonance.tier === 2 ? '#fde68a' : resonance.tier === 1 ? '#9bf5e6' : '#94a9c4' }}>
+      {resonance.tier > 0 ? `✨ ${resonance.name} · ${resonance.description}` : resonance.description}
     </div>
     <div className="gem-slots" role="group" aria-label="干员宝石插槽">
       {UNIT_DEFS.map(({ heroId }) => {
@@ -1035,8 +1039,16 @@ function facilityEffect(id: FacilityId, level: number) {
 }
 
 function FacilityPanel({ state }: { state: TowerGameState }) {
+  const nextFacility = cheapestFacilityUpgrade(state);
   return <section className="facility-panel" aria-labelledby="facility-title">
-    <h2 id="facility-title">🏗️ 城防改装</h2>
+    <div className="col-span-full flex items-center justify-between gap-2">
+      <h2 id="facility-title">🏗️ 城防改装</h2>
+      <button type="button" className="defense-pill" disabled={!nextFacility}
+        title={nextFacility ? `一键强化 ${nextFacility.def.name}（🪙${formatNum(nextFacility.cost)}）` : '金币不足或设施已满级'}
+        onClick={() => { if (state.upgradeCheapestFacility()) playSfx('wall'); }}>
+        ⚡ 一键改装{nextFacility ? ` 🪙${formatNum(nextFacility.cost)}` : ''}
+      </button>
+    </div>
     {FACILITY_DEFS.map(def => {
       const level = state.facilityLevels[def.id];
       const maxed = level >= def.maxLevel;

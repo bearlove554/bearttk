@@ -1,6 +1,6 @@
 import type { Progress } from '@/engine/save';
 import { getFormationDef } from './formations';
-import { getGlobalGemGoldBonus } from './gems';
+import { getGemResonance, getGlobalGemGoldBonus } from './gems';
 import type { DailyMutator } from './mutators';
 import { RELIC_STEP } from './relics';
 import { getActiveResonances } from './resonances';
@@ -32,6 +32,7 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
   const combo = !state.trialActive && (state.comboExpiresAt ?? 0) > now ? comboBonus(state.comboCount ?? 0) : 0;
   const doubled = hasDoubleGold(state.trialActive ? 0 : state.goldBoostUntil, activeBuffs, now);
   const gemGoldBonus = getGlobalGemGoldBonus(state.equippedGems);
+  const gemResonance = getGemResonance(state.equippedGems);
   const goldDropMultiplier = goldMultiplier(talentLevels, relicLevels, equippedWeapons, prestigeMedals, undefined, state.equippedGems)
     * (1 + chips.gold) * (1 + synergyBonuses(units).gold) * (mutator?.modifiers.goldMultiplier ?? 1)
     * (doubled ? 2 : 1) * (1 + combo / 100);
@@ -48,6 +49,6 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
       seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs) })),
     goldDropMultiplier, gemGoldBonus, combo, doubled,
     bossDamageBonus: (1 + relicLevels.star * RELIC_STEP.eliteDamage / 100) * (1 + chips.bossDamage) - 1,
-    resonances, synergies, mutator, formation,
+    resonances, synergies, mutator, formation, gemResonance,
   };
 }

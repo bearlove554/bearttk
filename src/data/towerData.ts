@@ -1,6 +1,6 @@
 import { achievementMultiplier } from '@/data/eventsAndAchievements';
 import { getFormationDef, type FormationId } from '@/data/formations';
-import { getGlobalGemGoldBonus, getHeroGemBonuses, type EquippedGems } from '@/data/gems';
+import { getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, type EquippedGems } from '@/data/gems';
 import { medalCritPercent, type MedalId } from '@/data/medals';
 import type { DailyMutator } from '@/data/mutators';
 import { RELIC_STEP, type RelicLevels } from '@/data/relics';
@@ -264,6 +264,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const form = getFormationDef(formationId);
+  const gemRes = getGemResonance(equippedGems);
   const modifiers = mutator?.modifiers;
   const active = (id: BuffId | 'overdrive' | 'ammo-overclock') => buffs.find((buff) => buff.id === id && buff.expiresAt > now);
   const overclock = active('ammo-overclock');
@@ -280,6 +281,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     mutator: modifiers?.damageMultiplier ?? 1,
     specialization: activeSpec(units, heroSpecs, 'sniper') === 'flame-aegis' ? 1.1 : 1,
     formation: form.damageMult,
+    gemResonance: gemRes.damageMult,
   };
   return {
     heroSpecs,
@@ -292,7 +294,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
       * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1) * form.rateMult,
     knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback) * form.knockbackMult,
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
-      + weaponCodexCritPercent(claimedWeaponCodexTiers) / 100 + form.critChanceBonus
+      + weaponCodexCritPercent(claimedWeaponCodexTiers) / 100 + form.critChanceBonus + gemRes.critChanceBonus
       + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0) + (laosi?.runes?.critBonus ?? 0),
     critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0) + medalCritPercent(claimedMedals) / 100,
   };

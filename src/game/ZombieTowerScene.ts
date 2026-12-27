@@ -1684,7 +1684,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     while (this.dpsSamples.length && this.dpsSamples[0].time <= cutoff) this.dpsSamples.shift();
     const damage = this.dpsSamples.reduce((total, sample) => total + sample.damage, 0);
     const liveDps = Math.round(damage / DPS_WINDOW_SECONDS);
-    if (liveDps !== useTowerStore.getState().liveDps) useTowerStore.setState({ liveDps });
+    if (liveDps !== useTowerStore.getState().liveDps) useTowerStore.getState().recordLiveDps(liveDps);
   }
 
   private flushDamage(): void {

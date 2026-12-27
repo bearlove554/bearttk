@@ -52,6 +52,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   bestEndlessWave: number;
   endlessHall: EndlessHallEntry[];
   bestTrialDamage: number;
+  peakDpsRecord: number;
   claimedTrialMilestones: string[];
   passXp: number;
   claimedPassTiers: number[];
@@ -294,6 +295,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
   const records = {
     wallLevel: integer(saved.wallLevel, 2, 1, MAX_WALL_LEVEL),
     highestStageIndex, bestEndlessWave, bestTrialDamage: integer(saved.bestTrialDamage, 0),
+    peakDpsRecord: integer(saved.peakDpsRecord, 0),
     totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
     flawlessBossClears: integer(saved.flawlessBossClears, 0), meteorsIntercepted: integer(saved.meteorsIntercepted, 0),
     bossBreaks: integer(saved.bossBreaks, 0), speed3Clears: integer(saved.speed3Clears, 0),
@@ -413,7 +415,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     encounteredMobs: state.encounteredMobs, claimedBestiaryIds: state.claimedBestiaryIds,
     advisorEnabled: state.advisorEnabled, endlessUnlocked: state.endlessUnlocked,
     endlessWave: state.endlessWave, bestEndlessWave: state.bestEndlessWave,
-    bestTrialDamage: state.bestTrialDamage, claimedTrialMilestones: state.claimedTrialMilestones,
+    bestTrialDamage: state.bestTrialDamage, peakDpsRecord: state.peakDpsRecord, claimedTrialMilestones: state.claimedTrialMilestones,
     passXp: state.passXp, claimedPassTiers: state.claimedPassTiers,
     prestigeMedals, prestigeCount, prestigeNeedsClear: state.prestigeNeedsClear,
     gold, gems, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
@@ -439,7 +441,7 @@ export function importGame(json: string): Progress | null {
     const saved = { graphicsQuality: 'high', lowPowerMode: false, muted: false, volume: 1, hapticsEnabled: true, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       ...freshBossBounty(),
       damageNumberMode: 'full', claimedMedals: [], flawlessBossClears: 0, meteorsIntercepted: 0, bossBreaks: 0, speed3Clears: 0,
-      bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
+      bestTrialDamage: 0, peakDpsRecord: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       ...freshSupplyWheel(daily.dailyBountyDate),
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
       claimedWeaponCodexTiers: [], endlessHall: [], gemInventory: {}, equippedGems: {},

@@ -30,6 +30,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
     ['英雄增益', sources.buff], ['烈焰护盾专精', sources.specialization],
   ];
   if (build.formation.id !== 'balanced') factors.push([`${build.formation.icon} ${build.formation.name}`, sources.formation]);
+  if (build.gemResonance.tier > 0) factors.push([`💎 ${build.gemResonance.name}`, sources.gemResonance]);
   if (build.mutator) factors.push([`今日异变 · ${build.mutator.name}`, sources.mutator]);
   const effects = [
     ...TALENT_DEFS.filter(def => state.talentLevels[def.id] && def.id !== 'wallArmor')
@@ -50,6 +51,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
   if (state.claimedMedals.length) effects.push(`荣誉挑战勋章 ×${state.claimedMedals.length} · 全队暴击伤害 +${medalCritPercent(state.claimedMedals)}%`);
   if (state.claimedWeaponCodexTiers.length) effects.push(`专属武器图鉴 · 全队暴击率 +${weaponCodexCritPercent(state.claimedWeaponCodexTiers)}%`);
   if (build.gemGoldBonus > 0) effects.push(`赏金金钻共鸣 · 全队金币掉落 +${build.gemGoldBonus}%`);
+  if (build.gemResonance.tier > 0) effects.push(`💎 ${build.gemResonance.name} · ${build.gemResonance.description}`);
   if (build.formation.id !== 'balanced') effects.push(`${build.formation.icon} ${build.formation.name} · ${build.formation.description}`);
   if (build.doubled) effects.push('双倍金币生效中 · 金币卡与冰霜领域不叠加');
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);

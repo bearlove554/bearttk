@@ -137,3 +137,50 @@ export function countCombinableGems(inventory: GemInventory): number {
   }
   return combines;
 }
+
+export interface GemResonance {
+  tier: 0 | 1 | 2;
+  name: string;
+  description: string;
+  socketedCount: number;
+  totalTier: number;
+  damageMult: number;
+  critChanceBonus: number;
+}
+
+export function getGemResonance(equippedGems: EquippedGems | undefined): GemResonance {
+  const list = Object.values(equippedGems ?? {}).filter((gem): gem is SocketedGem => Boolean(gem));
+  const socketedCount = list.length;
+  const totalTier = list.reduce((sum, gem) => sum + gem.tier, 0);
+  if (socketedCount >= 5 && totalTier >= 15) {
+    return {
+      tier: 2,
+      name: '璀璨星环共振',
+      description: '全员镶嵌且总阶 ≥ 15 · 全队伤害 +20% · 暴击率 +5%',
+      socketedCount,
+      totalTier,
+      damageMult: 1.2,
+      critChanceBonus: 0.05,
+    };
+  }
+  if (socketedCount >= 5) {
+    return {
+      tier: 1,
+      name: '五元素共振',
+      description: '全员镶嵌宝石 · 全队伤害 +10%（总阶达 15 进阶）',
+      socketedCount,
+      totalTier,
+      damageMult: 1.1,
+      critChanceBonus: 0,
+    };
+  }
+  return {
+    tier: 0,
+    name: '未激活宝石共振',
+    description: `已镶嵌 ${socketedCount}/5 位干员 · 5 人满槽激活全队 +10% 伤害`,
+    socketedCount,
+    totalTier,
+    damageMult: 1,
+    critChanceBonus: 0,
+  };
+}

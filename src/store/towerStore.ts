@@ -226,6 +226,8 @@ export interface TowerGameState extends Progress {
   runAutoUpgrade: () => boolean;
   upgradeWall: (automatic?: boolean) => boolean;
   upgradeFacility: (id: FacilityId) => boolean;
+  upgradeCheapestFacility: () => boolean;
+  recordLiveDps: (dps: number) => void;
   upgradeUnit: (unitId: string, automatic?: boolean) => boolean;
   selectHeroSpec: (unitId: UnitId, specId: string) => boolean;
   castUltimate: () => boolean;
@@ -338,6 +340,18 @@ export function cheapestTalentUpgrade(state: TowerGameState) {
     if (level >= MAX_TALENT_LEVEL) continue;
     const cost = talentUpgradeCost(def, level);
     if (cost <= state[def.currency] && (!best || cost < best.cost)) best = { def, cost };
+  }
+  return best;
+}
+
+export function cheapestFacilityUpgrade(state: TowerGameState) {
+  if (state.offline || state.trialCampaign) return null;
+  let best: { def: typeof FACILITY_DEFS[number]; cost: number } | null = null;
+  for (const def of FACILITY_DEFS) {
+    const level = state.facilityLevels[def.id];
+    if (level >= def.maxLevel) continue;
+    const cost = facilityUpgradeCost(def, level);
+    if (cost <= state.gold && (!best || cost < best.cost)) best = { def, cost };
   }
   return best;
 }
@@ -1430,6 +1444,23 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  upgradeCheapestFacility: () => {
+    const state = get();
+    const next = cheapestFacilityUpgrade(state);
+    if (!next) return false;
+    return state.upgradeFacility(next.def.id);
+  },
+
+  recordLiveDps: (dps) => {
+    const safeDps = Number.isFinite(dps) && dps > 0 ? Math.round(dps) : 0;
+    const state = get();
+    if (safeDps === state.liveDps && safeDps <= state.peakDpsRecord) return;
+    set({
+      liveDps: safeDps,
+      ...(safeDps > state.peakDpsRecord && { peakDpsRecord: safeDps }),
+    });
+  },
+
   upgradeFacility: (id) => {
     const state = get();
     const def = FACILITY_DEFS.find(facility => facility.id === id);
@@ -1735,7 +1766,7 @@ useTowerStore.subscribe((state, prev) => {
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||
       state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
       state.autoPickChips !== prev.autoPickChips || state.tutorialDone !== prev.tutorialDone ||
-      state.bestTrialDamage !== prev.bestTrialDamage || state.claimedTrialMilestones !== prev.claimedTrialMilestones ||
+      state.bestTrialDamage !== prev.bestTrialDamage || state.peakDpsRecord !== prev.peakDpsRecord || state.claimedTrialMilestones !== prev.claimedTrialMilestones ||
       state.passXp !== prev.passXp || state.claimedPassTiers !== prev.claimedPassTiers ||
       (!state.trialCampaign && !prev.trialCampaign && state.ultimateEnergy !== prev.ultimateEnergy) || state.ultimateCasts !== prev.ultimateCasts ||
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||

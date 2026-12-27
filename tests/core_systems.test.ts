@@ -8,7 +8,7 @@ import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } fr
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemKey,
-  getGlobalGemGoldBonus, getHeroGemBonuses,
+  getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses,
 } from '../src/data/gems';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
@@ -5629,5 +5629,68 @@ describe('Z42 daily boss bounty & low-power mode', () => {
     assert.isFalse(migrated!.lowPowerMode);
     assert.equal(migrated!.bossBountyKills, 0);
     assert.isFalse(migrated!.bossBountyClaimed);
+  });
+});
+
+describe('Z43 gem resonance, peak DPS record & cheapest facility upgrade', () => {
+  test('5-hero gem resonance activates tier 1 (+10% dmg) and tier 2 (+20% dmg, +5% crit) at total tier >= 15', () => {
+    const empty = getGemResonance({});
+    assert.equal(empty.tier, 0);
+    assert.equal(empty.damageMult, 1);
+
+    const tier1 = getGemResonance({
+      laosi: { type: 'ruby', tier: 1 },
+      yanxiong: { type: 'sapphire', tier: 1 },
+      laopeng: { type: 'emerald', tier: 1 },
+      xiaoshuo: { type: 'amethyst', tier: 1 },
+      wangmengxin: { type: 'topaz', tier: 1 },
+    });
+    assert.equal(tier1.tier, 1);
+    assert.equal(tier1.damageMult, 1.1);
+    assert.equal(tier1.critChanceBonus, 0);
+
+    const tier2Gems = {
+      laosi: { type: 'ruby' as const, tier: 3 as const },
+      yanxiong: { type: 'sapphire' as const, tier: 3 as const },
+      laopeng: { type: 'emerald' as const, tier: 3 as const },
+      xiaoshuo: { type: 'amethyst' as const, tier: 3 as const },
+      wangmengxin: { type: 'topaz' as const, tier: 3 as const },
+    };
+    const tier2 = getGemResonance(tier2Gems);
+    assert.equal(tier2.tier, 2);
+    assert.equal(tier2.damageMult, 1.2);
+    assert.equal(tier2.critChanceBonus, 0.05);
+
+    const { talentLevels } = getState();
+    const base = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {});
+    const boosted = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], tier2Gems);
+    assert.closeTo(boosted.damage / base.damage, 1.2, 1e-6);
+    assert.closeTo(boosted.critChance - base.critChance, 0.05, 1e-6);
+  });
+
+  test('recordLiveDps tracks monotonic peakDpsRecord and persists/migrates cleanly', () => {
+    assert.equal(getState().peakDpsRecord, 0);
+    getState().recordLiveDps(1250);
+    assert.equal(getState().liveDps, 1250);
+    assert.equal(getState().peakDpsRecord, 1250);
+    getState().recordLiveDps(800);
+    assert.equal(getState().liveDps, 800);
+    assert.equal(getState().peakDpsRecord, 1250);
+    assert.equal(loadGame().peakDpsRecord, 1250);
+
+    const exported = exportGame(getState());
+    assert.equal(importGame(exported)?.peakDpsRecord, 1250);
+    const legacy = JSON.parse(exported);
+    delete legacy.peakDpsRecord;
+    assert.equal(importGame(JSON.stringify(legacy))?.peakDpsRecord, 0);
+  });
+
+  test('upgradeCheapestFacility upgrades the lowest-cost affordable facility', () => {
+    setState({ gold: 0, facilityLevels: { teslaGrid: 0, sentryTurret: 0, repairDrone: 0 } });
+    assert.isFalse(getState().upgradeCheapestFacility());
+    setState({ gold: 5000 });
+    assert.isTrue(getState().upgradeCheapestFacility());
+    const totalLevels = Object.values(getState().facilityLevels).reduce((sum, n) => sum + n, 0);
+    assert.equal(totalLevels, 1);
   });
 });
