@@ -341,6 +341,27 @@ export function getNextComboTier(kills: number): NextComboTier | null {
     nextBonus: next.bonus,
   };
 }
+
+export interface QuestProgress {
+  current: number;
+  target: number;
+  remaining: number;
+  percent: number;
+  ready: boolean;
+}
+
+export function getQuestProgress(questKills: number, questTarget: number): QuestProgress {
+  const target = Math.max(1, Math.floor(questTarget) || 1);
+  const current = Math.max(0, Math.floor(questKills) || 0);
+  const clamped = Math.min(target, current);
+  return {
+    current: clamped,
+    target,
+    remaining: Math.max(0, target - clamped),
+    percent: Math.round((clamped / target) * 100),
+    ready: current >= target,
+  };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,

@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, getNextComboTier, getSkillSummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, getNextComboTier, getQuestProgress, getSkillSummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -7292,5 +7292,13 @@ describe('Z129 stage wave progress & boss wave countdown', () => {
     const e5 = getStageWaveProgress(0, 5);
     assert.isTrue(e5.isBossWave);
     assert.equal(e5.wavesUntilBoss, 0);
+  });
+});
+
+describe('Z130 in-battle kill quest progress bar helper', () => {
+  test('computes clamped progress, remaining kills, percent and ready flag', () => {
+    assert.deepEqual(getQuestProgress(0, 20), { current: 0, target: 20, remaining: 20, percent: 0, ready: false });
+    assert.deepEqual(getQuestProgress(15, 20), { current: 15, target: 20, remaining: 5, percent: 75, ready: false });
+    assert.deepEqual(getQuestProgress(25, 20), { current: 20, target: 20, remaining: 0, percent: 100, ready: true });
   });
 });

@@ -31,6 +31,7 @@ import {
   STAGE_NAMES,
   TALENT_DEFS,
   getNextComboTier,
+  getQuestProgress,
   getSkillSummary,
   getTalentSummary,
   getWallUpgradeSummary,
@@ -2265,20 +2266,27 @@ export default function App(): ReactElement {
               </div>
             </div>
 
-            {!inTrial && <button
-              type="button"
-              onClick={() => state.claimQuest()}
-              className={
-                'pointer-events-auto flex items-center rounded-lg border py-1 text-[10px] font-bold backdrop-blur-xs transition ' +
-                (state.wallLevel >= 9 && !advisor ? 'absolute left-[1%] top-[38%] w-[15%] flex-col text-center ' : 'gap-2 px-2 ') +
-                (questDone
-                  ? 'animate-pulse border-emerald-400 bg-emerald-900/75 text-emerald-100'
-                  : 'border-white/15 bg-black/45 text-zinc-200')
-              }
-            >
-              <span>📋 击杀 {state.questKills}/{state.questTarget}</span>
-              <span className="text-purple-300">{questDone ? '领取 +6💎' : '+6💎'}</span>
-            </button>}
+            {!inTrial && (() => {
+              const qp = getQuestProgress(state.questKills, state.questTarget);
+              return <button
+                type="button"
+                onClick={() => state.claimQuest()}
+                title={qp.ready ? '✨ 击杀任务已达标，点击立即领取 +6💎' : `再击杀 ${qp.remaining} 只丧尸即可领取 +6💎 (${qp.percent}%)`}
+                className={
+                  'pointer-events-auto relative flex items-center overflow-hidden rounded-lg border py-1 text-[10px] font-bold backdrop-blur-xs transition ' +
+                  (state.wallLevel >= 9 && !advisor ? 'absolute left-[1%] top-[38%] w-[15%] flex-col text-center ' : 'gap-2 px-2 ') +
+                  (questDone
+                    ? 'animate-pulse border-emerald-400 bg-emerald-900/75 text-emerald-100'
+                    : 'border-white/15 bg-black/45 text-zinc-200')
+                }
+              >
+                <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 bg-white/10" aria-hidden="true">
+                  <span className={'block h-full transition-all ' + (qp.ready ? 'bg-emerald-300' : 'bg-purple-400')} style={{ width: `${qp.percent}%` }} />
+                </span>
+                <span>📋 击杀 {state.questKills}/{state.questTarget}</span>
+                <span className="text-purple-300">{questDone ? '领取 +6💎' : '+6💎'}</span>
+              </button>;
+            })()}
           </div>
 
           {state.trialActive && <div className="trial-hud">
