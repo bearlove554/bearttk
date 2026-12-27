@@ -28,6 +28,8 @@ const names: Record<HeroId, string[]> = {
   xiaoshuo: ['燃油喷灯', '凝固汽油炮', '地狱火龙嘴', '焚天熔炉之心'],
 };
 const heroes = Object.keys(names) as HeroId[];
+export { heroes as weaponHeroes, rarities as weaponRarities };
+export const weaponName = (heroId: HeroId, rarity: WeaponRarity) => names[heroId][rarities.indexOf(rarity)];
 
 const affixDefs = {
   atkPct: { label: '攻击力', base: 20 },
@@ -90,7 +92,7 @@ export function rollWeapon({ stageIndex = 0, endlessWave = 0, heroId, minRarity 
   const owner = heroId ?? heroes[Math.floor(rng() * heroes.length)];
   const affixes = rollAffixes(rarity, progress, rng);
   const id = Math.floor(rng() * Number.MAX_SAFE_INTEGER).toString(36);
-  return { id, heroId: owner, rarity, name: names[owner][rarities.indexOf(rarity)], rollProgress: progress, affixes };
+  return { id, heroId: owner, rarity, name: weaponName(owner, rarity), rollProgress: progress, affixes };
 }
 
 function rollAffixes(rarity: WeaponRarity, progress: number, rng: () => number, floor = 0.7, kept: WeaponAffix[] = []): WeaponAffix[] {
@@ -117,7 +119,7 @@ export function ascendWeaponRarity(weapon: Weapon, rng = Math.random): Weapon | 
     type, value: Math.min(maxAffixValue(type, rarity), Math.round(value * ratio)),
   }));
   return {
-    ...weapon, rarity, name: names[weapon.heroId][rarities.indexOf(rarity)],
+    ...weapon, rarity, name: weaponName(weapon.heroId, rarity),
     affixes: rollAffixes(rarity, weapon.rollProgress ?? 0, rng, 0.7, scaled),
   };
 }
@@ -212,7 +214,7 @@ export function isWeapon(item: unknown): item is Weapon {
     && typeof locked === 'boolean'
     && Number.isInteger(enhanceLevel) && enhanceLevel >= 0 && enhanceLevel <= MAX_WEAPON_ENHANCE
     && (rollProgress === undefined || (Number.isFinite(rollProgress) && rollProgress >= 0 && rollProgress <= 1))
-    && name === names[heroId][rarities.indexOf(rarity)] && Array.isArray(affixes)
+    && name === weaponName(heroId, rarity) && Array.isArray(affixes)
     && affixes.length === WEAPON_RARITIES[rarity].count
     && affixes.every(affix => affix && Object.hasOwn(affixDefs, affix.type) && Number.isInteger(affix.value)
       && affix.value > 0 && affix.value <= maxAffixValue(affix.type, rarity))

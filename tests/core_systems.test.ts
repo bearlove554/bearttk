@@ -13,6 +13,7 @@ import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { getCollectionMastery } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
+import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
@@ -30,6 +31,7 @@ import { SYNERGIES, activeSynergies, applyStatusDamage, synergyBonuses } from '.
 import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
+import { getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
@@ -70,6 +72,221 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z36 weapon codex', () => {
+  const rarities = ['common', 'rare', 'epic', 'legendary'] as const;
+  const keys = UNIT_DEFS.flatMap(({ heroId }) => rarities.map(rarity => weaponKey(heroId, rarity)));
+
+  test('each of the 20 hero/rarity pairs counts once and only claimed tiers boost critical chance', () => {
+    assert.equal(weaponKey('laosi', 'rare'), 'laosi:rare');
+    assert.equal(new Set(keys).size, 20);
+    assert.include(getWeaponCodex(getState()), { collected: 0, total: 20, critPercent: 0 });
+    assert.deepEqual(WEAPON_CODEX_TIERS.map(({ count, gems, shards }) => [count, gems, shards]), [
+      [5, 10, 0], [10, 15, 0], [15, 20, 0], [20, 30, 2],
+    ]);
+    setState({ stageIndex: 7, highestStageIndex: 7, flawlessBossClears: 1, claimedMedals: ['flawless-boss'] });
+    const { claimWeaponCodexTier, gems, relicShards } = getState();
+    const baseline = computeBuildBreakdown(getState()).critChance;
+    assert.isFalse(claimWeaponCodexTier(0));
+    for (const [index, tier] of WEAPON_CODEX_TIERS.entries()) {
+      const { count } = tier;
+      setState({ discoveredWeaponKeys: keys.slice(0, count - 1) });
+      assert.isFalse(getWeaponCodex(getState()).tiers[index].claimable);
+      assert.isFalse(claimWeaponCodexTier(count));
+      setState({ discoveredWeaponKeys: keys.slice(0, count) });
+      const before = getState();
+      const ready = getWeaponCodex(before);
+      assert.include(ready, { collected: count, critPercent: index * 2 });
+      assert.include(ready.tiers[index], { count, claimable: true, claimed: false });
+      assert.isTrue(claimWeaponCodexTier(count));
+      assert.isFalse(claimWeaponCodexTier(count));
+      const state = getState();
+      assert.include(state, { gems: before.gems + tier.gems, relicShards: before.relicShards + tier.shards });
+      const claimed = getWeaponCodex(state);
+      assert.include(claimed.tiers[index], { claimable: false, claimed: true });
+      assert.equal(claimed.critPercent, (index + 1) * 2);
+      const stats = combatStats(state.talentLevels, [], [], Date.now(), state.relicLevels, [], state.units,
+        state.equippedWeapons, null, [], 0, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers);
+      assert.closeTo(stats.critChance, baseline + claimed.critPercent / 100, 1e-10);
+      assert.closeTo(stats.critDamage, 2.04, 1e-10);
+      assert.equal(computeBuildBreakdown(state).critChance, stats.critChance);
+    }
+    assert.isTrue(getState().executePrestige());
+    for (const state of [getState(), loadGame(), importGame(exportGame(getState()))!]) {
+      assert.include(state, { gems: gems + 75, relicShards: relicShards + 2 });
+      assert.sameMembers(state.discoveredWeaponKeys, keys);
+      assert.deepEqual(state.claimedWeaponCodexTiers, [5, 10, 15, 20]);
+      assert.closeTo(computeBuildBreakdown(state).critChance, baseline + 0.08, 1e-10);
+    }
+    assert.isFalse(claimWeaponCodexTier(20));
+  });
+
+  test('forging duplicates, ascending and salvaging retain each hero and rarity exactly once', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    setState({ gems: 2 * FORGE_COST, gold: 600, relicShards: 2 });
+    const { forgeWeapon, ascendWeapon, salvageUnusedWeapons } = getState();
+    assert.isTrue(forgeWeapon());
+    assert.isTrue(forgeWeapon());
+    assert.lengthOf(getState().weaponInventory, 2);
+    assert.deepEqual(getState().discoveredWeaponKeys, [weaponKey('laosi', 'rare')]);
+    assert.isTrue(ascendWeapon(getState().weaponInventory[0].id));
+    const discovered = [weaponKey('laosi', 'rare'), weaponKey('laosi', 'epic')];
+    assert.sameMembers(getState().discoveredWeaponKeys, discovered);
+    salvageUnusedWeapons();
+    assert.isEmpty(getState().weaponInventory);
+    for (const state of [getState(), loadGame(), importGame(exportGame(getState()))!]) {
+      assert.sameMembers(state.discoveredWeaponKeys, discovered);
+      assert.equal(getWeaponCodex(state).collected, 2);
+    }
+  });
+
+  test('a boss drop counts even when the equipped hero auto-salvages it immediately', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    getState().openDrop(false);
+    assert.deepEqual(getState().discoveredWeaponKeys, [weaponKey('laosi', 'common')]);
+    assert.isTrue(getState().equipWeapon(getState().weaponInventory[0].id));
+    getState().setAutoSalvageBelow('rare');
+    getState().addGoldAndKill(100, true, true);
+    assert.isEmpty(getState().weaponInventory);
+    assert.sameMembers(getState().discoveredWeaponKeys, [weaponKey('laosi', 'common'), weaponKey('laosi', 'rare')]);
+    assert.deepEqual(loadGame().discoveredWeaponKeys, getState().discoveredWeaponKeys);
+  });
+
+  test('claiming the full pass records all three weapon boxes in one action', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    setState({ passXp: MAX_PASS_XP });
+    assert.isTrue(getState().claimAllPassTiers());
+    assert.sameMembers(getState().discoveredWeaponKeys, rarities.slice(1).map(rarity => weaponKey('laosi', rarity)));
+  });
+
+  test('claim-all pays an existing tier and the tier unlocked by its pass box exactly once', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const rare = weaponKey('laosi', 'rare');
+    const discoveredWeaponKeys = keys.filter(key => key !== rare).slice(0, 9);
+    setState({ discoveredWeaponKeys, claimedSupplyDays: 1, lastSupplyDate: localDateKey(),
+      passXp: 500, claimedPassTiers: [1, 2, 3, 4] });
+    const { gems, claimAllActivityRewards } = getState();
+    assert.equal(getActivityPlan(getState(), localDateKey()).claimedCount, 2);
+    assert.include(claimAllActivityRewards(), { claimedCount: 3, weapons: 1, gems: 25 });
+    assert.equal(claimAllActivityRewards().claimedCount, 0);
+    assert.equal(getState().gems, gems + 25);
+    assert.sameMembers(getState().discoveredWeaponKeys, [...discoveredWeaponKeys, rare]);
+    assert.deepEqual(loadGame().claimedWeaponCodexTiers, [5, 10]);
+  });
+
+  test('market and wheel boxes register discoveries even when a full locked bag salvages the prize', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    setState({ gems: 18 });
+    assert.isTrue(getState().buyMarketOffer('crate'));
+    const epic = getState().weaponInventory[0];
+    assert.deepEqual(getState().discoveredWeaponKeys, [weaponKey('laosi', 'epic')]);
+    const weaponInventory = Array.from({ length: WEAPON_CAPACITY }, (_, index) => ({ ...epic, id: `locked-${index}`, locked: true }));
+    setState({ weaponInventory });
+    assert.equal(getState().spinSupplyWheel(() => 0.8)?.id, 'weapon-rare');
+    assert.deepEqual(getState().weaponInventory, weaponInventory);
+    assert.sameMembers(getState().discoveredWeaponKeys, [weaponKey('laosi', 'epic'), weaponKey('laosi', 'rare')]);
+  });
+
+  test('legacy saves recover unique discoveries from both equipped and stored weapons', () => {
+    const equipped = rollWeapon({ heroId: 'laosi', rng: () => 0 });
+    const stored = rollWeapon({ heroId: 'yanxiong', rng: () => 0 });
+    const legacy = JSON.parse(exportGame(newGame()));
+    delete legacy.discoveredWeaponKeys;
+    delete legacy.claimedWeaponCodexTiers;
+    legacy.equippedWeapons = { laosi: equipped };
+    legacy.weaponInventory = [{ ...equipped, id: 'duplicate' }, { ...stored, id: 'stored' }];
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const state of [loadGame(), importGame(json)!]) {
+      assert.sameMembers(state.discoveredWeaponKeys, [weaponKey('laosi', 'common'), weaponKey('yanxiong', 'common')]);
+      assert.isEmpty(state.claimedWeaponCodexTiers);
+    }
+  });
+
+  test('imports reject invalid or repeated keys and unknown, duplicate or unearned claims', () => {
+    const saved = JSON.parse(exportGame(newGame()));
+    const { count } = WEAPON_CODEX_TIERS[0];
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...saved,
+      discoveredWeaponKeys: [...keys.slice(0, count), keys[0], 'unknown'], claimedWeaponCodexTiers: [count, count, 10, 99],
+    }));
+    const repaired = loadGame();
+    assert.sameMembers(repaired.discoveredWeaponKeys, keys.slice(0, count));
+    assert.deepEqual(repaired.claimedWeaponCodexTiers, [count]);
+    for (const invalid of [
+      { discoveredWeaponKeys: ['unknown'] }, { discoveredWeaponKeys: [keys[0], keys[0]] },
+      { discoveredWeaponKeys: keys, claimedWeaponCodexTiers: [0] },
+      { discoveredWeaponKeys: keys, claimedWeaponCodexTiers: [count, count] },
+      { discoveredWeaponKeys: keys.slice(0, count - 1), claimedWeaponCodexTiers: [count] },
+    ]) assert.isNull(importGame(JSON.stringify({ ...saved, ...invalid })));
+  });
+});
+
+describe('Z36 Endless hall', () => {
+  const entry: EndlessHallEntry = {
+    wave: 2, kills: 2, date: '2026-01-01', mvpHeroId: 'yanxiong', mutatorName: getDailyMutator('2026-01-01').name,
+  };
+
+  test('keeps the top five by wave then kills without changing the previous hall', () => {
+    const runs = [[3, 99], [8, 4], [6, 23], [8, 9], [5, 60], [4, 100], [10, 1]]
+      .map(([wave, kills]) => ({ ...entry, wave, kills }));
+    const previous = runs.slice(0, -1).reduce<EndlessHallEntry[]>(recordEndlessHallEntry, []);
+    const hall = recordEndlessHallEntry(previous, runs[6]);
+    assert.deepEqual(previous.map(run => run.wave), [8, 8, 6, 5, 4]);
+    assert.deepEqual(hall.map(run => [run.wave, run.kills]), [[10, 1], [8, 9], [8, 4], [6, 23], [5, 60]]);
+    assert.deepEqual(recordEndlessHallEntry(hall, runs[0]), hall);
+  });
+
+  test.each(['defeat', 'manual exit'])('%s records the active wave, run kills and MVP exactly once', reason => {
+    setState({ stageIndex: lastStage, highestStageIndex: lastStage, endlessUnlocked: true, totalKills: 100 });
+    const actions = getState();
+    actions.enterEndless();
+    actions.addGoldAndKill(10);
+    actions.addUnitDamage({ shotgunner: 150 });
+    actions.advanceStage();
+    actions.resetDamageLog();
+    actions.addUnitDamage({ rifleman: 40 });
+    actions.addGoldAndKill(10);
+    assert.include(getState(), { endlessWave: 2, bestEndlessWave: 1, runKills: 2 });
+    assert.isEmpty(getState().endlessHall);
+    if (reason === 'defeat') {
+      actions.damageBreach(100);
+      assert.isTrue(getState().gameOver);
+      assert.deepEqual(getState().endlessHall, [entry]);
+      assert.deepEqual(loadGame().endlessHall, [entry]);
+      actions.damageBreach(100);
+    }
+    actions.teleport(lastStage);
+    assert.include(getState(), { endlessWave: 0, runKills: 0, gameOver: false });
+    assert.deepEqual(getState().endlessHall, [entry]);
+    actions.teleport(0);
+    actions.damageBreach(100);
+    assert.isTrue(getState().gameOver);
+    for (const state of [getState(), loadGame(), importGame(exportGame(getState()))!]) {
+      assert.deepEqual(state.endlessHall, [entry]);
+    }
+  });
+
+  test('leaving wave one without any damage uses the default hero and survives prestige', () => {
+    setState({ stageIndex: lastStage, highestStageIndex: lastStage, endlessUnlocked: true });
+    getState().enterEndless();
+    getState().teleport(lastStage);
+    assert.isTrue(getState().executePrestige());
+    assert.deepEqual(loadGame().endlessHall, [{ ...entry, wave: 1, kills: 0, mvpHeroId: 'laosi' }]);
+  });
+
+  test('legacy saves start empty, local loads discard malformed runs and imports reject them', () => {
+    const legacy = JSON.parse(exportGame(newGame()));
+    delete legacy.endlessHall;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+    assert.isEmpty(loadGame().endlessHall);
+    assert.isEmpty(importGame(JSON.stringify(legacy))!.endlessHall);
+    const invalid = [{ wave: 0 }, { wave: 1.5 }, { kills: -1 }, { kills: 1.5 }, { date: '2026-02-30' },
+      { mvpHeroId: 'unknown' }, { mutatorName: '   ' }].map(fields => ({ ...entry, ...fields }));
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...legacy, endlessHall: [...invalid, entry] }));
+    assert.deepEqual(loadGame().endlessHall, [entry]);
+    for (const run of invalid) assert.isNull(importGame(JSON.stringify({ ...legacy, endlessHall: [run] })));
+  });
 });
 
 describe('Z35 supply wheel', () => {

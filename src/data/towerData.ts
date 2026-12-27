@@ -6,6 +6,7 @@ import { resonanceBonuses } from '@/data/resonances';
 import { synergyBonuses, type SynergyUnits } from '@/data/synergies';
 import { chipBonuses, type ChipId } from '@/data/tacticalChips';
 import { aggregateWeaponBonuses, type EquippedWeapons } from '@/data/weapons';
+import { weaponCodexCritPercent } from '@/data/weaponCodex';
 import { getPrestigeBonuses } from '@/data/prestige';
 import { activeSpec, SPEC_UNLOCK_LEVEL, type HeroSpecs } from '@/data/specializations';
 import { runeEffects, type BuffRuneEffects } from './skillRunes';
@@ -255,7 +256,7 @@ export const masteryAttackPercent = (claimed: readonly number[]) => claimed.leng
 export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt: number; runes?: BuffRuneEffects }[] = [],
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
   equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
-  prestigeMedals = 0, heroSpecs?: HeroSpecs, claimedMedals: readonly MedalId[] = []) {
+  prestigeMedals = 0, heroSpecs?: HeroSpecs, claimedMedals: readonly MedalId[] = [], claimedWeaponCodexTiers: readonly number[] = []) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const modifiers = mutator?.modifiers;
@@ -284,6 +285,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
       * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1),
     knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback),
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
+      + weaponCodexCritPercent(claimedWeaponCodexTiers) / 100
       + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0) + (laosi?.runes?.critBonus ?? 0),
     critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0) + medalCritPercent(claimedMedals) / 100,
   };

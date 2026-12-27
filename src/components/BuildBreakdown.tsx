@@ -9,6 +9,7 @@ import { SYNERGIES } from '@/data/synergies';
 import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
 import { formatAffix, weaponLabel } from '@/data/weapons';
+import { weaponCodexCritPercent } from '@/data/weaponCodex';
 import type { TowerGameState } from '@/store/towerStore';
 
 const mult = (value: number) => `×${value.toFixed(2)}`;
@@ -45,6 +46,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
   ];
   if (state.prestigeMedals) effects.push(`军功勋章 · 金币 ${mult(getPrestigeBonuses(state.prestigeMedals).goldMult)}`);
   if (state.claimedMedals.length) effects.push(`荣誉挑战勋章 ×${state.claimedMedals.length} · 全队暴击伤害 +${medalCritPercent(state.claimedMedals)}%`);
+  if (state.claimedWeaponCodexTiers.length) effects.push(`专属武器图鉴 · 全队暴击率 +${weaponCodexCritPercent(state.claimedWeaponCodexTiers)}%`);
   if (build.doubled) effects.push('双倍金币生效中 · 金币卡与冰霜领域不叠加');
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);
   if (build.mutator) effects.push(`${build.mutator.name} · ${build.mutator.description}`);

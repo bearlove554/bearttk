@@ -7,6 +7,7 @@ import { BGM_MODES, type BgmTrackMode } from '@/engine/bgm';
 import { getUnlockedTitles, type CommanderTitleId } from '@/data/careerProfile';
 import { MASTERY_TIERS } from '@/data/collectionMastery';
 import { TRIAL_MILESTONES } from '@/data/dpsTrial';
+import { recordEndlessHallEntry, type EndlessHallEntry } from '@/data/endlessHall';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
 import { LOADOUT_SLOTS, type BuildLoadout } from '@/data/loadouts';
@@ -18,6 +19,7 @@ import { isChipId, type ChipId } from '@/data/tacticalChips';
 import { isThemeUnlocked, type ThemeId } from '@/data/themes';
 import { resolveTutorialDone } from '@/data/tutorial';
 import { clampUltimateEnergy } from '@/data/ultimate';
+import { discoverWeapon, WEAPON_CODEX_KEYS, WEAPON_CODEX_TIERS } from '@/data/weaponCodex';
 import { isWeapon, WEAPON_CAPACITY, type Armory, type AutoSalvageFilter, type EquippedWeapons, type Weapon } from '@/data/weapons';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_DEFS, type BossId, type RelicLevels } from '@/data/relics';
 import {
@@ -42,6 +44,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   endlessUnlocked: boolean;
   endlessWave: number;
   bestEndlessWave: number;
+  endlessHall: EndlessHallEntry[];
   bestTrialDamage: number;
   claimedTrialMilestones: string[];
   passXp: number;
@@ -105,6 +108,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   lastSupplyDate: string;
   claimedAchievements: string[];
   claimedMasteryTiers: number[];
+  discoveredWeaponKeys: string[];
+  claimedWeaponCodexTiers: number[];
 }
 
 const integer = (value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER) =>
@@ -147,6 +152,22 @@ function normalizeRun(saved: Partial<Progress>) {
       new Set(options).size === 3 && options.every(isChipId) ? options : [],
     autoPickChips, tutorialDone: resolveTutorialDone(saved),
   };
+}
+
+function normalizeEndlessHall(hall: Progress['endlessHall'] | undefined) {
+  if (!Array.isArray(hall)) return [];
+  return hall.filter(entry => entry && integer(entry.wave, 0) > 0 && integer(entry.kills, -1) >= 0 &&
+    supplyDate(entry.date) && typeof entry.mutatorName === 'string' && entry.mutatorName.trim() &&
+    UNIT_DEFS.some(unit => unit.heroId === entry.mvpHeroId)).reduce<EndlessHallEntry[]>(recordEndlessHallEntry, []);
+}
+
+function normalizeWeaponCodex(saved: Partial<Progress>, armory: Armory) {
+  const discoveredWeaponKeys = Array.isArray(saved.discoveredWeaponKeys)
+    ? [...new Set(saved.discoveredWeaponKeys.filter(key => WEAPON_CODEX_KEYS.includes(key)))]
+    : [...Object.values(armory.equippedWeapons), ...armory.weaponInventory].reduce<string[]>(discoverWeapon, []);
+  const claimedWeaponCodexTiers = WEAPON_CODEX_TIERS.map(tier => tier.count).filter(count =>
+    count <= discoveredWeaponKeys.length && Array.isArray(saved.claimedWeaponCodexTiers) && saved.claimedWeaponCodexTiers.includes(count));
+  return { discoveredWeaponKeys, claimedWeaponCodexTiers };
 }
 
 function normalizeBestiary(saved: Partial<Progress>) {
@@ -230,6 +251,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
   const claimedStoryRewards = unlocked.filter(({ id }) => Array.isArray(saved.claimedStoryRewards) &&
     saved.claimedStoryRewards.includes(id)).map(comic => comic.id);
   const bestEndlessWave = endlessUnlocked ? integer(saved.bestEndlessWave, 0) : 0;
+  const armory = normalizeArmory(saved);
   const records = {
     highestStageIndex, bestEndlessWave, bestTrialDamage: integer(saved.bestTrialDamage, 0),
     totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
@@ -248,7 +270,9 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
   return {
     heroSpecs,
     buildLoadouts: normalizeLoadouts(saved.buildLoadouts),
-    ...normalizeArmory(saved),
+    ...armory,
+    ...normalizeWeaponCodex(saved, armory),
+    endlessHall: normalizeEndlessHall(saved.endlessHall),
     ...normalizeBestiary(saved),
     ...normalizeRun(saved),
     ...normalizeBounties(saved, bountyDate),
@@ -313,6 +337,8 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
   return JSON.stringify({
     heroSpecs: state.heroSpecs, buildLoadouts: state.buildLoadouts, aegisKills: state.aegisKills,
     eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
+    discoveredWeaponKeys: state.discoveredWeaponKeys, claimedWeaponCodexTiers: state.claimedWeaponCodexTiers,
+    endlessHall: state.endlessHall,
     damageNumberMode: state.damageNumberMode, claimedMedals: state.claimedMedals,
     flawlessBossClears: state.flawlessBossClears, meteorsIntercepted: state.meteorsIntercepted,
     bossBreaks: state.bossBreaks, speed3Clears: state.speed3Clears,
@@ -362,6 +388,7 @@ export function importGame(json: string): Progress | null {
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       ...freshSupplyWheel(daily.dailyBountyDate),
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
+      claimedWeaponCodexTiers: [], endlessHall: [],
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {}, buildLoadouts: normalizeLoadouts(),
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeBestiary(input), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
@@ -371,6 +398,7 @@ export function importGame(json: string): Progress | null {
     const wheelDate = supplyDate(saved.wheelDate);
     if (!marketDate || !wheelDate) return null;
     const { savedAt, ...progress } = normalizeSave(saved, dailyBountyDate, marketDate, wheelDate);
+    if (!('discoveredWeaponKeys' in input)) saved.discoveredWeaponKeys = progress.discoveredWeaponKeys;
     if (!('seenStoryIds' in saved) && !('claimedStoryRewards' in saved)) {
       saved.seenStoryIds = progress.seenStoryIds;
       saved.claimedStoryRewards = progress.claimedStoryRewards;

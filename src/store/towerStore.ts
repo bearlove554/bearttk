@@ -13,6 +13,9 @@ import {
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { discoverWeapon, getWeaponCodex } from '@/data/weaponCodex';
+import { calculateMvp } from '@/data/defeatAdvice';
+import { recordEndlessHallEntry } from '@/data/endlessHall';
 import { getClaimablePassTiers, MAX_PASS_XP, PASS_XP } from '@/data/battlePass';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
 import { freshSupplyWheel, rollSupplyWheel, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST, type SupplyWheelPrize } from '@/data/supplyWheel';
@@ -179,6 +182,7 @@ export interface TowerGameState extends Progress {
   claimAchievement: (id: string) => boolean;
   claimMedal: (id: MedalId) => boolean;
   claimMasteryTier: (percent: number) => boolean;
+  claimWeaponCodexTier: (count: number) => boolean;
   addGoldAndKill: (gold: number | 'golden-raider', countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean,
     attack?: Pick<ReturnType<typeof unitAttack>, 'killEnergy' | 'critKillGold'>, critical?: boolean) => number;
   restoreBreach: (amount?: number) => void;
@@ -218,7 +222,8 @@ const withoutOverclock = (buffs: ActiveBuffBanner[]) => buffs.filter(buff => buf
 
 function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null, now = Date.now()) {
   const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, now, state.relicLevels,
-    state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs, state.claimedMedals);
+    state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals,
+    state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers);
   let total = 0;
   for (const def of UNIT_DEFS) {
     const unit = state.units[def.id];
@@ -329,13 +334,15 @@ function weaponReward(state: Progress, weapon: Weapon, forged = false) {
   const forgedName = `锻造获得 ${WEAPON_RARITIES[weapon.rarity].label}·${weapon.name}`;
   const rewards = salvaged ? salvageRewards(state, [salvaged],
     `${forged ? `${forgedName} · ` : ''}背包已满，自动分解${salvaged.name}`) : {};
-  return { weaponInventory, ...(forged && { gems: state.gems - FORGE_COST, toast: supplyToast(forgedName) }), ...rewards };
+  return { weaponInventory, discoveredWeaponKeys: discoverWeapon(state.discoveredWeaponKeys, weapon),
+    ...(forged && { gems: state.gems - FORGE_COST, toast: supplyToast(forgedName) }), ...rewards };
 }
 
 function grantWeaponDrop(state: TowerGameState, set: (patch: Partial<TowerGameState>) => void, weapon: Weapon, point?: DropPoint) {
   if (shouldAutoSalvageWeapon(weapon, state.autoSalvageBelow, !!state.equippedWeapons[weapon.heroId])) {
     const { gold, shards } = salvageValue(weapon);
     set({ gold: state.gold + gold, relicShards: state.relicShards + shards,
+      discoveredWeaponKeys: discoverWeapon(state.discoveredWeaponKeys, weapon),
       toast: supplyToast(`♻️ 自动分解 ${weapon.name}：+${gold}金`) });
     state.save();
     return;
@@ -360,13 +367,14 @@ function collectiblePassTiers(state: Progress, passXp: number, tier?: number) {
 }
 
 function passRewards(state: Progress, tiers: ReturnType<typeof collectiblePassTiers>) {
-  let { gold, gems, relicShards, weaponInventory } = state;
+  let { gold, gems, relicShards, weaponInventory, discoveredWeaponKeys } = state;
   const claimedPassTiers = [...state.claimedPassTiers];
   const weapons: string[] = [];
   for (const reward of tiers) {
     if (reward.weapon) {
       const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: reward.weapon });
       weaponInventory = addWeapon({ equippedWeapons: state.equippedWeapons, weaponInventory }, weapon).weaponInventory;
+      discoveredWeaponKeys = discoverWeapon(discoveredWeaponKeys, weapon);
       weapons.push(`${WEAPON_RARITIES[weapon.rarity].label}·${weapon.name}`);
     }
     gold += reward.gold ?? 0;
@@ -374,7 +382,7 @@ function passRewards(state: Progress, tiers: ReturnType<typeof collectiblePassTi
     relicShards += reward.shards ?? 0;
     claimedPassTiers.push(reward.tier);
   }
-  return { patch: { gold, gems, relicShards, weaponInventory, claimedPassTiers }, weapons };
+  return { patch: { gold, gems, relicShards, weaponInventory, discoveredWeaponKeys, claimedPassTiers }, weapons };
 }
 
 function claimPassRewards(state: TowerGameState, set: (patch: Partial<TowerGameState>) => void, tier?: number) {
@@ -387,6 +395,15 @@ function claimPassRewards(state: TowerGameState, set: (patch: Partial<TowerGameS
   return true;
 }
 
+function weaponCodexRewards(state: Progress, count?: number) {
+  const tiers = getWeaponCodex(state).tiers.filter(tier => tier.claimable && (count === undefined || tier.count === count));
+  return { claimedCount: tiers.length, patch: {
+    claimedWeaponCodexTiers: [...state.claimedWeaponCodexTiers, ...tiers.map(tier => tier.count)],
+    gems: tiers.reduce((sum, tier) => sum + tier.gems, state.gems),
+    relicShards: tiers.reduce((sum, tier) => sum + tier.shards, state.relicShards),
+  } };
+}
+
 export function getActivityPlan(state: Progress, today: string) {
   const supply = canClaimSupply(state, today) ? DAILY_SUPPLY_DAYS[state.claimedSupplyDays] : null;
   const bounties = BOUNTIES.filter(({ id }) => canClaimBounty(state, id));
@@ -397,20 +414,22 @@ export function getActivityPlan(state: Progress, today: string) {
   const achievements = ACHIEVEMENT_DEFS.filter(def => !state.claimedAchievements.includes(def.id) && achievementProgress(state, def) >= def.target);
   const claimedAchievements = [...state.claimedAchievements, ...achievements.map(item => item.id)];
   const mastery = getCollectionMastery({ ...state, claimedAchievements }).tiers.filter(tier => tier.claimable);
+  const codex = weaponCodexRewards(state);
   const bosses = BOSS_DEFS.filter(({ id }) => canClaimBossCodex(state, id));
   const mobs = BESTIARY.filter(({ id }) => canClaimBestiary(state, id));
   const claimedCount = Number(!!supply) + bounties.length + Number(chest) + tiers.length + achievements.length
-    + mastery.length + bosses.length + mobs.length;
+    + mastery.length + bosses.length + mobs.length + codex.claimedCount;
   return { claimedCount, tiers, supply, patch: {
     claimedBounties, claimedBountyChest: state.claimedBountyChest || chest, passXp, claimedAchievements,
     claimedSupplyDays: state.claimedSupplyDays + Number(!!supply), lastSupplyDate: supply ? today : state.lastSupplyDate,
     claimedMasteryTiers: [...state.claimedMasteryTiers, ...mastery.map(item => item.percent)],
+    claimedWeaponCodexTiers: codex.patch.claimedWeaponCodexTiers,
     claimedBossCodex: [...state.claimedBossCodex, ...bosses.map(item => item.id)],
     claimedBestiaryIds: [...state.claimedBestiaryIds, ...mobs.map(item => item.id)],
     gold: bounties.reduce((sum, item) => sum + item.gold, state.gold + (supply?.gold ?? 0)),
-    gems: [...bounties, ...achievements, ...mastery].reduce((sum, item) => sum + item.gems, state.gems)
+    gems: [...bounties, ...achievements, ...mastery].reduce((sum, item) => sum + item.gems, codex.patch.gems)
       + (supply?.gems ?? 0) + (chest ? BOUNTY_CHEST.gems : 0) + bosses.length * CODEX_REWARD + mobs.length * BESTIARY_REWARD,
-    relicShards: mastery.reduce((sum, item) => sum + item.shards, state.relicShards) + (chest ? BOUNTY_CHEST.relicShards : 0),
+    relicShards: mastery.reduce((sum, item) => sum + item.shards, codex.patch.relicShards) + (chest ? BOUNTY_CHEST.relicShards : 0),
   } };
 }
 
@@ -452,6 +471,16 @@ function freshSkills() {
     heroCooldowns: { yanxiong: 0, laosi: 0, laopeng: 0 },
     activeBuffs: [],
   };
+}
+
+function finishEndlessRun(state: TowerGameState) {
+  if (state.endlessWave < 1 || state.gameOver) return state.endlessHall;
+  const date = localDateKey();
+  return recordEndlessHallEntry(state.endlessHall, {
+    wave: state.endlessWave, date, kills: state.runKills,
+    mvpHeroId: calculateMvp(state.runDamageLog)?.heroId ?? UNIT_DEFS[0].heroId,
+    mutatorName: (state.dailyMutator ?? getDailyMutator(date)).name,
+  });
 }
 
 function initialBattle(progress: Progress) {
@@ -722,11 +751,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const { claimedCount, supply, tiers, patch } = getActivityPlan(state, localDateKey());
     if (!claimedCount) return empty;
     const pass = passRewards({ ...state, ...patch }, tiers);
-    set({ ...patch, ...pass.patch, toast: supplyToast(`⚡ 已一键领取 ${claimedCount} 项奖励！`) });
+    const unlocked = weaponCodexRewards({ ...state, ...patch, ...pass.patch });
+    const total = claimedCount + unlocked.claimedCount;
+    set({ ...patch, ...pass.patch, ...unlocked.patch, toast: supplyToast(`⚡ 已一键领取 ${total} 项奖励！`) });
     if (supply) state.broadcast('daily');
     playSfx(pass.weapons.length ? 'level' : 'coin');
-    return { claimedCount, gems: pass.patch.gems - state.gems, gold: pass.patch.gold - state.gold,
-      shards: pass.patch.relicShards - state.relicShards, weapons: pass.weapons.length };
+    return { claimedCount: total, gems: unlocked.patch.gems - state.gems, gold: pass.patch.gold - state.gold,
+      shards: unlocked.patch.relicShards - state.relicShards, weapons: pass.weapons.length };
   },
 
   claimSupply: () => {
@@ -777,6 +808,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!ascended) return false;
     set({
       ...replaceWeapon(state, ascended),
+      discoveredWeaponKeys: discoverWeapon(state.discoveredWeaponKeys, ascended),
       relicShards: state.relicShards - cost.shards, gold: state.gold - cost.gold,
       toast: supplyToast(`🌟 武器突破升品！晋升为【${ascended.name}】`),
     });
@@ -974,6 +1006,15 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  claimWeaponCodexTier: count => {
+    const state = get();
+    if (state.offline || state.trialCampaign) return false;
+    const reward = weaponCodexRewards(state, count);
+    if (!reward.claimedCount) return false;
+    set(reward.patch);
+    return true;
+  },
+
   claimMasteryTier: (percent) => {
     const state = get();
     const tier = getCollectionMastery(state).tiers.find(item => item.percent === percent);
@@ -1137,7 +1178,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       state.engine.onWallAegis?.();
       return;
     }
-    set({ breachHp: next, gameOver: next <= 0 });
+    set({ breachHp: next, gameOver: next <= 0, ...(next <= 0 && { endlessHall: finishEndlessRun(state) }) });
     if (state.breachHp > 6 && next <= 6) state.broadcast('critical');
   },
 
@@ -1394,7 +1435,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (state.trialCampaign) return;
     if (!Number.isInteger(stageIndex) || stageIndex < 0 || stageIndex > state.highestStageIndex ||
         (!state.endlessWave && stageIndex === state.stageIndex)) return;
-    set({ stageIndex, endlessWave: 0, dailyMutator: null });
+    set({ stageIndex, endlessWave: 0, dailyMutator: null, endlessHall: finishEndlessRun(state) });
     get().restartGame();
   },
 
@@ -1465,6 +1506,8 @@ useTowerStore.subscribe((state, prev) => {
       state.facilityLevels !== prev.facilityLevels || state.relicLevels !== prev.relicLevels || state.encounteredBosses !== prev.encounteredBosses ||
       state.encounteredMobs !== prev.encounteredMobs || state.claimedBestiaryIds !== prev.claimedBestiaryIds ||
       state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory || state.buildLoadouts !== prev.buildLoadouts ||
+      state.discoveredWeaponKeys !== prev.discoveredWeaponKeys || state.claimedWeaponCodexTiers !== prev.claimedWeaponCodexTiers ||
+      state.endlessHall !== prev.endlessHall ||
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||
       state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
       state.autoPickChips !== prev.autoPickChips || state.tutorialDone !== prev.tutorialDone ||

@@ -43,8 +43,10 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponLabel, weaponPowerDelta, weaponPowerScore, type Weapon,
+  MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  weaponPowerDelta, weaponPowerScore, weaponRarities, type Weapon,
 } from '@/data/weapons';
+import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
 import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers } from '@/data/blackMarket';
@@ -290,6 +292,29 @@ function TalentCards({ state }: { state: TowerGameState }) {
   });
 }
 
+function EndlessHall({ entries }: { entries: TowerGameState['endlessHall'] }) {
+  if (!entries.length) return null;
+  return <details className="endless-hall">
+    <summary className="cursor-pointer font-black text-violet-100">
+      🏆 无尽荣誉榜 · Top 5 <span className="float-right text-amber-200">第 {entries[0].wave} 波</span>
+    </summary>
+    <ol className="mt-2 space-y-1">
+      {entries.map(({ wave, date, mvpHeroId, mutatorName, kills }, index) => <li key={index}>
+        <b className="hall-rank">#{index + 1}</b>
+        <img src={heroPortrait(mvpHeroId)} alt={`MVP · ${heroNames[mvpHeroId]}`} className="size-8 rounded object-cover" />
+        <div className="min-w-0">
+          <strong className="block text-amber-200">第 {wave} 波</strong>
+          <span className="text-[11px] text-slate-300">击杀 {kills.toLocaleString()}</span>
+        </div>
+        <div className="min-w-0 text-right">
+          <span className="rounded bg-violet-400/15 px-1 text-violet-200">{mutatorName}</span>
+          <time className="block text-[11px] text-slate-400" dateTime={date}>{date}</time>
+        </div>
+      </li>)}
+    </ol>
+  </details>;
+}
+
 function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog: React.RefObject<HTMLDialogElement | null>; today: string }) {
   const mutator = getDailyMutator(today);
   const nextTier = TRIAL_MILESTONES.find(tier => !state.claimedTrialMilestones.includes(tier.id));
@@ -311,6 +336,7 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
         <span className="mt-1.5 block text-xs leading-relaxed text-violet-100">{mutator.description}</span>
         <strong className="mt-3 block text-xs text-cyan-200">{!state.endlessUnlocked ? '🔒 通关 4-4 解锁' : state.endlessWave ? `战斗中 · 第 ${state.endlessWave} 波` : '进入深渊 · 从第 1 波开始  ▶'}</strong>
       </button>
+      <EndlessHall entries={state.endlessHall} />
       <article className="trial-card">
         <header className="flex flex-wrap items-center justify-between gap-1">
           <h3 className="font-black text-cyan-100">🎯 极限火力试炼 <small>({DPS_TRIAL_DURATION_SEC}秒靶场)</small></h3>
@@ -943,10 +969,11 @@ function BossCutIn({ chapter }: { chapter: number }) {
   </div>;
 }
 
-function EnemyCodex({ state }: { state: TowerGameState }) {
+function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<typeof getWeaponCodex> }) {
   const dossiers = useRef<HTMLElement>(null);
   const ready = state.encounteredMobs.length - state.claimedBestiaryIds.length;
   return <div className="mt-3 min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+    <WeaponCodex state={state} codex={weapons} />
     <div className="flex items-center justify-between gap-1 text-xs font-bold text-amber-100">
       <h3>章节首领</h3>
       <button className="rounded-lg border border-cyan-100/25 bg-cyan-950/50 px-2 py-2 text-cyan-100"
@@ -1100,6 +1127,52 @@ function BattlePass({ state, ready }: { state: TowerGameState; ready: PassTier[]
   </section>;
 }
 
+function WeaponCodex({ state, codex }: { state: TowerGameState; codex: ReturnType<typeof getWeaponCodex> }) {
+  const { collected, total, critPercent, tiers } = codex;
+  return <section className="weapon-codex space-y-2 text-xs tabular-nums" aria-label="专属武器图鉴">
+    <div className="rounded-xl border border-amber-200/25 bg-gradient-to-br from-amber-900/40 to-slate-950/70 p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1 font-black" aria-live="polite">
+        <h3 className="text-sm text-amber-100">⚔️ 专属武器图鉴 ({collected}/{total})</h3>
+        <strong className="text-cyan-200">暴击率 +{critPercent}%</strong>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/50" role="progressbar" aria-label="武器收集进度" aria-valuenow={collected} aria-valuemax={total}>
+        <div className="h-full bg-gradient-to-r from-amber-600 to-amber-200" style={{ width: `${100 * collected / total}%` }} />
+      </div>
+      <p className="mt-2 text-[11px] text-slate-300">分解后保留记录 · 每档永久 +2% 全队暴击率</p>
+    </div>
+    <div className="grid grid-cols-4 gap-1" aria-label="收集奖励">
+      {tiers.map(({ count, gems, shards, claimed, claimable }) => {
+        const status = claimed ? '已领取' : claimable ? '领取' : '未解锁';
+        return <button className="codex-tier" key={count} data-claimed={claimed} disabled={!claimable}
+          aria-label={`武器图鉴 ${count} 件 ${status}，${gems} 钻石${shards ? `，${shards} 遗物碎片` : ''}`}
+          onClick={() => { if (state.claimWeaponCodexTier(count)) playSfx('coin'); }}>
+          <b>{count} 件</b><span>💎{gems}</span><strong>{status}</strong>
+        </button>;
+      })}
+    </div>
+    <p className="text-center text-[11px] font-bold text-cyan-200">集齐 {total} 件额外获得 {tiers[tiers.length - 1].shards} 遗物碎片</p>
+    <table className="codex-grid" aria-label="英雄专属武器收集情况">
+      <thead><tr>
+        <th scope="col" className="text-slate-400">英雄</th>
+        {weaponRarities.map(rarity => <th key={rarity} scope="col" style={{ color: WEAPON_RARITIES[rarity].color }}>{WEAPON_RARITIES[rarity].label}</th>)}
+      </tr></thead>
+      <tbody>{weaponHeroes.map(heroId => <tr key={heroId}>
+        <th scope="row" className="text-slate-200">
+          <img src={heroPortrait(heroId)} alt="" className="mx-auto size-6 rounded-md object-cover" />
+          {heroNames[heroId]}
+        </th>
+        {weaponRarities.map(rarity => {
+          const key = weaponKey(heroId, rarity);
+          const discovered = state.discoveredWeaponKeys.includes(key);
+          return <td key={key} data-discovered={discovered} style={{ color: discovered ? WEAPON_RARITIES[rarity].color : undefined }}>
+            <span className="sr-only">{discovered ? '已收集' : '未收集'}：</span>{weaponName(heroId, rarity)}
+          </td>;
+        })}
+      </tr>)}</tbody>
+    </table>
+  </section>;
+}
+
 const activityLabels = { '7日补给': '补给', '每日悬赏': '悬赏', '战令': '战令', '永久成就': '成就', '图鉴百科': '图鉴', '收藏大师': '收藏' };
 const activityPages = Object.keys(activityLabels) as (keyof typeof activityLabels)[];
 
@@ -1113,7 +1186,9 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
     return { def, progress, claimed, ready: !claimed && progress >= def.target };
   });
   const achievementReady = achievements.some((item) => item.ready);
-  const codexReady = BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id)) || BESTIARY.some(({ id }) => canClaimBestiary(state, id));
+  const weaponCodex = getWeaponCodex(state);
+  const codexReady = weaponCodex.tiers.some(tier => tier.claimable) || BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id))
+    || BESTIARY.some(({ id }) => canClaimBestiary(state, id));
   const bountyReady = canClaimBountyChest(state) || BOUNTIES.some(({ id }) => canClaimBounty(state, id));
   const passReady = getClaimablePassTiers(state.passXp, state.claimedPassTiers);
   const mastery = getCollectionMastery(state);
@@ -1154,7 +1229,7 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
         </div>
         {page === '每日悬赏' && <DailyBounties state={state} />}
         {page === '战令' && <BattlePass state={state} ready={passReady} />}
-        {page === '图鉴百科' && <EnemyCodex state={state} />}
+        {page === '图鉴百科' && <Codex state={state} weapons={weaponCodex} />}
         {page === '收藏大师' && <section className="min-h-0 space-y-3 overflow-y-auto overscroll-contain pt-3 tabular-nums" aria-label="图鉴收藏大师">
           <div className="rounded-xl border border-cyan-200/25 bg-gradient-to-br from-cyan-900/50 to-slate-950/70 p-3">
             <div className="flex items-baseline justify-between">
@@ -1528,7 +1603,7 @@ export default function App(): ReactElement {
   const aegisLeft = inTrial ? 0 : Math.max(0, state.wallAegisUntil - combatNow);
   const advisor = inTrial ? null : notice?.event === 'aegis' ? broadcasts.aegis : toast ?? (notice && broadcasts[notice.event]);
   const totalDps = state.getTotalDps();
-  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, combatNow, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs, state.claimedMedals);
+  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, combatNow, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers);
   const wallMaxed = state.wallLevel >= MAX_WALL_LEVEL;
   const wallCost = wallUpgradeCost(state.wallLevel);
   const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > combatNow && buff.heroId);
