@@ -3,6 +3,7 @@ import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, 
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
 import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent } from '@/data/medals';
+import { downloadBattlePoster } from '@/engine/battlePoster';
 import { playSfx } from '@/engine/sfx';
 import type { TowerGameState } from '@/store/towerStore';
 
@@ -41,7 +42,7 @@ function ChallengeMedals({ stats }: { stats: TowerGameState }) {
 
 export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const [manualReport, setManualReport] = useState('');
-  const [copied, setCopied] = useState(false);
+  const [feedback, setFeedback] = useState('');
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -64,19 +65,32 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     ...(stats.prestigeMedals > 0 ? [['军功勋章', `${stats.prestigeMedals} 枚`], ['战术重部署', `${stats.prestigeCount} 次`]] : []),
   ];
 
+  const showFeedback = (message: string) => {
+    window.clearTimeout(timer.current);
+    setFeedback(message);
+    timer.current = window.setTimeout(() => setFeedback(''), 2600);
+  };
+
+  const savePoster = () => {
+    try {
+      downloadBattlePoster(stats);
+      showFeedback('🖼️ 战报海报已保存！');
+    } catch {
+      showFeedback('海报生成失败，请重试或复制战报。');
+    }
+  };
+
   const copyReport = async () => {
     const report = formatBattleReport(stats, collectionPct);
     try {
       await navigator.clipboard.writeText(report);
     } catch {
-      setCopied(false);
+      setFeedback('');
       setManualReport(report);
       return;
     }
     setManualReport('');
-    setCopied(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 2600);
+    showFeedback('已复制战报，快发给好友炫耀吧！');
   };
 
   return <section className="border-y border-cyan-300/20 py-3 text-left text-sm" aria-labelledby="career-title">
@@ -102,7 +116,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
             onClick={() => {
               if (!selected && stats.equipTitle(title.id)) {
                 setManualReport('');
-                setCopied(false);
+                setFeedback('');
               }
             }}>
             {title.icon} {title.name}{selected && ' ✓'}
@@ -117,12 +131,15 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
         <dd className="font-bold text-slate-100 tabular-nums [overflow-wrap:anywhere]">{value}</dd>
       </div>)}
     </dl>
-    <div className="relative mt-3">
-      <button type="button" className="w-full rounded-lg border border-cyan-300/40 bg-cyan-300/10 py-2.5 font-bold text-cyan-100" onClick={copyReport}>
+    <div className="relative mt-3 grid grid-cols-2 gap-1.5 text-xs font-bold">
+      <button type="button" className="rounded-lg border border-cyan-300/40 bg-cyan-300/10 py-3 text-cyan-100" onClick={copyReport}>
         📋 复制战报分享
       </button>
-      {copied && <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg bg-teal-200 text-center text-xs font-bold text-teal-950">
-        已复制战报，快发给好友炫耀吧！
+      <button type="button" className="rounded-lg border border-amber-300/50 bg-amber-300/15 py-3 text-amber-100" onClick={savePoster}>
+        🖼️ 保存战报海报
+      </button>
+      {feedback && <div role="status" className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg bg-teal-200 text-center text-teal-950">
+        {feedback}
       </div>}
     </div>
     {manualReport && <label className="mt-2 block text-xs text-amber-100">

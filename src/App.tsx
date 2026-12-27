@@ -7,6 +7,7 @@ import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { SKILL_RUNES } from '@/data/skillRunes';
+import { TARGET_PRIORITIES } from '@/data/targeting';
 import {
   ACTIVE_SKILLS,
   buffDuration,
@@ -718,8 +719,15 @@ function AutoUpgradeSwitch({ state, compact = false }: { state: TowerGameState; 
     title={`智能军需官 · 自动强化已${enabled ? '开启' : '关闭'}`}
     className={compact ? 'defense-pill' : undefined}
     onClick={() => state.setSettings({ autoUpgradeEnabled: !enabled })}>
-    {compact ? '🤖 自动强化' : enabled ? '已开启' : '已关闭'}
+    {compact ? <>自动<span className="upgrade-label">强化</span></> : enabled ? '已开启' : '已关闭'}
   </button>;
+}
+
+function TargetCommand({ state }: { state: TowerGameState }) {
+  const mode = TARGET_PRIORITIES.find(item => item.id === state.targetPriority)!;
+  return <button type="button" className="defense-pill target-command" aria-keyshortcuts="T"
+    aria-label={`切换小队索敌 · ${mode.name}`} title={`${mode.name} · ${mode.description}（T）`}
+    onClick={state.cycleTargetPriority}>{mode.pill}</button>;
 }
 
 function QuickGuide() {
@@ -729,6 +737,7 @@ function QuickGuide() {
       <dt><kbd>1/2/3</kbd></dt><dd>主动技能</dd>
       <dt><kbd>Q/W/E</kbd></dt><dd>英雄大招</dd>
       <dt><kbd>R</kbd></dt><dd>五雄合击 · 能量满时释放</dd>
+      <dt><kbd>T</kbd></dt><dd>小队索敌 · 前排 → 首领 → 防空</dd>
       <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
       <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
     </dl>
@@ -1573,13 +1582,14 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
       else if (buff) current.castHeroBuff(buff.id);
       else if (key === ' ') cycleSpeed(current);
       else if (key === 'p') current.toggleBattlePause();
+      else if (key === 't' && !current.trialActive) current.cycleTargetPriority();
       else if (key === 'r') current.castUltimate();
     };
     window.addEventListener('keydown', onKey);
@@ -1844,6 +1854,7 @@ export default function App(): ReactElement {
               {!inTrial && <>
                 <ChipInventory state={state} />
                 <SynergyPanel state={state} />
+                <TargetCommand state={state} />
                 <AutoUpgradeSwitch state={state} compact />
               </>}
             </>}

@@ -38,6 +38,7 @@ import { chipBonuses, chipById, pickBestChip, rollChipOptions, type ChipId } fro
 import { advanceTutorial } from '@/data/tutorial';
 import { chargeUltimateEnergy, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
+import { TARGET_PRIORITIES, type TargetPriority } from '@/data/targeting';
 import { synergyBonuses } from '@/data/synergies';
 import { resonanceBonuses } from '@/data/resonances';
 import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/specializations';
@@ -178,6 +179,8 @@ export interface TowerGameState extends Progress {
   pickChip: (id: ChipId) => boolean;
   skipTutorial: () => void;
   toggleAutoCast: () => void;
+  setTargetPriority: (priority: TargetPriority) => void;
+  cycleTargetPriority: () => void;
   activateGoldBoost: () => void;
   claimQuest: () => void;
   claimSupply: () => boolean;
@@ -650,6 +653,15 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   },
   skipTutorial: () => set(tutorialUpdate(get(), 'skip')),
   toggleAutoCast: () => set((s) => ({ autoCast: !s.autoCast })),
+  setTargetPriority: targetPriority => {
+    const mode = TARGET_PRIORITIES.find(item => item.id === targetPriority);
+    if (mode) set({ targetPriority, toast: supplyToast(`小队索敌 · ${mode.name}`) });
+  },
+  cycleTargetPriority: () => {
+    const state = get();
+    const index = TARGET_PRIORITIES.findIndex(mode => mode.id === state.targetPriority);
+    state.setTargetPriority(TARGET_PRIORITIES[(index + 1) % TARGET_PRIORITIES.length].id);
+  },
   activateGoldBoost: () => {
     const now = Date.now();
     if (get().goldBoostUntil <= now) set({ goldBoostUntil: now + 180_000 });
@@ -1523,6 +1535,7 @@ useTowerStore.subscribe((state, prev) => {
       (!state.trialCampaign && !prev.trialCampaign && state.ultimateEnergy !== prev.ultimateEnergy) || state.ultimateCasts !== prev.ultimateCasts ||
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
       state.autoUpgradeEnabled !== prev.autoUpgradeEnabled || state.autoSalvageBelow !== prev.autoSalvageBelow ||
+      state.targetPriority !== prev.targetPriority ||
       state.autoCast !== prev.autoCast || state.gameSpeed !== prev.gameSpeed || state.goldBoostUntil !== prev.goldBoostUntil) {
     state.save();
   }

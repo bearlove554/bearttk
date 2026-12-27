@@ -16,6 +16,7 @@ import { FINAL_STAGE } from '@/data/stages';
 import { AEGIS_KILLS, validSpec, type HeroSpecs } from '@/data/specializations';
 import { STORY_COMICS, storyUnlocked, type StoryId } from '@/data/storyComics';
 import { isChipId, type ChipId } from '@/data/tacticalChips';
+import { TARGET_PRIORITIES, type TargetPriority } from '@/data/targeting';
 import { isThemeUnlocked, type ThemeId } from '@/data/themes';
 import { resolveTutorialDone } from '@/data/tutorial';
 import { clampUltimateEnergy } from '@/data/ultimate';
@@ -92,6 +93,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   ultimateEnergy: number;
   ultimateCasts: number;
   autoUpgradeEnabled: boolean;
+  targetPriority: TargetPriority;
   gameSpeed: 1 | 2 | 3;
   graphicsQuality: 'smooth' | 'high';
   damageNumberMode: DamageNumberMode;
@@ -149,6 +151,7 @@ function normalizeRun(saved: Partial<Progress>) {
     ultimateEnergy: clampUltimateEnergy(integer(saved.ultimateEnergy, 0)),
     ultimateCasts: integer(saved.ultimateCasts, 0),
     autoUpgradeEnabled: saved.autoUpgradeEnabled === true,
+    targetPriority: TARGET_PRIORITIES.find(mode => mode.id === saved.targetPriority)?.id ?? 'front',
     activeChips: Array.isArray(saved.activeChips) ? saved.activeChips.filter(isChipId) : [],
     chipOptions: !autoPickChips && Array.isArray(options) && options.length === 3 &&
       new Set(options).size === 3 && options.every(isChipId) ? options : [],
@@ -350,6 +353,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
     ultimateEnergy: state.trialCampaign?.ultimateEnergy ?? state.ultimateEnergy,
     ultimateCasts: state.ultimateCasts, autoUpgradeEnabled: state.autoUpgradeEnabled,
+    targetPriority: state.targetPriority,
     activeChips: state.activeChips, chipOptions: state.chipOptions,
     autoPickChips: state.autoPickChips, tutorialDone: state.tutorialDone,
     skipTitleSplash: state.skipTitleSplash,

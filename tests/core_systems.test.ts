@@ -1,5 +1,7 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
+import { selectTargetZombie } from '../src/data/targeting';
+import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
@@ -73,6 +75,110 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z38 squad commands', () => {
+  const walker = { x: 90, type: 'walker' };
+  const runner = { x: 130, type: 'runner' };
+
+  test('front selects the smallest x, preserves ties and leaves spawn order intact', () => {
+    const tied = { ...walker, type: 'brute' };
+    const candidates = [runner, walker, tied];
+    assert.strictEqual(selectTargetZombie(candidates, 'front'), walker);
+    assert.deepEqual(candidates, [runner, walker, tied]);
+    for (const priority of ['front', 'boss-elite', 'ranged-flyer'] as const) {
+      assert.isUndefined(selectTargetZombie([], priority));
+      assert.strictEqual(selectTargetZombie([runner, walker], priority), walker);
+    }
+  });
+
+  test('boss command focuses the nearest boss, treasure raider or mutant over normal mobs', () => {
+    for (const special of [{ ...runner, isBoss: true }, { ...runner, isGolden: true },
+      { ...runner, isElite: true }, { ...runner, type: 'golden' }]) {
+      const boss = { type: 'boss', x: 260 };
+      assert.strictEqual(selectTargetZombie([boss, walker, special], 'boss-elite'), special);
+    }
+  });
+
+  test('air defense prioritizes both spitters and flyers, then returns to the front', () => {
+    const flyer = { type: 'flyer', x: 255 };
+    const spitter = { type: 'spitter', x: 186 };
+    assert.strictEqual(selectTargetZombie([walker, flyer, spitter], 'ranged-flyer'), spitter);
+    assert.strictEqual(selectTargetZombie([walker, flyer], 'ranged-flyer'), flyer);
+    assert.strictEqual(selectTargetZombie([walker, flyer, spitter], 'boss-elite'), walker);
+  });
+
+  test('roof heroes and sentry aim at the same living priority target after grid kills', () => {
+    const scene = new ZombieTowerScene();
+    const flyer = { type: 'flyer', x: 255, y: 125, alive: true };
+    const fireTurret = vi.fn();
+    const flashMuzzle = vi.fn();
+    const sprite = { y: 200, displayHeight: 50, displayWidth: 50, setX: vi.fn().mockReturnThis(), setAngle: vi.fn() };
+    const tracer = { setOrigin: vi.fn().mockReturnThis(), setRotation: vi.fn().mockReturnThis(), setDepth: vi.fn() };
+    Object.assign(scene, {
+      zombies: [{ ...walker, y: 200, alive: true }, { ...flyer, x: 110, alive: false }, flyer], zombiesDirty: true,
+      roofHeroes: [{ unitId: 'rifleman', fireTimer: 0, aura: { x: 42 }, sprite }],
+      fireTurret, flashMuzzle, tracerTexture: vi.fn(), add: { image: () => tracer },
+    });
+    setState({ facilityLevels: { ...getState().facilityLevels, sentryTurret: 1 }, targetPriority: 'ranged-flyer' });
+    scene['updateRoofFiring'](0.016);
+    assert.strictEqual(fireTurret.mock.calls[0][0], flyer);
+    const [originX, originY, angle] = flashMuzzle.mock.calls[0];
+    assert.equal(angle, Math.atan2(flyer.y - originY, flyer.x - originX));
+  });
+
+  test('cycling, direct commands and Prestige preserve the saved preference', () => {
+    assert.equal(getState().targetPriority, 'front');
+    for (const priority of ['boss-elite', 'ranged-flyer', 'front']) {
+      getState().cycleTargetPriority();
+      assert.equal(getState().targetPriority, priority);
+      assert.equal(loadGame().targetPriority, priority);
+      assert.include(getState().toast!.message, '索敌');
+    }
+    getState().setTargetPriority('ranged-flyer');
+    assert.equal(importGame(exportGame(getState()))?.targetPriority, 'ranged-flyer');
+    setState({ highestStageIndex: 7, stageIndex: 5 });
+    assert.isTrue(getState().executePrestige());
+    assert.equal(getState().targetPriority, 'ranged-flyer');
+    assert.equal(loadGame().targetPriority, 'ranged-flyer');
+  });
+
+  test('legacy imports and local saves default to front without resetting progress', () => {
+    const legacy = JSON.parse(exportGame({ ...newGame(), gems: 123 }));
+    delete legacy.targetPriority;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const restored of [loadGame(), importGame(json)]) {
+      assert.equal(restored?.targetPriority, 'front');
+      assert.equal(restored?.gems, 123);
+    }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...legacy, targetPriority: 'invalid' }));
+    assert.equal(loadGame().targetPriority, 'front');
+  });
+});
+
+describe('Z38 battle poster', () => {
+  test('formats career records, collection and both medal systems in paired rows', () => {
+    const stats: Progress = { ...newGame(), highestStageIndex: 6, bestEndlessWave: 28, bestTrialDamage: 1234567,
+      totalKills: 98765, bossKills: 60, maxComboRecord: 250, prestigeMedals: 12, claimedMedals: ['meteor-ace'] };
+    const rows = buildPosterRows(stats);
+    assert.equal(rows.length % 2, 0);
+    assert.deepInclude(Object.fromEntries(rows.map(row => [row.label, row.value])), {
+      最高防区: '2-3', 无尽纪录: '28 波', '60秒靶场最高伤': '1,234,567', 累计击杀: '98,765',
+      首领击杀: '60', 最高连杀: '250', 图鉴收藏度: `${getCollectionMastery(stats).percent}%`,
+      军功勋章: '12 枚', 荣誉挑战勋章: `1/${CHALLENGE_MEDALS.length}`,
+    });
+  });
+
+  test('fresh and invalid records render clean values without NaN or undefined', () => {
+    const fresh = newGame();
+    const invalid = { ...fresh, bestTrialDamage: NaN, bossKills: Infinity, prestigeMedals: -10 };
+    assert.deepEqual(buildPosterRows(invalid), buildPosterRows(fresh));
+    for (const row of buildPosterRows(fresh)) {
+      assert.isNotEmpty(row.value);
+      assert.notMatch(row.value, /NaN|undefined|Infinity/);
+    }
+  });
 });
 
 describe('Z37 shipping container paint', () => {

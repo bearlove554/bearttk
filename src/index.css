@@ -1265,7 +1265,7 @@ button:enabled:active { transform: scale(.96); }
 [data-defense=true] { gap: 2px; flex-wrap: nowrap; }
 [data-defense=true] > h2 { min-width: 48px; white-space: nowrap; font-size: 12px; font-weight: 900; line-height: 1.2; }
 [data-defense=true] > h2 span { font-size: 10px; }
-[data-defense=true] > h2 b { display: block; max-width: 16cqw; overflow: hidden; text-overflow: ellipsis; }
+[data-defense=true] > h2 b { display: block; max-width: min(16cqw, 60px); overflow: hidden; text-overflow: ellipsis; }
 .build-sheet { font-size: 12px; font-variant-numeric: tabular-nums; }
 .build-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 15px; }
 .build-metrics div { background: #080f1d99; border: 1px solid #81f5dd29; border-radius: 9px; padding: 6px 1px; text-align: center; }
@@ -1304,12 +1304,20 @@ button:enabled:active { transform: scale(.96); }
   background: #8492a3;
 }
 .defense-pill[aria-checked=true]::after { background: #075643; }
+.target-command { color: #ffdb98; border-color: #fbbf2466; background: #342719; }
+.defense-pill:has(.defense-count) { padding-block: 2px; line-height: 12px; }
+.defense-count { display: block; }
 @container (max-width: 429px) {
   .defense-icon { display: none; }
 }
-@container (max-width: 389px) {
-  .defense-pill:has(.defense-count) { padding-block: 2px; line-height: 12px; }
-  .defense-count { display: block; }
+@container (max-width: 379px) {
+  .upgrade-label { display: none; }
+  .defense-pill { padding-inline: 2px; }
+  .buy-mode button { min-width: 7cqw; padding-inline: 1px; }
+}
+@container (max-width: 339px) {
+  [data-defense=true] > h2 { font-size: 11px; letter-spacing: -0.5px; }
+  .defense-pill[role=switch]::after { display: none; }
 }
 .facility-panel {
   display: grid;

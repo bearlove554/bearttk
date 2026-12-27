@@ -26,6 +26,7 @@ import { WALL_SKINS } from '@/data/wallSkins';
 import { nextStory } from '@/data/storyComics';
 import { applyStatusDamage, synergyBonuses } from '@/data/synergies';
 import { chipBonuses } from '@/data/tacticalChips';
+import { selectTargetZombie } from '@/data/targeting';
 import { clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { WEAPON_RARITIES, type Weapon } from '@/data/weapons';
 import { SupplyDrop } from './SupplyDrop';
@@ -143,6 +144,8 @@ interface RoofHero {
 interface Zombie {
   id: number;
   kind: keyof typeof MOBS | 'boss';
+  type: Zombie['kind'] | 'golden';
+  isElite: boolean;
   isBoss: boolean;
   elite?: { aura: Phaser.GameObjects.Graphics; tag: Phaser.GameObjects.Text };
   treasureTag?: Phaser.GameObjects.Text;
@@ -1120,6 +1123,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     const zombie: Zombie = {
       id: this.nextZombieId++,
       kind,
+      type: raider ? 'golden' : kind,
+      isElite: elite,
       isBoss,
       enraged: false,
       sprite,
@@ -1155,7 +1160,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.skillEffects.add(label);
       return;
     }
-    if (kind !== 'boss') useTowerStore.getState().encounterMob(raider ? 'golden' : kind);
+    if (zombie.type !== 'boss') useTowerStore.getState().encounterMob(zombie.type);
     if (raider) {
       sprite.setName('💰 财宝尸').setTint(0xffcc45);
       zombie.treasureTag = this.add.text(x, y - size, sprite.name, {
@@ -1436,20 +1441,12 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private updateRoofFiring(dt: number): void {
-    const roofY = this.getRoofY();
-    let primaryTarget: Zombie | undefined;
-    let nearestSquared = Infinity;
-    for (const zombie of this.zombies) {
-      if (!zombie.alive) continue;
-      const distanceSquared = (zombie.x - WALL_RIGHT) ** 2 + (zombie.y - roofY) ** 2;
-      if (distanceSquared < nearestSquared) {
-        nearestSquared = distanceSquared;
-        primaryTarget = zombie;
-      }
-    }
+    const state = useTowerStore.getState();
+    this.compactZombies();
+    const primaryTarget = selectTargetZombie(this.zombies, state.targetPriority);
     if (!primaryTarget) return;
 
-    const state = useTowerStore.getState();
+    const roofY = this.getRoofY();
     for (const actor of this.roofHeroes) actor.fireTimer -= dt;
     if (!state.facilityLevels.sentryTurret && !this.roofHeroes.some(actor => actor.fireTimer <= 0)) return;
     const now = state.getCombatTime();
@@ -1936,7 +1933,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     if (knockback > 0) z.x = Math.min(W - 8, z.x + knockback * (z.isBoss ? 0.15 : 0.65));
 
     if (z.hp <= 0) {
-      if (z.kind !== 'boss') state.encounterMob(z.treasureTag ? 'golden' : z.kind);
+      if (z.type !== 'boss') state.encounterMob(z.type);
       if (state.graphicsQuality === 'high') this.scatterPixels(z);
       this.removeZombie(z);
       if (z.isBoss) {
