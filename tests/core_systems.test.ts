@@ -68,7 +68,7 @@ import {
   combatStats, computeBulkUnitUpgrade, countReadySkills, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
-import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
+import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
 import { getBgmModeLabel } from '../src/engine/bgm';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
@@ -7679,5 +7679,21 @@ describe('Z153 claimOfflineAndOptimize welcome-back combo', () => {
     assert.isNull(after.offline);
     assert.isAtLeast(after.gems, 65);
     assert.isAtLeast(Object.values(after.units).filter(u => u.unlocked).length, 2);
+  });
+});
+
+describe('Z154 offline vault fill progress bar helper', () => {
+  test('computes percent, capped status and remaining seconds against 8-hour cap', () => {
+    assert.deepEqual(getOfflineCapProgress(0), { percent: 0, capped: false, remainingToCapSec: MAX_OFFLINE_SECONDS });
+    assert.deepEqual(getOfflineCapProgress(MAX_OFFLINE_SECONDS / 4), {
+      percent: 25,
+      capped: false,
+      remainingToCapSec: (MAX_OFFLINE_SECONDS * 3) / 4,
+    });
+    assert.deepEqual(getOfflineCapProgress(MAX_OFFLINE_SECONDS + 500), {
+      percent: 100,
+      capped: true,
+      remainingToCapSec: 0,
+    });
   });
 });

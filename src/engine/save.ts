@@ -554,6 +554,21 @@ export function previewNextStageOfflineBoost(dps: number, stageIndex: number): n
   return Math.max(0, next1h - now1h);
 }
 
+export interface OfflineCapProgress {
+  percent: number;
+  capped: boolean;
+  remainingToCapSec: number;
+}
+
+export function getOfflineCapProgress(seconds: number): OfflineCapProgress {
+  const safe = Math.min(MAX_OFFLINE_SECONDS, Math.max(0, Math.floor(seconds) || 0));
+  return {
+    percent: Math.round((safe / MAX_OFFLINE_SECONDS) * 100),
+    capped: safe >= MAX_OFFLINE_SECONDS,
+    remainingToCapSec: Math.max(0, MAX_OFFLINE_SECONDS - safe),
+  };
+}
+
 export function buildSaveFilename(date = localDateKey()): string {
   return `五雄末日高楼_存档_${date}.json`;
 }

@@ -66,7 +66,7 @@ import {
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
-import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
+import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, getBgmModeLabel, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket';
 import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
@@ -2795,6 +2795,17 @@ export default function App(): ReactElement {
             </div>
           </div>
           <p className="mt-2 text-xs text-slate-300">坚守 {formatOfflineDuration(state.offline.seconds)} · 最多结算 8 小时</p>
+          {(() => {
+            const cap = getOfflineCapProgress(state.offline.seconds);
+            return <div className="mt-2">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+                <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-teal-300" style={{ width: `${cap.percent}%` }} />
+              </div>
+              <div className="mt-1 text-[10px] font-bold text-slate-400">
+                {cap.capped ? '🏆 挂机金库已蓄满 100%！' : `挂机金库蓄能 ${cap.percent}%`}
+              </div>
+            </div>;
+          })()}
           <dl className="my-4 grid grid-cols-2 divide-x divide-white/10 rounded-xl bg-black/30 py-3 text-xs text-slate-300">
             <div><dt>获得金币</dt><dd className="mt-1 text-lg font-black text-amber-300">🪙 +{formatNum(state.offline.gold)}</dd></div>
             <div><dt>预计击杀丧尸</dt><dd className="mt-1 text-lg font-black text-cyan-200">{formatNum(state.offline.estimatedKills)} 只</dd></div>
