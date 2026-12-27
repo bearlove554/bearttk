@@ -9,7 +9,7 @@ import { getPrestigeBonuses } from '@/data/prestige';
 import { RELIC_DEFS } from '@/data/relics';
 import { RESONANCE_DEFS } from '@/data/resonances';
 import { activeSpec, SPECIALIZATIONS } from '@/data/specializations';
-import { SYNERGIES } from '@/data/synergies';
+import { getNextSynergyGoal, SYNERGIES } from '@/data/synergies';
 import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
 import { formatAffix, weaponLabel } from '@/data/weapons';
@@ -23,6 +23,7 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   const [copied, setCopied] = useState(false);
   const build = computeBuildBreakdown(state, now);
   const heroShares = computeHeroDpsShare(state, now);
+  const nextSynergy = getNextSynergyGoal(state.units);
   const sources = build.attackSources;
   const powerTier = evaluatePowerTier(dps);
   const tips = evaluateBuildTips({
@@ -139,6 +140,12 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
             <div className="h-full rounded-full" style={{ width: `${Math.max(3, Math.round(entry.share * 100))}%`, background: entry.color }} />
           </div>
         </div>)}
+      </div>
+    </div>}
+    {nextSynergy && <div className="mb-2.5 rounded-xl border border-amber-300/25 bg-amber-950/25 px-3 py-2 text-xs">
+      <div className="font-black text-amber-200">🤝 下一小队羁绊 · {nextSynergy.synergy.name}</div>
+      <div className="mt-0.5 text-[11px] text-slate-300">
+        还差 <b className="text-cyan-200">{nextSynergy.missingCount}/{nextSynergy.totalRequired}</b> 名干员{nextSynergy.synergy.minLevel > 1 ? `达到 Lv.${nextSynergy.synergy.minLevel}` : '解锁上阵'} · 激活后：{nextSynergy.synergy.description}
       </div>
     </div>}
     <details><summary>全队效果与技能冷却</summary>

@@ -51,7 +51,7 @@ import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } 
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
-import { SYNERGIES, activeSynergies, applyStatusDamage, synergyBonuses } from '../src/data/synergies';
+import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
@@ -6973,5 +6973,23 @@ describe('Z111 supply wheel transparent odds disclosure', () => {
     const probs = SUPPLY_WHEEL_PRIZES.map(p => getPrizeProbabilityPct(p));
     assert.isTrue(probs.every(p => p > 0 && p < 100));
     assert.equal(probs.reduce((a, b) => a + b, 0), 100);
+  });
+});
+
+describe('Z112 next squad synergy unlock tracker', () => {
+  test('reports the next unactivated synergy, missing hero count, and returns null when all are active', () => {
+    const start = getNextSynergyGoal(newGame().units);
+    assert.ok(start);
+    assert.equal(start!.synergy.id, 'suppression');
+    assert.equal(start!.missingCount, 1);
+
+    const allLv1 = Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 1)]));
+    const eliteGoal = getNextSynergyGoal(allLv1);
+    assert.ok(eliteGoal);
+    assert.equal(eliteGoal!.synergy.id, 'elite');
+    assert.equal(eliteGoal!.missingCount, 5);
+
+    const allLv25 = Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 25)]));
+    assert.isNull(getNextSynergyGoal(allLv25));
   });
 });

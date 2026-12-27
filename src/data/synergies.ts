@@ -48,3 +48,21 @@ export function applyStatusDamage(amount: number, target: { slowUntil: number; c
   return bonus && Math.max(target.slowUntil, target.chillUntil, target.burnUntil) > now
     ? Math.round(amount * (1 + bonus)) : amount;
 }
+
+export interface NextSynergyGoal {
+  synergy: Synergy;
+  missingCount: number;
+  totalRequired: number;
+}
+
+export function getNextSynergyGoal(units: SynergyUnits): NextSynergyGoal | null {
+  for (const synergy of SYNERGIES) {
+    const missing = synergy.unitIds.filter(
+      id => !(units[id]?.unlocked && units[id].level >= synergy.minLevel),
+    ).length;
+    if (missing > 0) {
+      return { synergy, missingCount: missing, totalRequired: synergy.unitIds.length };
+    }
+  }
+  return null;
+}
