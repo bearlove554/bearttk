@@ -25,6 +25,27 @@ export function filterWeaponsByRarity(weapons: readonly Weapon[], filter: Weapon
   return weapons.filter(w => w.rarity === filter);
 }
 
+export function getWeaponFilterCounts(weapons: readonly Weapon[]): Record<WeaponRarityFilter, number> {
+  const counts: Record<WeaponRarityFilter, number> = {
+    all: weapons.length,
+    legendary: 0,
+    epic: 0,
+    rare: 0,
+    ascendable: 0,
+  };
+  for (const w of weapons) {
+    if (w.rarity === 'legendary') counts.legendary++;
+    else if (w.rarity === 'epic') {
+      counts.epic++;
+      counts.ascendable++;
+    } else if (w.rarity === 'rare') {
+      counts.rare++;
+      counts.ascendable++;
+    }
+  }
+  return counts;
+}
+
 const RARITY_ORDER: Record<WeaponRarity, number> = {
   common: 1,
   rare: 2,

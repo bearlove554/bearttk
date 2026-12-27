@@ -13,7 +13,7 @@ import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/pow
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
 import { getNextStageWeather, getStageWeather, WEATHER_DEFS } from '../src/data/weather';
-import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
+import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId, recommendFormation } from '../src/data/formations';
 import {
@@ -8234,5 +8234,25 @@ describe('Z186 lowest completion pillar recommendation', () => {
       { label: '防区通关', done: 16, total: 16 },
       { label: '宝石插槽', done: 5, total: 5 },
     ]));
+  });
+});
+
+describe('Z187 weapon rarity filter counts', () => {
+  test('counts all, legendary, epic, rare and ascendable weapons accurately', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const list = [
+      { ...base, id: 'c1', rarity: 'common' as const },
+      { ...base, id: 'r1', rarity: 'rare' as const },
+      { ...base, id: 'r2', rarity: 'rare' as const },
+      { ...base, id: 'e1', rarity: 'epic' as const },
+      { ...base, id: 'l1', rarity: 'legendary' as const },
+    ];
+    assert.deepEqual(getWeaponFilterCounts(list), {
+      all: 5,
+      legendary: 1,
+      epic: 1,
+      rare: 2,
+      ascendable: 3,
+    });
   });
 });

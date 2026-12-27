@@ -65,7 +65,7 @@ import {
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
 import { getNextWeaponCodexGoal, getWeaponCodex, weaponKey } from '@/data/weaponCodex';
-import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
+import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemCraftAffordability, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
@@ -758,6 +758,7 @@ function WeaponArmory({ state, hero, selectHero }: {
   const [rarityFilter, setRarityFilter] = useState<WeaponRarityFilter>('all');
   const { equippedWeapons, weaponInventory } = state;
   const byHero = hero ? weaponInventory.filter(item => item.heroId === hero) : weaponInventory;
+  const filterCounts = getWeaponFilterCounts(byHero);
   const inventory = sortWeapons(filterWeaponsByRarity(byHero, rarityFilter), sortMode);
   const upgrades = new Set(UNIT_DEFS.filter(unit => hasWeaponUpgrade(state, unit.heroId)).map(unit => unit.heroId));
   const current = hero && equippedWeapons[hero];
@@ -868,12 +869,16 @@ function WeaponArmory({ state, hero, selectHero }: {
         </span>;
       })()}
       <span className="flex flex-wrap items-center gap-1" role="group" aria-label="武器筛选与排序">
-        {WEAPON_RARITY_FILTERS.map(f => <button key={f.id} type="button" aria-pressed={rarityFilter === f.id}
-          onClick={() => setRarityFilter(f.id)}
-          className={'rounded px-1.5 py-0.5 text-[10px] font-bold ' + (rarityFilter === f.id
-            ? 'bg-amber-300 text-amber-950' : 'bg-slate-800/80 text-slate-300')}>
-          {f.label}
-        </button>)}
+        {WEAPON_RARITY_FILTERS.map(f => {
+          const cnt = filterCounts[f.id];
+          return <button key={f.id} type="button" aria-pressed={rarityFilter === f.id}
+            onClick={() => setRarityFilter(f.id)}
+            className={'rounded px-1.5 py-0.5 text-[10px] font-bold ' + (rarityFilter === f.id
+              ? 'bg-amber-300 text-amber-950'
+              : cnt > 0 ? 'bg-slate-800/80 text-slate-300' : 'bg-slate-900/60 text-slate-500')}>
+            {f.label}{cnt > 0 ? `(${cnt})` : ''}
+          </button>;
+        })}
         {WEAPON_SORT_MODES.map(mode => <button key={mode.id} type="button" aria-pressed={sortMode === mode.id}
           onClick={() => setSortMode(mode.id)}
           className={'rounded px-1.5 py-0.5 text-[10px] font-bold ' + (sortMode === mode.id
