@@ -6503,3 +6503,19 @@ describe('Z82 daily free checklist tracker', () => {
     assert.equal(countPendingDailyTasks(getState(), today), 0);
   });
 });
+
+describe('Z83 runDailyRoutine one-tap free daily routine', () => {
+  test('claims supply, spins free wheel, and buys gold market offers without spending gems', () => {
+    setState({ gold: 500_000, gems: 50 });
+    const res = getState().runDailyRoutine();
+    assert.isAtLeast(res.activities, 1);
+    assert.isTrue(res.spunFreeWheel);
+    assert.equal(res.marketBought, 1);
+    assert.isTrue(getState().freeSpinUsed);
+    assert.isAtLeast(getState().gems, 50);
+
+    // Running a second time on the same day is a safe no-op
+    const second = getState().runDailyRoutine();
+    assert.deepEqual(second, { activities: 0, spunFreeWheel: false, marketBought: 0 });
+  });
+});

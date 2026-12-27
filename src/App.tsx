@@ -1441,9 +1441,11 @@ function DailyBounties({ state }: { state: TowerGameState }) {
       const checks = getDailyChecklist(state, localDateKey());
       const doneCount = checks.filter(c => c.done).length;
       return <div className="rounded-xl border border-cyan-300/25 bg-slate-950/70 p-2.5 text-xs">
-        <div className="mb-1.5 flex items-center justify-between font-black text-cyan-200">
-          <span>📋 今日必做清单</span>
-          <span className="tabular-nums">{doneCount}/{checks.length}</span>
+        <div className="mb-1.5 flex items-center justify-between gap-1 font-black text-cyan-200">
+          <span>📋 今日必做清单 ({doneCount}/{checks.length})</span>
+          <button type="button" className="defense-pill" disabled={doneCount >= checks.length || !!state.offline || !!state.trialCampaign}
+            title="一键领补给、抽免费转盘、扫黑市金币货（绝不消耗钻石）"
+            onClick={state.runDailyRoutine}>⚡ 一键办日课</button>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           {checks.map(item => <div key={item.id}

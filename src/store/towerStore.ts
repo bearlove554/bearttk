@@ -91,6 +91,7 @@ export interface TowerGameState extends Progress {
   refreshBounties: () => void;
   buyMarketOffer: (id: MarketOfferId) => boolean;
   buyAllGoldMarketOffers: () => number;
+  runDailyRoutine: () => { activities: number; spunFreeWheel: boolean; marketBought: number };
   spinSupplyWheel: (rng?: () => number) => (SupplyWheelPrize & { result: string }) | null;
   claimAllActivityRewards: () => ActivitySummary;
   claimBounty: (id: BountyId) => boolean;
@@ -874,6 +875,28 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       if (get().buyMarketOffer(offer.id)) bought++;
     }
     return bought;
+  },
+  runDailyRoutine: () => {
+    const state = get();
+    if (state.offline || state.trialCampaign) {
+      return { activities: 0, spunFreeWheel: false, marketBought: 0 };
+    }
+    state.checkInDailyStreak();
+    const activities = get().claimAllActivityRewards().claimedCount;
+    const cur = get();
+    const today = localDateKey();
+    let spunFreeWheel = false;
+    if (cur.wheelDate !== today || !cur.freeSpinUsed) {
+      spunFreeWheel = Boolean(cur.spinSupplyWheel());
+    }
+    const marketBought = get().buyAllGoldMarketOffers();
+    if (activities > 0 || spunFreeWheel || marketBought > 0) {
+      set({
+        toast: supplyToast(`📋 今日免费日课完成！领奖${activities}${spunFreeWheel ? ' · 免费转盘✓' : ''}${marketBought ? ` · 黑市×${marketBought}` : ''}`),
+      });
+      playSfx('level');
+    }
+    return { activities, spunFreeWheel, marketBought };
   },
   claimBounty: (id) => {
     get().refreshBounties();
