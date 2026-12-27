@@ -298,6 +298,30 @@ export function getEquippedGearSummary(equippedWeapons: EquippedWeapons): Equipp
   };
 }
 
+export interface ForgeAffordability {
+  weaponBoxes: number;
+  gemCrafts: number;
+  relicShardForges: number;
+  relicGemForges: number;
+}
+
+export function getForgeAffordability(
+  gems: number,
+  relicShards: number,
+  gemCraftShardCost = 2,
+  relicShardCost = 1,
+  relicGemCost = 15,
+): ForgeAffordability {
+  const safeGems = Math.max(0, Math.floor(gems) || 0);
+  const safeShards = Math.max(0, Math.floor(relicShards) || 0);
+  return {
+    weaponBoxes: Math.floor(safeGems / FORGE_COST),
+    gemCrafts: gemCraftShardCost > 0 ? Math.floor(safeShards / gemCraftShardCost) : 0,
+    relicShardForges: relicShardCost > 0 ? Math.floor(safeShards / relicShardCost) : 0,
+    relicGemForges: relicGemCost > 0 ? Math.floor(safeGems / relicGemCost) : 0,
+  };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

@@ -55,7 +55,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getEquippedGearSummary, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -777,7 +777,8 @@ function WeaponArmory({ state, hero, selectHero }: {
           ♻️ 分解未锁定{salvage.count > 0 ? ` (${salvage.count}件 · +${formatNum(salvage.gold)}金${salvage.shards ? ` +${salvage.shards}◆` : ''})` : ''}
         </button>;
       })()}
-      <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST} title="随机锻造一件稀有或更高品质的武器"
+      <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST}
+        title={`随机锻造一件稀有或更高品质的武器（当前钻石最多可锻 ${getForgeAffordability(state.gems, state.relicShards).weaponBoxes} 次）`}
         onClick={() => { state.forgeWeapon(); selectHero(null); }}>🎲 锻造武器箱 ({FORGE_COST} 💎)</button>
       <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST * 5} title="一次连续锻造 5 件稀有或更高品质武器"
         onClick={() => { state.forgeWeaponBatch(5); selectHero(null); }}>🎲 五连锻造 ({FORGE_COST * 5} 💎)</button>

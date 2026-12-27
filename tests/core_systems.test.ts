@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getEquippedGearSummary, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -7805,5 +7805,21 @@ describe('Z161 daily boss bounty status & stages-until-unlock tracker', () => {
 
     const claimed = getDailyBossBountyStatus({ bossBountyDate: today, bossBountyKills: 1, bossBountyClaimed: true, highestStageIndex: target.stageIndex }, today);
     assert.equal(claimed.status, 'claimed');
+  });
+});
+
+describe('Z162 forge affordability calculator', () => {
+  test('computes affordable counts for weapon boxes, gem crafts and relic forges', () => {
+    assert.deepEqual(getForgeAffordability(0, 0), {
+      weaponBoxes: 0,
+      gemCrafts: 0,
+      relicShardForges: 0,
+      relicGemForges: 0,
+    });
+    const aff = getForgeAffordability(FORGE_COST * 5 + 3, 7);
+    assert.equal(aff.weaponBoxes, 5);
+    assert.equal(aff.gemCrafts, 3);
+    assert.equal(aff.relicShardForges, 7);
+    assert.equal(aff.relicGemForges, Math.floor((FORGE_COST * 5 + 3) / 15));
   });
 });
