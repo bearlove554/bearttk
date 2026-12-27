@@ -107,6 +107,7 @@ export interface TowerGameState extends Progress {
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem') => boolean;
   enhanceWeapon: (weaponId: string) => boolean;
   equipWeapon: (id: string) => boolean;
+  toggleWeaponLock: (weaponId: string) => boolean;
   salvageWeapon: (id: string) => boolean;
   autoEquipBestWeapons: () => boolean;
   salvageUnusedWeapons: () => boolean;
@@ -651,10 +652,23 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  toggleWeaponLock: weaponId => {
+    const state = get();
+    const weapon = findWeapon(state, weaponId);
+    if (state.offline || !weapon) return false;
+    set(replaceWeapon(state, { ...weapon, locked: !weapon.locked }));
+    return true;
+  },
+
   salvageWeapon: id => {
     const state = get();
-    const item = state.weaponInventory.find(weapon => weapon.id === id);
+    const item = findWeapon(state, id);
     if (state.offline || !item) return false;
+    if (item.locked) {
+      set({ toast: supplyToast('🔒 该武器已锁定，请先解锁后再分解') });
+      return false;
+    }
+    if (state.equippedWeapons[item.heroId] === item) return false;
     set({ weaponInventory: state.weaponInventory.filter(weapon => weapon !== item),
       ...salvageRewards(state, [item], `已分解 ${item.name}`) });
     playSfx('coin');
@@ -663,9 +677,10 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   salvageUnusedWeapons: () => {
     const state = get();
-    const items = state.weaponInventory;
+    const items = state.weaponInventory.filter(item => !item.locked);
     if (state.offline || !items.length) return false;
-    set({ weaponInventory: [], ...salvageRewards(state, items, `已分解 ${items.length} 件闲置武器`) });
+    set({ weaponInventory: state.weaponInventory.filter(item => item.locked),
+      ...salvageRewards(state, items, `已分解 ${items.length} 件闲置武器`) });
     playSfx('coin');
     return true;
   },

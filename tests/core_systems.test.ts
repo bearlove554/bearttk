@@ -29,7 +29,7 @@ import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../s
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue,
-  MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost,
+  MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
@@ -1309,6 +1309,83 @@ describe('exclusive weapons', () => {
   const item = (id: string, minRarity: WeaponRarity, heroId: Weapon['heroId'] = 'laosi') =>
     ({ ...rollWeapon({ minRarity, heroId, rng: () => 0 }), id });
 
+  test('power delta compares enhanced scores, including ties and empty slots', () => {
+    const base = item('base', 'rare');
+    const better = { ...base, id: 'better', enhanceLevel: 5 };
+    const delta = weaponPowerScore(better) - weaponPowerScore(base);
+    assert.isAbove(delta, 0);
+    assert.deepEqual(weaponPowerDelta(better, base), { delta, isUpgrade: true, isNewSlot: false });
+    assert.deepEqual(weaponPowerDelta(base, better), { delta: -delta, isUpgrade: false, isNewSlot: false });
+    assert.deepEqual(weaponPowerDelta(base, base), { delta: 0, isUpgrade: false, isNewSlot: false });
+    assert.deepEqual(weaponPowerDelta(base, undefined), { delta: weaponPowerScore(base), isUpgrade: true, isNewSlot: true });
+  });
+
+  test('legacy weapons toggle protection in either slot and persist through swaps and imports', () => {
+    const legacy = item('legacy', 'legendary');
+    const spare = item('spare', 'rare');
+    delete legacy.locked;
+    const restored = importGame(exportGame({ ...newGame(), weaponInventory: [legacy, spare] }));
+    assert.ok(restored);
+    setState(restored);
+    const { toggleWeaponLock, equipWeapon, salvageWeapon } = getState();
+    assert.isFalse(toggleWeaponLock('unknown'));
+    assert.isTrue(toggleWeaponLock(legacy.id));
+    assert.isTrue(loadGame().weaponInventory[0].locked);
+    assert.isTrue(equipWeapon(legacy.id));
+    assert.isTrue(loadGame().equippedWeapons.laosi?.locked);
+    assert.isTrue(toggleWeaponLock(legacy.id));
+    assert.isFalse(loadGame().equippedWeapons.laosi?.locked);
+    assert.isFalse(salvageWeapon(legacy.id));
+    assert.isTrue(toggleWeaponLock(legacy.id));
+    assert.isTrue(equipWeapon(spare.id));
+    assert.isTrue(importGame(exportGame(getState()))?.weaponInventory[0].locked);
+    const { gold, relicShards } = getState();
+    assert.isFalse(salvageWeapon(legacy.id));
+    assert.equal(getState().toast?.message, '🔒 该武器已锁定，请先解锁后再分解');
+    assert.deepEqual([getState().gold, getState().relicShards], [gold, relicShards]);
+    assert.isTrue(toggleWeaponLock(legacy.id));
+    assert.isTrue(salvageWeapon(legacy.id));
+    assert.isEmpty(loadGame().weaponInventory);
+    const invalid = JSON.parse(exportGame(restored));
+    invalid.weaponInventory[0].locked = 'false';
+    assert.isNull(importGame(JSON.stringify(invalid)));
+  });
+
+  test('bulk salvage keeps all locks and pays only for unlocked weapons', () => {
+    const keep = ['first', 'second'].map(id => ({ ...item(id, 'legendary'), locked: true }));
+    const spare = item('spare', 'epic');
+    setState({ weaponInventory: [keep[0], spare, keep[1]] });
+    const { gold, relicShards, salvageUnusedWeapons } = getState();
+    assert.isTrue(salvageUnusedWeapons());
+    assert.deepEqual(loadGame().weaponInventory, keep);
+    assert.equal(getState().gold, gold + salvageValue(spare).gold);
+    assert.equal(getState().relicShards, relicShards + salvageValue(spare).shards);
+    const before = getState();
+    assert.isFalse(salvageUnusedWeapons());
+    assert.strictEqual(getState(), before);
+  });
+
+  test('overflow salvages the weakest unlocked weapon, or incoming loot when every slot is locked', () => {
+    const locked = { ...item('locked', 'common'), locked: true };
+    const weakest = item('weakest', 'rare');
+    const others = Array.from({ length: WEAPON_CAPACITY - 2 }, (_, index) => item(`strong-${index}`, 'epic'));
+    setState({ weaponInventory: [locked, weakest, ...others], gems: FORGE_COST * 2 });
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    const { gold, relicShards, forgeWeapon } = getState();
+    assert.isTrue(forgeWeapon());
+    assert.lengthOf(getState().weaponInventory, WEAPON_CAPACITY);
+    assert.deepEqual(getState().weaponInventory.slice(1), [locked, ...others]);
+    assert.equal(getState().gold, gold + salvageValue(weakest).gold);
+    assert.equal(getState().relicShards, relicShards);
+    const full = getState().weaponInventory.map(weapon => ({ ...weapon, locked: true }));
+    setState({ weaponInventory: full });
+    random.mockReturnValue(0);
+    const before = getState().gold;
+    assert.isTrue(forgeWeapon());
+    assert.deepEqual(loadGame().weaponInventory, full);
+    assert.equal(getState().gold, before + salvageValue(item('incoming', 'rare')).gold);
+  });
+
   test('enhances a legacy weapon through +10, paying and saving each step without compounding rolls', () => {
     const rifle: Weapon = { ...item('old', 'legendary'), affixes: [
       { type: 'atkPct', value: 20 }, { type: 'fireRatePct', value: 16 }, { type: 'goldPct', value: 7 },
@@ -1735,7 +1812,7 @@ describe('commander career', () => {
     const stats = newGame();
     const initial = formatBattleReport(stats);
     assert.include(initial, '激活羁绊：0 组');
-    assert.include(initial, '成就：0/12');
+    assert.include(initial, `成就：0/${ACHIEVEMENT_DEFS.length}`);
     assert.notInclude(initial, '军功勋章');
     Object.assign(stats, { highestStageIndex: lastStage, bestEndlessWave: 51, totalKills: 12345, prestigeMedals: 7,
       bossKills: 27, maxComboRecord: 108, claimedAchievements: ['kills-100', 'boss-1'] });
@@ -1746,7 +1823,7 @@ describe('commander career', () => {
     assert.include(report, `图鉴收藏：${getCollectionMastery(stats).percent}%`);
     assert.include(report, '军功勋章：7 枚');
     for (const text of ['无限传奇', '最高防区：4-4', '无尽纪录：51 波', '累计击杀：12345', '首领击杀：27',
-      '最高连杀：108', '激活羁绊：1 组', '火力压制', '遗物总等级：7', '成就：2/12']) assert.include(report, text);
+      '最高连杀：108', '激活羁绊：1 组', '火力压制', '遗物总等级：7', `成就：2/${ACHIEVEMENT_DEFS.length}`]) assert.include(report, text);
     assert.notInclude(report, '冰火交响');
     assert.notInclude(report, 'savedAt');
   });
@@ -2843,34 +2920,37 @@ describe('relics and boss codex', () => {
 
 describe('collection mastery', () => {
   const thresholds = [20, 40, 60, 80, 100];
+  const total = UNIT_DEFS.length + FACILITY_DEFS.length + RELIC_DEFS.length + BOSS_DEFS.length
+    + STORY_COMICS.length + ACHIEVEMENT_DEFS.length;
+  const percentage = (count: number) => Math.floor(100 * count / total);
 
   test('an empty collection starts at zero; a fresh game has the starter and the unseen intro', () => {
     const empty = newGame();
     empty.highestStageIndex = -1;
     for (const { id } of UNIT_DEFS) empty.units[id] = unitAtLevel(id, 0);
     const mastery = getCollectionMastery(empty);
-    assert.deepEqual([mastery.collected, mastery.total, mastery.percent, mastery.attackPercent], [0, 35, 0, 0]);
+    assert.deepEqual([mastery.collected, mastery.total, mastery.percent, mastery.attackPercent], [0, total, 0, 0]);
     assert.isTrue(mastery.tiers.every(tier => !tier.claimed && !tier.claimable));
     const fresh = getCollectionMastery(getState());
-    assert.deepEqual([fresh.collected, fresh.total, fresh.percent], [2, 35, 5]);
+    assert.deepEqual([fresh.collected, fresh.total, fresh.percent], [2, total, percentage(2)]);
     assert.deepEqual(getState().seenStoryIds, []);
   });
 
   test('counts distinct unlocks, first defeats and claimed achievements at the 20% boundary', () => {
     const progress = newGame();
     progress.units[UNIT_DEFS[1].id] = unitAtLevel(UNIT_DEFS[1].id, 10);
-    progress.facilityLevels.teslaGrid = 3;
+    progress.facilityLevels = { teslaGrid: 3, sentryTurret: 1, repairDrone: 1 };
     progress.relicLevels.star = 2;
     progress.bossDefeatCounts.ch1 = 5;
     progress.encounteredBosses = ['ch1', 'ch2'];
     progress.totalKills = 100;
     setState(progress);
     const before = getCollectionMastery(getState());
-    assert.deepEqual([before.collected, before.percent, before.tiers[0].claimable], [6, 17, false]);
+    assert.deepEqual([before.collected, before.percent, before.tiers[0].claimable], [8, percentage(8), false]);
     assert.isFalse(getState().claimMasteryTier(20));
     assert.isTrue(getState().claimAchievement('kills-100'));
     const ready = getCollectionMastery(getState());
-    assert.deepEqual([ready.collected, ready.percent, ready.attackPercent], [7, 20, 0]);
+    assert.deepEqual([ready.collected, ready.percent, ready.attackPercent], [9, percentage(9), 0]);
     assert.deepEqual(ready.tiers.filter(tier => tier.claimable).map(tier => tier.percent), [20]);
     const { gems, relicShards, claimMasteryTier } = getState();
     assert.isFalse(claimMasteryTier(40));
@@ -2885,7 +2965,7 @@ describe('collection mastery', () => {
     assert.equal(getCollectionMastery(getState()).attackPercent, 5);
   });
 
-  test('the ending completes all 35 entries and each tier pays its advertised reward only once', () => {
+  test('the ending completes all entries and each tier pays its advertised reward only once', () => {
     const progress = newGame();
     for (const { id } of UNIT_DEFS) progress.units[id] = unitAtLevel(id, 1);
     for (const { id } of FACILITY_DEFS) progress.facilityLevels[id] = 1;
@@ -2894,11 +2974,11 @@ describe('collection mastery', () => {
     progress.claimedAchievements = ACHIEVEMENT_DEFS.map(def => def.id);
     progress.highestStageIndex = lastStage;
     setState(progress);
-    assert.equal(getCollectionMastery(getState()).collected, 34);
+    assert.equal(getCollectionMastery(getState()).collected, total - 1);
     assert.isFalse(getState().claimMasteryTier(100));
     setState({ endlessUnlocked: true });
     const full = getCollectionMastery(getState());
-    assert.deepEqual([full.collected, full.total, full.percent, full.attackPercent], [35, 35, 100, 0]);
+    assert.deepEqual([full.collected, full.total, full.percent, full.attackPercent], [total, total, 100, 0]);
     assert.deepEqual(full.tiers.map(tier => tier.percent), thresholds);
     const baseDps = getState().getTotalDps();
     for (const { percent, gems, shards, claimed, claimable } of full.tiers) {
@@ -3228,12 +3308,16 @@ describe('daily bounties', () => {
 });
 
 describe('daily supply and achievements', () => {
-  test('all twelve achievements reject early claims, pay exactly once, and persist', () => {
-    assert.lengthOf(ACHIEVEMENT_DEFS, 12);
+  test('all achievements reject early claims, pay exactly once, and persist', () => {
+    assert.equal(new Set(ACHIEVEMENT_DEFS.map(def => def.id)).size, ACHIEVEMENT_DEFS.length);
     for (const def of ACHIEVEMENT_DEFS) {
       const progress = (value: number) => {
         if (def.metric === 'unlockedUnitsCount') {
           setState({ units: Object.fromEntries(UNIT_DEFS.map(({ id }, index) => [id, unitAtLevel(id, Number(index < value))])) });
+        } else if (def.metric === 'maxWeaponEnhance') {
+          setState({ weaponInventory: [{ ...rollWeapon({ rng: () => 0 }), enhanceLevel: value }] });
+        } else if (def.metric === 'facilityTotal') {
+          setState({ facilityLevels: { teslaGrid: 4, sentryTurret: 3, repairDrone: value - 7 } });
         } else setState({ [def.metric]: value });
         assert.equal(achievementProgress(getState(), def), value);
       };
@@ -3246,6 +3330,52 @@ describe('daily supply and achievements', () => {
       assert.equal(getState().gems, gems + def.gems);
     }
     assert.deepEqual(loadGame().claimedAchievements, ACHIEVEMENT_DEFS.map(def => def.id));
+  });
+
+  test('Z29 credits legacy career records, equipped enhancements and combined facility levels without replaying old rewards', () => {
+    const endgame = [
+      ['elite-hunter', 15, 12], ['weapon-forger', 5, 15], ['trial-ace', 50_000, 15],
+      ['ultimate-master', 10, 12], ['facility-engineer', 10, 12], ['prestige-veteran', 1, 20],
+    ] as const;
+    const claimedAchievements = ACHIEVEMENT_DEFS.slice(0, -endgame.length).map(def => def.id);
+    const legacy = JSON.parse(exportGame({ ...newGame(), claimedAchievements, eliteKills: 15, totalKills: 10_000,
+      bestTrialDamage: 50_000, ultimateCasts: 10, prestigeCount: 1,
+      facilityLevels: { teslaGrid: 2, sentryTurret: 3, repairDrone: 5 },
+      equippedWeapons: { laosi: { ...rollWeapon({ heroId: 'laosi', rng: () => 0 }), enhanceLevel: 5 } },
+      weaponInventory: [{ ...rollWeapon({ rng: () => 0.3 }), enhanceLevel: 3 }],
+    }));
+    delete legacy.equippedWeapons.laosi.locked;
+    const restored = importGame(JSON.stringify(legacy));
+    assert.ok(restored);
+    setState(restored);
+    assert.isFalse(getState().claimAchievement('kills-100'));
+    for (const [id, target, reward] of endgame) {
+      const def = ACHIEVEMENT_DEFS.find(entry => entry.id === id);
+      assert.ok(def);
+      assert.equal(def.target, target);
+      assert.equal(achievementProgress(getState(), def), target);
+      const { gems, claimAchievement } = getState();
+      assert.isTrue(claimAchievement(id));
+      assert.isFalse(claimAchievement(id));
+      assert.equal(getState().gems, gems + reward);
+    }
+    const saved = loadGame();
+    assert.lengthOf(saved.claimedAchievements, ACHIEVEMENT_DEFS.length);
+    assert.include(formatBattleReport(saved), `成就：${ACHIEVEMENT_DEFS.length}/${ACHIEVEMENT_DEFS.length}`);
+    assert.deepEqual(getCollectionMastery(saved).pillars.find(pillar => pillar.name === '成就'),
+      { name: '成就', collected: ACHIEVEMENT_DEFS.length, total: ACHIEVEMENT_DEFS.length });
+  });
+
+  test('trial ace requires one completed 50,000 damage trial, not cumulative or in-flight damage', () => {
+    const { startDpsTrial, addTrialDamage, tickDpsTrial, exitDpsTrial, claimAchievement } = getState();
+    for (const damage of [30_000, 25_000, 50_000]) {
+      assert.isTrue(startDpsTrial());
+      addTrialDamage(damage, 'rifleman');
+      assert.isFalse(claimAchievement('trial-ace'));
+      tickDpsTrial(DPS_TRIAL_DURATION_SEC);
+      exitDpsTrial();
+      assert.equal(claimAchievement('trial-ace'), damage === 50_000);
+    }
   });
 
   test('allows one supply per local day and stops after day seven', () => {

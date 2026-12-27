@@ -15,7 +15,8 @@ export interface AchievementDef {
   name: string;
   description: string;
   badge: { unlocked: string; locked: string };
-  metric: 'totalKills' | 'wallLevel' | 'unlockedUnitsCount' | 'bossKills' | 'highestStageIndex';
+  metric: 'totalKills' | 'wallLevel' | 'unlockedUnitsCount' | 'bossKills' | 'highestStageIndex'
+    | 'eliteKills' | 'maxWeaponEnhance' | 'bestTrialDamage' | 'ultimateCasts' | 'facilityTotal' | 'prestigeCount';
   target: number;
   gems: number;
 }
@@ -50,6 +51,18 @@ export const ACHIEVEMENT_DEFS: AchievementDef[] = [
     badge: badge('clear-barbarian', 'Be5J7c3M', 'DIhusUnb') },
   { id: 'stage-16', name: '极寒前线', description: '解锁第 16 关（冰封水坝 4-4）', metric: 'highestStageIndex', target: 15, gems: 18,
     badge: badge('chapter-4', 'nEUiHosM', 'BQUb6FY9') },
+  { id: 'elite-hunter', name: '精英猎手', description: '累计击败 15 名变异精英', metric: 'eliteKills', target: 15, gems: 12,
+    badge: badge('clear-rogue', '88w6TL1T', '85DJKPhE') },
+  { id: 'weapon-forger', name: '锻造大师', description: '将任意专属武器强化至 +5', metric: 'maxWeaponEnhance', target: 5, gems: 15,
+    badge: badge('clear-barbarian', 'Be5J7c3M', 'DIhusUnb') },
+  { id: 'trial-ace', name: '试炼王牌', description: '60 秒极限火力试炼单局伤害达到 50,000', metric: 'bestTrialDamage', target: 50_000, gems: 15,
+    badge: badge('burst-20', 'Bv4xyMao', 'C_GzF1qy') },
+  { id: 'ultimate-master', name: '合击宗师', description: '累计释放 10 次五雄终极合击', metric: 'ultimateCasts', target: 10, gems: 12,
+    badge: badge('clear-mage', 'BIWXikns', 'Bjo7uQ7B') },
+  { id: 'facility-engineer', name: '城防工程师', description: '城防改装总等级达到 10 级', metric: 'facilityTotal', target: 10, gems: 12,
+    badge: badge('clear-druid', 'BPwnR1bS', 'uxuco-KM') },
+  { id: 'prestige-veteran', name: '百战老兵', description: '完成 1 次战术重部署转生', metric: 'prestigeCount', target: 1, gems: 20,
+    badge: badge('chapter-5', '78TTSCBe', 'CYyBj338') },
 ];
 
 export function localDateKey(date = new Date()): string {
@@ -65,6 +78,10 @@ export function canClaimSupply(state: Pick<Progress, 'claimedSupplyDays' | 'last
 
 export function achievementProgress(state: Progress, def: AchievementDef): number {
   if (def.metric === 'unlockedUnitsCount') return Object.values(state.units).filter(unit => unit.unlocked).length;
+  if (def.metric === 'maxWeaponEnhance') {
+    return Math.max(0, ...[...state.weaponInventory, ...Object.values(state.equippedWeapons)].map(item => item?.enhanceLevel ?? 0));
+  }
+  if (def.metric === 'facilityTotal') return Object.values(state.facilityLevels).reduce((total, level) => total + level, 0);
   return state[def.metric];
 }
 

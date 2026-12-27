@@ -40,6 +40,7 @@ export interface WeaponItem {
   rarity: WeaponRarity;
   rollProgress?: number;
   enhanceLevel?: number;
+  locked?: boolean;
   affixes: WeaponAffix[];
 }
 export type Weapon = WeaponItem;
@@ -108,6 +109,11 @@ export function weaponPowerScore(weapon: Weapon) {
     score + 100 * getEnhancedAffixValue(affix, weapon.enhanceLevel) / affixDefs[affix.type].base, 0));
 }
 
+export function weaponPowerDelta(candidate: Weapon, equipped?: Weapon | null) {
+  const delta = weaponPowerScore(candidate) - (equipped ? weaponPowerScore(equipped) : 0);
+  return { delta, isUpgrade: delta > 0, isNewSlot: !equipped };
+}
+
 export function salvageValue(weapon: Weapon) {
   const { rarity, enhanceLevel = 0 } = weapon;
   let invested = 0;
@@ -138,7 +144,9 @@ export function addWeapon({ equippedWeapons, weaponInventory }: Armory, weapon: 
   const inventory = [{ ...weapon, id }, ...weaponInventory];
   let salvaged: Weapon | undefined;
   if (inventory.length > WEAPON_CAPACITY) {
-    const weakest = inventory.reduce((worst, item) => weaponPowerScore(item) <= weaponPowerScore(worst) ? item : worst);
+    const weakest = inventory.reduce<Weapon | undefined>((worst, item) =>
+      !item.locked && (!worst || weaponPowerScore(item) <= weaponPowerScore(worst)) ? item : worst, undefined);
+    if (!weakest) return { weaponInventory, salvaged };
     [salvaged] = inventory.splice(inventory.indexOf(weakest), 1);
   }
   return { weaponInventory: inventory, salvaged };
@@ -160,6 +168,7 @@ export function autoEquipBestWeapons({ equippedWeapons, weaponInventory }: Armor
 
 export function salvageUnusedWeapons(weapons: Weapon[]) {
   return weapons.reduce((total, weapon) => {
+    if (weapon.locked) return total;
     const { gold, shards } = salvageValue(weapon);
     return { gold: total.gold + gold, shards: total.shards + shards };
   }, { gold: 0, shards: 0 });
@@ -167,8 +176,9 @@ export function salvageUnusedWeapons(weapons: Weapon[]) {
 
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
-  const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, affixes } = item as Weapon;
+  const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;
   return typeof id === 'string' && id.length > 0 && heroes.includes(heroId) && rarities.includes(rarity)
+    && typeof locked === 'boolean'
     && Number.isInteger(enhanceLevel) && enhanceLevel >= 0 && enhanceLevel <= MAX_WEAPON_ENHANCE
     && (rollProgress === undefined || (Number.isFinite(rollProgress) && rollProgress >= 0 && rollProgress <= 1))
     && name === names[heroId][rarities.indexOf(rarity)] && Array.isArray(affixes)

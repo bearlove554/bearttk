@@ -724,6 +724,22 @@ button:enabled:active { transform: scale(.96); }
   border-radius: 5px 10px 10px 5px;
 }
 .weapon-card h3 { font-size: clamp(12px, 3.2cqw, 14px); }
+.weapon-card .weapon-lock {
+  flex: 0 0 32px;
+  border: 1px solid #496079;
+  background: #122135;
+  font-size: 15px;
+}
+.weapon-lock[aria-pressed=true] { border-color: #edb254; background: #463321; }
+.weapon-delta {
+  padding: 1px 5px;
+  border-radius: 5px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: #b3c2d6;
+  background: #142235;
+}
+.weapon-delta[data-upgrade=true] { color: #6ee7b7; background: #0c3e38; }
 .weapon-grade { font-size: 10px; padding: 0 4px; border: 1px solid; border-radius: 4px; background: #111927; }
 .weapon-affixes { display: flex; flex-wrap: wrap; gap: 3px; }
 .weapon-affixes span { padding: 2px 5px; border-radius: 4px; color: #d1e6fa; background: #0e1a2aab; font-size: 11px; }

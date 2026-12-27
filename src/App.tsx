@@ -41,7 +41,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponLabel, weaponPowerScore, type Weapon,
+  MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponLabel, weaponPowerDelta, weaponPowerScore, type Weapon,
 } from '@/data/weapons';
 import { exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
@@ -346,9 +346,7 @@ function WeaponName({ weapon }: { weapon: Weapon }) {
 
 function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState; weapon: Weapon; equipped?: boolean }) {
   const rarity = WEAPON_RARITIES[weapon.rarity];
-  const current = state.equippedWeapons[weapon.heroId];
-  const score = weaponPowerScore(weapon);
-  const difference = current ? score - weaponPowerScore(current) : 0;
+  const { delta, isUpgrade, isNewSlot } = weaponPowerDelta(weapon, state.equippedWeapons[weapon.heroId]);
   const { gold, shards } = salvageValue(weapon);
   const cost = weaponEnhanceCost(weapon);
   const maxed = (weapon.enhanceLevel ?? 0) >= MAX_WEAPON_ENHANCE;
@@ -357,16 +355,21 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
   return <article className="weapon-card" style={{ borderLeftColor: rarity.color }}>
     {equipped && <img className="size-10 rounded-lg object-cover" src={heroPortrait(weapon.heroId)} alt="" />}
     <div className="min-w-0 flex-1">
-      <h3 className="flex flex-wrap items-center gap-x-1.5 font-black" style={{ color: rarity.color }}>
-        <span className="weapon-grade">{rarity.label}</span>
-        <WeaponName weapon={weapon} />
-        <span className="text-[11px] text-slate-300">{heroNames[weapon.heroId]}</span>
-      </h3>
-      <div className="my-1 flex items-center gap-2 text-[11px] font-bold">
-        <span className="text-amber-200">评分 {score}</span>
-        {equipped ? <span className="text-teal-200">✓ 已装备</span> : !current ? <span className="text-teal-200">空槽</span>
-          : <span className={difference > 0 ? 'text-teal-200' : difference < 0 ? 'text-rose-300' : 'text-slate-400'}>
-            {difference > 0 ? `▲ ${difference}` : difference < 0 ? `▼ ${-difference}` : '同分'}
+      <div className="flex items-start justify-between gap-1">
+        <h3 className="flex flex-wrap items-center gap-x-1.5 font-black" style={{ color: rarity.color }}>
+          <span className="weapon-grade">{rarity.label}</span>
+          <WeaponName weapon={weapon} />
+          <span className="text-[11px] text-slate-300">{heroNames[weapon.heroId]}</span>
+        </h3>
+        <button className="weapon-lock" aria-pressed={!!weapon.locked}
+          aria-label={`${weapon.locked ? '解锁' : '锁定'} ${weaponLabel(weapon)}`}
+          onClick={() => state.toggleWeaponLock(weapon.id)}>{weapon.locked ? '🔒' : '🔓'}</button>
+      </div>
+      <div className="my-1 flex flex-wrap items-center gap-1 text-[11px] font-bold">
+        <span className="text-amber-200">评分 {weaponPowerScore(weapon)}</span>
+        {equipped ? <span className="text-teal-200">✓ 已装备</span>
+          : <span className="weapon-delta" data-upgrade={isUpgrade}>
+            {isNewSlot ? '✨ 新槽位' : isUpgrade ? `▲ +${delta}` : delta < 0 ? `▼ ${delta}` : '同分'}
           </span>}
       </div>
       <div className="weapon-affixes">{weapon.affixes.map(affix => <span key={affix.type}>{formatAffix(affix, weapon.enhanceLevel)}</span>)}</div>
@@ -395,7 +398,7 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
 
 function hasWeaponUpgrade(state: TowerGameState, hero: HeroId) {
   const current = state.equippedWeapons[hero];
-  return state.weaponInventory.some(item => item.heroId === hero && (!current || weaponPowerScore(item) > weaponPowerScore(current)));
+  return state.weaponInventory.some(item => item.heroId === hero && weaponPowerDelta(item, current).isUpgrade);
 }
 
 function WeaponArmory({ state, hero, selectHero }: {
@@ -419,12 +422,12 @@ function WeaponArmory({ state, hero, selectHero }: {
     </div>
     <div className="weapon-tools">
       <button className="weapon-auto" disabled={!upgrades.size} onClick={state.autoEquipBestWeapons}>⚡ 一键最强换装</button>
-      <button className="weapon-salvage" disabled={!weaponInventory.length}
-        onClick={state.salvageUnusedWeapons}>♻️ 分解闲置装备</button>
+      <button className="weapon-salvage" disabled={!weaponInventory.some(item => !item.locked)}
+        onClick={state.salvageUnusedWeapons}>♻️ 分解未锁定装备</button>
       <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST} title="随机锻造一件稀有或更高品质的武器"
         onClick={() => { state.forgeWeapon(); selectHero(null); }}>🎲 锻造武器箱 ({FORGE_COST} 💎)</button>
     </div>
-    {weaponInventory.length >= WEAPON_CAPACITY && <p className="text-center text-[11px] text-amber-200">背包已满 · 再获得武器将自动分解评分最低的一件</p>}
+    {weaponInventory.length >= WEAPON_CAPACITY && <p className="text-center text-[11px] text-amber-200">背包已满 · 自动分解评分最低的未锁定武器（含新武器）</p>}
     <div className="weapon-slots" role="group" aria-label="按英雄筛选武器">
       <button aria-pressed={!hero} onClick={() => selectHero(null)}>
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -983,8 +986,8 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
   const [page, setPage] = useState<typeof activityPages[number] | null>(null);
   const supplyReady = canClaimSupply(state, today);
   const achievements = ACHIEVEMENT_DEFS.map((def) => {
-    const progress = achievementProgress(state, def);
     const claimed = state.claimedAchievements.includes(def.id);
+    const progress = claimed ? def.target : achievementProgress(state, def);
     return { def, progress, claimed, ready: !claimed && progress >= def.target };
   });
   const achievementReady = achievements.some((item) => item.ready);
