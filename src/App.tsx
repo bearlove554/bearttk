@@ -67,7 +67,7 @@ import {
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
-import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
+import { BGM_MODES, getBgmModeLabel, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket';
 import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
@@ -1234,7 +1234,12 @@ function Settings({ state }: { state: TowerGameState }) {
         </div>
         <VolumeControls state={state} />
         <div className="mt-3 text-xs font-bold" role="group" aria-label="战地曲目点唱机">
-          🎵 战地曲目点唱机
+          <div className="flex items-center justify-between gap-2">
+            <span>🎵 战地曲目点唱机</span>
+            <small className="font-normal text-cyan-200/85">
+              {getBgmModeLabel(Math.floor(state.stageIndex / 4) + 1, state.bgmTrackMode)}
+            </small>
+          </div>
           <div className="jukebox">
             {BGM_MODES.map(([mode, name]) => <button key={mode} aria-pressed={state.bgmTrackMode === mode}
               onClick={() => state.setSettings({ bgmTrackMode: mode })}>{name}</button>)}

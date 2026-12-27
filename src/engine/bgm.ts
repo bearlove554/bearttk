@@ -8,6 +8,16 @@ export function resolveBgmTrack(chapter: number, mode: BgmTrackMode = 'auto') {
   return chapters[mode === 'auto' ? chapter - 1 : mode];
 }
 
+export function getBgmModeLabel(chapter: number, mode: BgmTrackMode = 'auto'): string {
+  const safeChapter = Math.min(4, Math.max(1, Math.floor(chapter) || 1));
+  if (mode === 'auto') {
+    const activeName = BGM_MODES.find(([m]) => m === safeChapter - 1)?.[1] ?? '老城夜幕';
+    return `跟随章节 · ${activeName}`;
+  }
+  const lockedName = BGM_MODES.find(([m]) => m === mode)?.[1] ?? '老城夜幕';
+  return `锁定曲目 · ${lockedName}`;
+}
+
 const gestures = ['pointerdown', 'touchend', 'keydown'];
 let current: { track: string; player: HTMLAudioElement; volume: number } | undefined;
 let outgoing: HTMLAudioElement | undefined;

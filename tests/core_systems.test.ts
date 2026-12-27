@@ -70,6 +70,7 @@ import {
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
+import { getBgmModeLabel } from '../src/engine/bgm';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
@@ -7650,5 +7651,14 @@ describe('Z150 v7.0 Legendary Commander milestone integration suite', () => {
     assert.isNotNull(getNextPrestigeMedalHint(getState()));
     assert.isNotNull(getNextSkillRune('missile', 1));
     assert.equal(formatRewardBadge(12), '9+');
+  });
+});
+
+describe('Z151 jukebox active BGM track label', () => {
+  test('resolves active chapter track in auto mode and locked track name otherwise', () => {
+    assert.equal(getBgmModeLabel(1, 'auto'), '跟随章节 · 老城夜幕');
+    assert.equal(getBgmModeLabel(4, 'auto'), '跟随章节 · 极寒水坝');
+    assert.equal(getBgmModeLabel(1, 2), '锁定曲目 · 熔炉重工');
+    assert.equal(getBgmModeLabel(99, 'auto'), '跟随章节 · 极寒水坝');
   });
 });
