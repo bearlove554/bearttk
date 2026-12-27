@@ -1105,6 +1105,7 @@ function QuickGuide() {
       <dt><kbd>A</kbd></dt><dd>一键全爆发 · 依次施放全部就绪增益、技能与合击</dd>
       <dt><kbd>T</kbd></dt><dd>小队索敌 · 前排 → 首领 → 防空</dd>
       <dt><kbd>F</kbd></dt><dd>战术阵型 · 均衡 → 狂攻 → 铁壁</dd>
+      <dt><kbd>X</kbd></dt><dd>智能战术 · 一键切至当前波次推荐阵型与索敌</dd>
       <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
       <dt><kbd>G</kbd></dt><dd>一键均升 · 强化当前最划算干员</dd>
       <dt><kbd>H</kbd></dt><dd>战力拉满 · 收菜/集结/宝石/换装/强化</dd>
@@ -2157,12 +2158,13 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'a' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h' && key !== 's' && key !== 'd' && key !== 'c' && key !== 'v') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'a' && key !== 'x' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h' && key !== 's' && key !== 'd' && key !== 'c' && key !== 'v') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
       else if (buff) current.castHeroBuff(buff.id);
       else if (key === 'a') current.castAllReadySkills();
+      else if (key === 'x') current.applyRecommendedTactics();
       else if (key === ' ') cycleSpeed(current);
       else if (key === 'p') current.toggleBattlePause();
       else if (key === 't' && !current.trialActive) current.cycleTargetPriority();

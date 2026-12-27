@@ -30,7 +30,7 @@ import { isWallSkinUnlocked, WALL_SKINS } from '@/data/wallSkins';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
 import { recordChronicleEntry, type ChronicleEntry } from '@/data/chronicle';
-import { getFormationDef, nextFormationId, type FormationId } from '@/data/formations';
+import { getFormationDef, nextFormationId, recommendFormation, type FormationId } from '@/data/formations';
 import { pickFormationBanter } from '@/data/heroBanter';
 import {
   formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST, GEM_TYPES, getGemKey, MAX_GEM_TIER,
@@ -39,7 +39,7 @@ import {
 import { calculateOfflineEarnings, defenseGold, defenseGoldRate, loadGame, MAX_OFFLINE_SECONDS, newGame, saveGame, type Progress } from '@/engine/save';
 import { playSfx } from '@/engine/sfx';
 import { setHapticsEnabled, triggerHaptic } from '@/engine/haptics';
-import { battleWave, BOSS_INTERVAL, FINAL_STAGE } from '@/data/stages';
+import { battleWave, BOSS_INTERVAL, FINAL_STAGE, getStageWaveProgress } from '@/data/stages';
 import { getDailyMutator, type DailyMutator } from '@/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked, type StoryId } from '@/data/storyComics';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, RELIC_STEP, type BossId, type RelicId } from '@/data/relics';
@@ -49,7 +49,7 @@ import { chipBonuses, chipById, pickBestChip, rollChipOptions, type ChipId } fro
 import { advanceTutorial } from '@/data/tutorial';
 import { chargeUltimateEnergy, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
-import { TARGET_PRIORITIES, type TargetPriority } from '@/data/targeting';
+import { recommendTargetPriority, TARGET_PRIORITIES, type TargetPriority } from '@/data/targeting';
 import { synergyBonuses } from '@/data/synergies';
 import { resonanceBonuses } from '@/data/resonances';
 import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, SPECIALIZATIONS, validSpec } from '@/data/specializations';
@@ -238,6 +238,7 @@ export interface TowerGameState extends Progress {
   cycleTargetPriority: () => void;
   setFormation: (id: FormationId) => void;
   cycleFormation: () => void;
+  applyRecommendedTactics: () => { formationChanged: boolean; targetChanged: boolean };
   addChronicle: (entry: Omit<ChronicleEntry, 'date'> & { date?: string }) => void;
   activateGoldBoost: () => void;
   claimQuest: () => void;
@@ -821,6 +822,33 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   cycleFormation: () => {
     const state = get();
     state.setFormation(nextFormationId(state.formationId));
+  },
+  applyRecommendedTactics: () => {
+    const state = get();
+    const wp = getStageWaveProgress(state.waveIndex, state.endlessWave);
+    const recForm = recommendFormation({
+      breachHp: state.breachHp,
+      breachMaxHp: state.breachMaxHp,
+      isBossWave: wp.isBossWave,
+      trialActive: state.trialActive,
+    });
+    const recTarget = recommendTargetPriority({
+      isBossWave: wp.isBossWave,
+      stageIndex: state.stageIndex,
+      endlessWave: state.endlessWave,
+    });
+    const formationChanged = state.formationId !== recForm.id;
+    const targetChanged = !state.trialActive && state.targetPriority !== recTarget.id;
+    if (formationChanged) state.setFormation(recForm.id);
+    if (targetChanged) get().setTargetPriority(recTarget.id);
+    if (formationChanged || targetChanged) {
+      const fDef = getFormationDef(recForm.id);
+      const tDef = TARGET_PRIORITIES.find(item => item.id === recTarget.id)!;
+      set({
+        toast: supplyToast(`🧠 智能战术就位：${fDef.icon}${fDef.shortName}${!state.trialActive ? ` · ${tDef.pill}` : ''}`),
+      });
+    }
+    return { formationChanged, targetChanged };
   },
   addChronicle: (entry) => {
     const state = get();

@@ -7603,3 +7603,19 @@ describe('Z148 squad targeting situational recommender', () => {
     assert.equal(recommendTargetPriority({ isBossWave: true, stageIndex: 13, endlessWave: 5 }).id, 'boss-elite');
   });
 });
+
+describe('Z149 applyRecommendedTactics one-tap smart posture', () => {
+  test('snaps both formation and target priority to situational optimal choices', () => {
+    setState({ waveIndex: 4, stageIndex: 0, breachHp: 20, breachMaxHp: 20, formationId: 'balanced', targetPriority: 'front' });
+    const res1 = getState().applyRecommendedTactics();
+    assert.deepEqual(res1, { formationChanged: true, targetChanged: true });
+    assert.equal(getState().formationId, 'assault');
+    assert.equal(getState().targetPriority, 'boss-elite');
+
+    setState({ breachHp: 6, breachMaxHp: 20, waveIndex: 1, stageIndex: 13 });
+    const res2 = getState().applyRecommendedTactics();
+    assert.deepEqual(res2, { formationChanged: true, targetChanged: true });
+    assert.equal(getState().formationId, 'bastion');
+    assert.equal(getState().targetPriority, 'ranged-flyer');
+  });
+});
