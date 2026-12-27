@@ -6049,7 +6049,7 @@ describe('Z56 build snapshot share formatter', () => {
     getState().setFormation('assault');
     getState().recordLiveDps(54_321);
     const text = formatBuildSnapshot(getState(), 12_345);
-    assert.include(text, 'v6.0');
+    assert.include(text, 'v7.0');
     assert.include(text, '12,345');
     assert.include(text, '54,321');
     assert.include(text, '狂攻阵型');
@@ -6774,7 +6774,7 @@ describe('Z100 v6.0 centennial full-stack endgame lifecycle', () => {
     assert.ok(nextMs);
 
     const snapshot = formatBuildSnapshot(getState(), 88_888);
-    assert.include(snapshot, 'v6.0');
+    assert.include(snapshot, 'v7.0');
 
     const exported = exportGame(getState());
     const restored = importGame(exported);
@@ -7139,7 +7139,7 @@ describe('Z120 milestone: MVP snapshot & Z101-Z119 integrated telemetry check', 
     const shares = computeHeroDpsShare(state);
     assert.isAtLeast(shares.length, 5);
     const snapshot = formatBuildSnapshot(state, state.getTotalDps());
-    assert.include(snapshot, 'v6.0');
+    assert.include(snapshot, 'v7.0');
     assert.include(snapshot, '核心主力');
     assert.include(snapshot, shares[0].name);
 
@@ -7617,5 +7617,38 @@ describe('Z149 applyRecommendedTactics one-tap smart posture', () => {
     assert.deepEqual(res2, { formationChanged: true, targetChanged: true });
     assert.equal(getState().formationId, 'bastion');
     assert.equal(getState().targetPriority, 'ranged-flyer');
+  });
+});
+
+describe('Z150 v7.0 Legendary Commander milestone integration suite', () => {
+  test('verifies v7.0 branding alongside Z140-Z149 tactical combat & QoL stack end-to-end', () => {
+    setState({
+      titleSplashOpen: false,
+      gold: 200_000,
+      gems: 150,
+      highestStageIndex: 13,
+      stageIndex: 13,
+      waveIndex: 4,
+      breachHp: 20,
+      breachMaxHp: 20,
+      ultimateEnergy: ULTIMATE_MAX_ENERGY,
+    });
+
+    const tactics = getState().applyRecommendedTactics();
+    assert.isTrue(tactics.formationChanged || tactics.targetChanged);
+    assert.equal(getState().formationId, 'assault');
+    assert.equal(getState().targetPriority, 'boss-elite');
+
+    const readyBefore = countReadySkills(getState().skillCooldowns, getState().heroCooldowns, getState().ultimateEnergy, getState().getCombatTime());
+    assert.isAbove(readyBefore.totalReady, 0);
+    assert.equal(getState().castAllReadySkills(), readyBefore.totalReady);
+
+    const snapshot = formatBuildSnapshot(getState(), getState().getTotalDps());
+    assert.include(snapshot, 'v7.0');
+    assert.include(snapshot, '核心主力');
+
+    assert.isNotNull(getNextPrestigeMedalHint(getState()));
+    assert.isNotNull(getNextSkillRune('missile', 1));
+    assert.equal(formatRewardBadge(12), '9+');
   });
 });
