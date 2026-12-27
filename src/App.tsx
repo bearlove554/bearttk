@@ -2172,9 +2172,14 @@ export default function App(): ReactElement {
                 <FormationCommand state={state} />
                 {(() => {
                   const nextUnit = cheapestUnitUpgrade(state);
-                  return <button type="button" className="defense-pill" disabled={!nextUnit}
-                    title={nextUnit ? `一键升级最划算干员 ${nextUnit.def.name}（🪙${formatNum(nextUnit.cost)}）` : '金币不足以升级干员'}
-                    onClick={() => { if (state.upgradeCheapestUnit()) playSfx('level'); }}>⚡均升</button>;
+                  return <>
+                    <button type="button" className="defense-pill" disabled={!nextUnit}
+                      title={nextUnit ? `一键升级最划算干员 ${nextUnit.def.name}（🪙${formatNum(nextUnit.cost)}）` : '金币不足以升级干员'}
+                      onClick={() => { if (state.upgradeCheapestUnit()) playSfx('level'); }}>⚡均升</button>
+                    <button type="button" className="defense-pill" disabled={!nextUnit}
+                      title="按最便宜优先均衡连升全部可负担干员（单次最多 +50 级）"
+                      onClick={() => state.upgradeAllAffordableUnits(50)}>连升</button>
+                  </>;
                 })()}
                 <AutoUpgradeSwitch state={state} compact />
               </>}

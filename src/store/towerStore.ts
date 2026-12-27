@@ -126,6 +126,7 @@ export interface TowerGameState extends Progress {
   upgradeCheapestRelic: () => boolean;
   upgradeAllAffordableRelics: () => number;
   upgradeCheapestUnit: () => boolean;
+  upgradeAllAffordableUnits: (maxSteps?: number) => number;
   upgradeWallMax: () => number;
   unlockAllAffordableUnits: () => number;
   runFullOptimization: () => { activities: number; unlockedUnits: number; gemsCombined: number; weaponsEnhanced: number };
@@ -1422,6 +1423,17 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!next) return false;
     state.upgradeUnit(next.def.id, true);
     return true;
+  },
+
+  upgradeAllAffordableUnits: (maxSteps = 50) => {
+    const limit = Math.max(1, Math.floor(maxSteps));
+    let count = 0;
+    while (count < limit && get().upgradeCheapestUnit()) count++;
+    if (count > 0) {
+      set({ toast: supplyToast(`⚡ 已均衡连升五雄干员共 +${count} 级！`) });
+      playSfx('level');
+    }
+    return count;
   },
 
   upgradeWallMax: () => {

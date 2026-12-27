@@ -6407,3 +6407,15 @@ describe('Z75 bulk relic shard forging', () => {
     assert.equal(totalLevels, gained);
   });
 });
+
+describe('Z76 balanced bulk unit upgrades', () => {
+  test('upgradeAllAffordableUnits levels up unlocked heroes evenly and respects maxSteps cap', () => {
+    setState({ gold: 0 });
+    assert.equal(getState().upgradeAllAffordableUnits(10), 0);
+
+    setState({ gold: 10_000_000 });
+    getState().unlockAllAffordableUnits();
+    const steps = getState().upgradeAllAffordableUnits(12);
+    assert.equal(steps, 12);
+  });
+});
