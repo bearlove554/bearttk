@@ -30,12 +30,14 @@ import {
   skillUpgradeCost,
   STAGE_NAMES,
   TALENT_DEFS,
+  GAME_SPEED_LABELS,
   countReadySkills,
   getNextComboTier,
   getQuestProgress,
   getSkillSummary,
   getTalentSummary,
   getWallUpgradeSummary,
+  nextGameSpeed,
   talentUpgradeCost,
   UNIT_DEFS,
   UNIT_TRAITS,
@@ -2451,7 +2453,9 @@ export default function App(): ReactElement {
             </div>
             </>}
             <div className="flex h-7 gap-1 text-xs font-black">
-              <button type="button" onClick={() => cycleSpeed(state)} title="切换战斗速度 · 空格键" aria-keyshortcuts="Space"
+              <button type="button" onClick={() => cycleSpeed(state)}
+                title={`当前 ×${state.gameSpeed} ${GAME_SPEED_LABELS[state.gameSpeed]} · 点击或按空格切换至 ×${nextGameSpeed(state.gameSpeed)} ${GAME_SPEED_LABELS[nextGameSpeed(state.gameSpeed)]}`}
+                aria-keyshortcuts="Space"
                 className={'w-8 rounded-md border transition ' + (state.gameSpeed > 1
                   ? 'border-emerald-300 bg-emerald-600/80 text-white' : 'border-zinc-600 bg-black/60 text-zinc-300')}>
                 ×{state.gameSpeed}

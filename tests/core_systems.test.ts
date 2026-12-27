@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -7880,5 +7880,16 @@ describe('Z167 boss momentum stack progress tracker', () => {
     assert.deepEqual(getBossMomentumProgress(0), { stacks: 0, maxStacks: 5, bonusPct: 0, maxBonusPct: 20, maxed: false, killsToMax: 5 });
     assert.deepEqual(getBossMomentumProgress(3), { stacks: 3, maxStacks: 5, bonusPct: 12, maxBonusPct: 20, maxed: false, killsToMax: 2 });
     assert.deepEqual(getBossMomentumProgress(7), { stacks: 5, maxStacks: 5, bonusPct: 20, maxBonusPct: 20, maxed: true, killsToMax: 0 });
+  });
+});
+
+describe('Z168 game speed cycle helper & labels', () => {
+  test('cycles 1 -> 2 -> 3 -> 1 and maps each speed to its Chinese label', () => {
+    assert.equal(nextGameSpeed(1), 2);
+    assert.equal(nextGameSpeed(2), 3);
+    assert.equal(nextGameSpeed(3), 1);
+    assert.equal(GAME_SPEED_LABELS[1], '标准');
+    assert.equal(GAME_SPEED_LABELS[2], '疾行');
+    assert.equal(GAME_SPEED_LABELS[3], '极速');
   });
 });

@@ -435,6 +435,12 @@ export function countReadySkills(
     totalReady: readyActive + readyBuffs + (ultimateReady ? 1 : 0),
   };
 }
+
+export const GAME_SPEED_LABELS = { 1: '标准', 2: '疾行', 3: '极速' } as const;
+
+export function nextGameSpeed(speed: 1 | 2 | 3): 1 | 2 | 3 {
+  return speed === 1 ? 2 : speed === 2 ? 3 : 1;
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,
