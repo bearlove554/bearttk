@@ -8,7 +8,7 @@ import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
-import { getFormationDef } from '@/data/formations';
+import { getFormationDef, recommendFormation } from '@/data/formations';
 import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
 import { bossMomentumBonusPct } from '@/data/bossMomentum';
 import { getNextStageWeather, getStageWeather } from '@/data/weather';
@@ -1073,8 +1073,17 @@ function TargetCommand({ state }: { state: TowerGameState }) {
 
 function FormationCommand({ state }: { state: TowerGameState }) {
   const form = getFormationDef(state.formationId);
+  const wp = getStageWaveProgress(state.waveIndex, state.endlessWave);
+  const rec = recommendFormation({
+    breachHp: state.breachHp,
+    breachMaxHp: state.breachMaxHp,
+    isBossWave: wp.isBossWave,
+    trialActive: state.trialActive,
+  });
+  const recDef = getFormationDef(rec.id);
+  const hint = rec.id !== form.id ? ` ｜ 💡 推荐切${recDef.icon}${recDef.shortName}：${rec.reason}` : '';
   return <button type="button" className="defense-pill" aria-keyshortcuts="F"
-    aria-label={`切换战术阵型 · ${form.name}`} title={`${form.name} · ${form.description}（F）`}
+    aria-label={`切换战术阵型 · ${form.name}`} title={`${form.name} · ${form.description}（F）${hint}`}
     onClick={state.cycleFormation}>{form.icon}{form.shortName}</button>;
 }
 

@@ -48,3 +48,27 @@ export function nextFormationId(current: FormationId): FormationId {
   const index = FORMATION_DEFS.findIndex(def => def.id === current);
   return FORMATION_DEFS[(index + 1) % FORMATION_DEFS.length].id;
 }
+
+export interface FormationRecommendation {
+  id: FormationId;
+  reason: string;
+}
+
+export function recommendFormation(context: {
+  breachHp: number;
+  breachMaxHp: number;
+  isBossWave: boolean;
+  trialActive?: boolean;
+}): FormationRecommendation {
+  if (context.trialActive) {
+    return { id: 'assault', reason: '火力试炼无防线风险，狂攻阵型伤害最高' };
+  }
+  const ratio = context.breachMaxHp > 0 ? context.breachHp / context.breachMaxHp : 1;
+  if (ratio <= 0.5) {
+    return { id: 'bastion', reason: '防线耐久 ≤ 50%，铁壁阵型强击退稳住阵脚' };
+  }
+  if (context.isBossWave) {
+    return { id: 'assault', reason: '首领波防线稳固，狂攻阵型集火斩首' };
+  }
+  return { id: 'balanced', reason: '常规推进波次，均衡阵型攻守兼备' };
+}

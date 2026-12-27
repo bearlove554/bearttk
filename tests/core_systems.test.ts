@@ -15,7 +15,7 @@ import { bossMomentumBonusPct, bossMomentumMultiplier } from '../src/data/bossMo
 import { getNextStageWeather, getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
-import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
+import { FORMATION_DEFS, getFormationDef, nextFormationId, recommendFormation } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
   getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, getNextGemResonanceGoal, planAutoSocketGems, previewGemCombineResult,
@@ -7583,5 +7583,14 @@ describe('Z146 next skill rune unlock cost estimator', () => {
     assert.equal(r2!.gemsNeeded, 36);
 
     assert.isNull(getNextSkillRune('missile', 6));
+  });
+});
+
+describe('Z147 tactical formation situational recommender', () => {
+  test('recommends assault in trial/healthy boss wave, bastion when wall <= 50%, and balanced otherwise', () => {
+    assert.equal(recommendFormation({ breachHp: 20, breachMaxHp: 20, isBossWave: false, trialActive: true }).id, 'assault');
+    assert.equal(recommendFormation({ breachHp: 10, breachMaxHp: 20, isBossWave: true }).id, 'bastion');
+    assert.equal(recommendFormation({ breachHp: 18, breachMaxHp: 20, isBossWave: true }).id, 'assault');
+    assert.equal(recommendFormation({ breachHp: 18, breachMaxHp: 20, isBossWave: false }).id, 'balanced');
   });
 });
