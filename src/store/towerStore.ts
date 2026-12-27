@@ -35,6 +35,7 @@ import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
 import { synergyBonuses } from '@/data/synergies';
 import { resonanceBonuses } from '@/data/resonances';
 import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/specializations';
+import { applyLoadoutWeapons, LOADOUT_NAMES, SMART_BUILD_PRESETS, type ArchetypeId, type LoadoutSlot } from '@/data/loadouts';
 import { BESTIARY, BESTIARY_REWARD, type MobId } from '@/data/bestiary';
 import {
   addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_CAPACITY,
@@ -112,6 +113,9 @@ export interface TowerGameState extends Progress {
   toggleWeaponLock: (weaponId: string) => boolean;
   salvageWeapon: (id: string) => boolean;
   autoEquipBestWeapons: () => boolean;
+  saveBuildLoadout: (slotIndex: LoadoutSlot) => boolean;
+  applyBuildLoadout: (slotIndex: LoadoutSlot) => boolean;
+  applySmartArchetype: (archetypeId: ArchetypeId) => boolean;
   salvageUnusedWeapons: () => boolean;
   enterEndless: () => void;
   trialActive: boolean;
@@ -260,6 +264,15 @@ function resumeTimers(state: TowerGameState) {
     activeBuffs: state.activeBuffs.map(buff => ({ ...buff, expiresAt: shift(buff.expiresAt) })),
     wallAegisUntil: shift(state.wallAegisUntil), comboExpiresAt: shift(state.comboExpiresAt),
   };
+}
+
+function eligibleSpecs(units: Progress['units'], choices: Progress['heroSpecs']) {
+  const specs: Progress['heroSpecs'] = {};
+  for (const { id, heroId } of UNIT_DEFS) {
+    const choice = activeSpec(units, choices, id);
+    if (validSpec(heroId, choice)) specs[id] = choice;
+  }
+  return specs;
 }
 
 function supplyToast(message: string) {
@@ -650,6 +663,44 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (old) weaponInventory.unshift(old);
     set({ equippedWeapons: { ...state.equippedWeapons, [item.heroId]: item }, weaponInventory,
       toast: supplyToast(`已装备 ${weaponLabel(item)}`) });
+    playSfx('level');
+    return true;
+  },
+
+  saveBuildLoadout: slotIndex => {
+    const state = get();
+    if (state.offline || !LOADOUT_NAMES[slotIndex]) return false;
+    const buildLoadouts = [...state.buildLoadouts];
+    const name = buildLoadouts[slotIndex]?.name ?? LOADOUT_NAMES[slotIndex];
+    const weaponIds = Object.fromEntries(Object.values(state.equippedWeapons).map(weapon => [weapon.heroId, weapon.id]));
+    buildLoadouts[slotIndex] = { name, heroSpecs: { ...state.heroSpecs }, weaponIds, savedAt: Date.now() };
+    set({ buildLoadouts, toast: supplyToast(`已保存 · ${name}`) });
+    return true;
+  },
+
+  applyBuildLoadout: slotIndex => {
+    const state = get();
+    const loadout = state.buildLoadouts[slotIndex];
+    if (state.offline || !loadout) return false;
+    const armory = applyLoadoutWeapons(state.equippedWeapons, state.weaponInventory, loadout.weaponIds);
+    const heroSpecs = { ...state.heroSpecs, ...eligibleSpecs(state.units, loadout.heroSpecs) };
+    const missing = UNIT_DEFS.filter(({ heroId }) => loadout.weaponIds[heroId] && loadout.weaponIds[heroId] !== armory.equippedWeapons[heroId]?.id).length;
+    set({ ...armory, heroSpecs, toast: supplyToast(`已应用 · ${loadout.name}${missing ? ` · 跳过 ${missing} 件缺失武器` : ''}`) });
+    playSfx('level');
+    return true;
+  },
+
+  applySmartArchetype: archetypeId => {
+    const state = get();
+    const preset = SMART_BUILD_PRESETS.find(item => item.id === archetypeId);
+    if (state.offline || !preset) return false;
+    const specs = eligibleSpecs(state.units, preset.heroSpecs);
+    const count = Object.keys(specs).length;
+    if (!count) {
+      set({ toast: supplyToast(`英雄达到 Lv.${SPEC_UNLOCK_LEVEL} 后解锁专精`) });
+      return false;
+    }
+    set({ heroSpecs: { ...state.heroSpecs, ...specs }, toast: supplyToast(`${preset.name} · 已应用 ${count} 位英雄`) });
     playSfx('level');
     return true;
   },
@@ -1242,7 +1293,7 @@ useTowerStore.subscribe((state, prev) => {
       state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.heroSpecs !== prev.heroSpecs || state.wallLevel !== prev.wallLevel ||
       state.facilityLevels !== prev.facilityLevels || state.relicLevels !== prev.relicLevels || state.encounteredBosses !== prev.encounteredBosses ||
       state.encounteredMobs !== prev.encounteredMobs || state.claimedBestiaryIds !== prev.claimedBestiaryIds ||
-      state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory ||
+      state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory || state.buildLoadouts !== prev.buildLoadouts ||
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||
       state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
       state.autoPickChips !== prev.autoPickChips || state.tutorialDone !== prev.tutorialDone ||

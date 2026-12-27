@@ -8,6 +8,7 @@ import { MASTERY_TIERS } from '@/data/collectionMastery';
 import { TRIAL_MILESTONES } from '@/data/dpsTrial';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
+import { LOADOUT_SLOTS, type BuildLoadout } from '@/data/loadouts';
 import { FINAL_STAGE } from '@/data/stages';
 import { AEGIS_KILLS, validSpec, type HeroSpecs } from '@/data/specializations';
 import { STORY_COMICS, storyUnlocked, type StoryId } from '@/data/storyComics';
@@ -46,6 +47,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   facilityLevels: FacilityLevels;
   units: Record<string, ReturnType<typeof unitAtLevel>>;
   heroSpecs: HeroSpecs;
+  buildLoadouts: (BuildLoadout | null)[];
   aegisKills: number;
   skillLevels: Record<SkillId, number>;
   heroBuffLevels: Record<BuffId, number>;
@@ -145,6 +147,19 @@ function normalizeBestiary(saved: Partial<Progress>) {
   return { encounteredMobs, claimedBestiaryIds };
 }
 
+function normalizeLoadouts(slots?: Progress['buildLoadouts']): Progress['buildLoadouts'] {
+  return Array.from({ length: LOADOUT_SLOTS }, (_, index) => {
+    const slot = Array.isArray(slots) && slots[index];
+    if (!slot || typeof slot.name !== 'string' || !slot.name.trim() || integer(slot.savedAt, -1) < 0) return null;
+    const { heroSpecs, weaponIds } = slot;
+    if (!heroSpecs || typeof heroSpecs !== 'object' || Array.isArray(heroSpecs) ||
+        !weaponIds || typeof weaponIds !== 'object' || Array.isArray(weaponIds)) return null;
+    if (!Object.entries(heroSpecs).every(([unit, choice]) => UNIT_DEFS.some(({ id, heroId }) => id === unit && validSpec(heroId, choice)))) return null;
+    if (!Object.entries(weaponIds).every(([hero, weapon]) => typeof weapon === 'string' && weapon.length && UNIT_DEFS.some(({ heroId }) => heroId === hero))) return null;
+    return slot;
+  });
+}
+
 function normalizeArmory(saved: Partial<Progress>) {
   const bossDefeatCounts = levels(BOSS_DEFS, saved.bossDefeatCounts, 0, Number.MAX_SAFE_INTEGER);
   const ids = BOSS_DEFS.map(boss => boss.id);
@@ -220,6 +235,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
   }
   return {
     heroSpecs,
+    buildLoadouts: normalizeLoadouts(saved.buildLoadouts),
     ...normalizeArmory(saved),
     ...normalizeBestiary(saved),
     ...normalizeRun(saved),
@@ -277,7 +293,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
     claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume } = state;
   return JSON.stringify({
-    heroSpecs: state.heroSpecs, aegisKills: state.aegisKills,
+    heroSpecs: state.heroSpecs, buildLoadouts: state.buildLoadouts, aegisKills: state.aegisKills,
     eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
     fieldEventsTriggered: state.fieldEventsTriggered,
     runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
@@ -322,7 +338,7 @@ export function importGame(json: string): Progress | null {
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
-      prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
+      prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {}, buildLoadouts: normalizeLoadouts(),
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeBestiary(input), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
     const dailyBountyDate = supplyDate(saved.dailyBountyDate);
@@ -336,7 +352,10 @@ export function importGame(json: string): Progress | null {
     }
     if (saved.savedAt !== savedAt || progress.bossKills > progress.totalKills) return null;
     for (const [key, value] of Object.entries(progress)) {
-      if (Array.isArray(value)) {
+      if (key === 'buildLoadouts') {
+        const slots = saved.buildLoadouts;
+        if (!Array.isArray(slots) || slots.length !== LOADOUT_SLOTS || slots.some((slot, index) => slot !== progress.buildLoadouts[index])) return null;
+      } else if (Array.isArray(value)) {
         const ids = saved[key];
         if (!Array.isArray(ids) || ids.length !== value.length || !value.every(id => ids.includes(id))) return null;
       } else if (key === 'equippedWeapons' || key === 'heroSpecs') {

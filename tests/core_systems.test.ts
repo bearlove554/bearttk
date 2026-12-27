@@ -17,6 +17,7 @@ import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey 
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickHeroBanter } from '../src/data/heroBanter';
+import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
@@ -65,6 +66,111 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z31 five-hero build loadouts', () => {
+  const boss = { rifleman: 'pierce', shotgunner: 'dragonbreath', frostmage: 'aurora-shatter', rocket: 'executioner', sniper: 'inferno' };
+  const farm = { rifleman: 'barrage', shotgunner: 'quake', frostmage: 'absolute-zero', rocket: 'bounty-hunter', sniper: 'flame-aegis' };
+  const readyUnits = () => Object.fromEntries(UNIT_DEFS.map(({ id }) => [id, unitAtLevel(id, 15)]));
+
+  test('swaps by owner, skips salvaged IDs and conserves every weapon without mutating either input', () => {
+    const old = rollWeapon({ heroId: 'laosi', rng: () => 0.1 });
+    const kept = rollWeapon({ heroId: 'xiaoshuo', rng: () => 0.2 });
+    const rifle = { ...rollWeapon({ heroId: 'laosi', rng: () => 0.3 }), locked: true, enhanceLevel: 4 };
+    const shotgun = rollWeapon({ heroId: 'yanxiong', rng: () => 0.4 });
+    const spare = rollWeapon({ heroId: 'wangmengxin', rng: () => 0.5 });
+    const equipped = Object.freeze({ laosi: old, xiaoshuo: kept });
+    const inventory = Object.freeze([rifle, shotgun, spare]);
+    const targets = { laosi: rifle.id, yanxiong: shotgun.id, xiaoshuo: 'salvaged', laopeng: spare.id };
+    const result = applyLoadoutWeapons(equipped, inventory, targets);
+    assert.deepEqual(result.equippedWeapons, { laosi: rifle, yanxiong: shotgun, xiaoshuo: kept });
+    assert.sameMembers(result.weaponInventory, [old, spare]);
+    assert.sameMembers([...Object.values(result.equippedWeapons), ...result.weaponInventory], [old, kept, ...inventory]);
+    assert.deepEqual(applyLoadoutWeapons(result.equippedWeapons, result.weaponInventory, targets), result);
+  });
+
+  test('all three slots snapshot independently, auto-save and restore their own specs and current weapon instances', () => {
+    const names = ['方案一 · 推图', '方案二 · 首领', '方案三 · 刷金'];
+    const specs = [{ ...boss, rocket: 'bounty-hunter' }, boss, farm];
+    const rifles = [0.2, 0.5, 0.9].map(roll => rollWeapon({ heroId: 'laosi', rng: () => roll }));
+    const actions = getState();
+    assert.equal(LOADOUT_SLOTS, 3);
+    assert.isFalse(actions.applyBuildLoadout(0));
+    setState({ units: readyUnits(), weaponInventory: rifles });
+    for (const index of [0, 1, 2] as const) {
+      setState({ heroSpecs: specs[index] });
+      assert.isTrue(actions.equipWeapon(rifles[index].id));
+      assert.isTrue(actions.saveBuildLoadout(index));
+      assert.deepEqual(loadGame().buildLoadouts[index], {
+        name: names[index], heroSpecs: specs[index], weaponIds: { laosi: rifles[index].id }, savedAt: Date.now(),
+      });
+    }
+    assert.isTrue(actions.toggleWeaponLock(rifles[0].id));
+    for (const index of [0, 1, 2] as const) {
+      assert.isTrue(actions.applyBuildLoadout(index));
+      assert.deepEqual(getState().heroSpecs, specs[index]);
+      assert.equal(getState().equippedWeapons.laosi?.id, rifles[index].id);
+      assert.lengthOf(getState().weaponInventory, 2);
+      if (index === 0) assert.isTrue(getState().equippedWeapons.laosi?.locked);
+    }
+    assert.isTrue(actions.salvageWeapon(rifles[1].id));
+    assert.isTrue(actions.applyBuildLoadout(1));
+    assert.deepEqual(getState().heroSpecs, boss);
+    assert.equal(getState().equippedWeapons.laosi?.id, rifles[2].id);
+    assert.deepEqual(getState().weaponInventory.map(item => item.id), [rifles[0].id]);
+  });
+
+  test('smart builds change only unlocked Lv.15+ specs, leaving weapons and dormant choices intact', () => {
+    const { applySmartArchetype } = getState();
+    assert.isFalse(applySmartArchetype('boss-slayer'));
+    assert.deepEqual(getState().heroSpecs, {});
+    const equippedWeapons = { laosi: rollWeapon({ heroId: 'laosi', rng: () => 0.3 }) };
+    setState({ equippedWeapons, units: { ...readyUnits(), shotgunner: unitAtLevel('shotgunner', 14), sniper: unitAtLevel('sniper', 0) },
+      heroSpecs: { shotgunner: 'quake' } });
+    assert.isTrue(applySmartArchetype('boss-slayer'));
+    assert.deepEqual(getState().heroSpecs, { rifleman: 'pierce', shotgunner: 'quake', frostmage: 'aurora-shatter', rocket: 'executioner' });
+    assert.isTrue(applySmartArchetype('gold-farm'));
+    assert.deepEqual(getState().heroSpecs, { rifleman: 'barrage', shotgunner: 'quake', frostmage: 'absolute-zero', rocket: 'bounty-hunter' });
+    setState({ units: readyUnits() });
+    assert.isTrue(applySmartArchetype('boss-slayer'));
+    assert.deepEqual(getState().heroSpecs, boss);
+    assert.isTrue(applySmartArchetype('gold-farm'));
+    assert.deepEqual(getState().heroSpecs, farm);
+    assert.strictEqual(getState().equippedWeapons, equippedWeapons);
+  });
+
+  test('legacy saves migrate to three empty slots; Prestige and transfers retain slot positions and inactive specs', () => {
+    const legacy = JSON.parse(exportGame(getState()));
+    delete legacy.buildLoadouts;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const progress of [newGame(), loadGame(), importGame(json)]) {
+      assert.deepEqual(progress?.buildLoadouts, [null, null, null]);
+    }
+    setState({ units: readyUnits(), heroSpecs: boss, stageIndex: 7, highestStageIndex: lastStage });
+    assert.isTrue(getState().saveBuildLoadout(2));
+    const slots = getState().buildLoadouts;
+    getState().applySmartArchetype('gold-farm');
+    assert.isTrue(getState().executePrestige());
+    assert.deepEqual(getState().buildLoadouts, slots);
+    assert.deepEqual(loadGame().buildLoadouts, slots);
+    assert.deepEqual(importGame(exportGame(getState()))?.buildLoadouts, slots);
+    getState().applyBuildLoadout(2);
+    assert.deepEqual(getState().heroSpecs, farm);
+    setState({ units: readyUnits() });
+    getState().applyBuildLoadout(2);
+    assert.deepEqual(getState().heroSpecs, boss);
+  });
+
+  test('malformed slots cannot inject mismatched specs or shift neighboring slots', () => {
+    getState().saveBuildLoadout(1);
+    const saved = JSON.parse(exportGame(getState()));
+    saved.buildLoadouts[0] = { ...saved.buildLoadouts[1], heroSpecs: { rifleman: 'quake' } };
+    const json = JSON.stringify(saved);
+    localStorage.setItem(SAVE_KEY, json);
+    assert.deepEqual(loadGame().buildLoadouts, [null, saved.buildLoadouts[1], null]);
+    assert.isNull(importGame(json));
+  });
 });
 
 describe('Z28 battle pass', () => {
@@ -3715,6 +3821,7 @@ describe('campaign and endless progression', () => {
 
 function roundTripProgress() {
   function assertClean(value: unknown, path: string) {
+    if (value === null && /^(live|imported)\.buildLoadouts\.[012]$/.test(path)) return;
     assert.exists(value, path);
     if (typeof value === 'number') assert.isTrue(Number.isFinite(value), path);
     if (typeof value === 'object') {

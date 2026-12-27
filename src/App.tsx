@@ -4,6 +4,7 @@ import { createTowerGame } from '@/game/PhaserTowerGame';
 import { getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
 import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
+import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { SKILL_RUNES } from '@/data/skillRunes';
 import {
   ACTIVE_SKILLS,
@@ -411,6 +412,34 @@ function AutoSalvageSelector({ state }: { state: TowerGameState }) {
   </div>;
 }
 
+function BuildLoadoutBar({ state }: { state: TowerGameState }) {
+  const ready = UNIT_DEFS.filter(({ id }) => state.units[id].unlocked && state.units[id].level >= SPEC_UNLOCK_LEVEL);
+  return <section className="loadout-bar" aria-label="流派预设">
+    <div className="loadout-heading">
+      <strong>📋 流派预设</strong>
+      <span>智能专精 · Lv.{SPEC_UNLOCK_LEVEL}+ {ready.length}/{UNIT_DEFS.length}</span>
+    </div>
+    <div className="loadout-presets">
+      {SMART_BUILD_PRESETS.map(preset => <button key={preset.id} data-build={preset.id}
+        aria-pressed={!!ready.length && ready.every(({ id }) => state.heroSpecs[id] === preset.heroSpecs[id])}
+        onClick={() => state.applySmartArchetype(preset.id)}>{preset.name}</button>)}
+    </div>
+    <div className="loadout-slots">
+      {LOADOUT_NAMES.map((defaultName, index) => {
+        const slot = state.buildLoadouts[index];
+        const name = slot?.name ?? defaultName;
+        return <div className="loadout-slot" key={defaultName}>
+          <strong className="truncate" title={name}>{name}</strong>
+          <span data-saved={!!slot}>{slot ? `${Object.keys(slot.heroSpecs).length}专精 · ${Object.keys(slot.weaponIds).length}武器` : '未保存'}</span>
+          <button aria-label={`保存${name}`} onClick={() => state.saveBuildLoadout(index as LoadoutSlot)}>存</button>
+          <button className="weapon-auto" disabled={!slot} aria-label={`应用${name}`}
+            onClick={() => state.applyBuildLoadout(index as LoadoutSlot)}>用</button>
+        </div>;
+      })}
+    </div>
+  </section>;
+}
+
 function WeaponArmory({ state, hero, selectHero }: {
   state: TowerGameState; hero: HeroId | null; selectHero: (hero: HeroId | null) => void;
 }) {
@@ -426,6 +455,7 @@ function WeaponArmory({ state, hero, selectHero }: {
     details.current?.scrollIntoView({ block: 'nearest' });
   }, [hero, current]);
   return <section className="weapon-armory" aria-label="英雄武器库">
+    <BuildLoadoutBar state={state} />
     <div className="resonance-strip">
       <strong>✨ 套装共鸣 {active.length}/{RESONANCE_DEFS.length}</strong>
       <span>◆ 碎片 {formatNum(state.relicShards)}　💎 {formatNum(state.gems)}</span>
