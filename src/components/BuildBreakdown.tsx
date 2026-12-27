@@ -56,6 +56,7 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   if (build.gemResonance.tier > 0) factors.push([`💎 ${build.gemResonance.name}`, sources.gemResonance]);
   if (build.lastStand) factors.push(['🔥 破釜沉舟', sources.lastStand]);
   if (build.weather.damageMult !== 1) factors.push([`${build.weather.icon} ${build.weather.name}`, sources.weather]);
+  if (build.bossMomentumPct > 0) factors.push(['👑 首领猎手势能', sources.bossMomentum]);
   if (build.mutator) factors.push([`今日异变 · ${build.mutator.name}`, sources.mutator]);
   const effects = [
     ...TALENT_DEFS.filter(def => state.talentLevels[def.id] && def.id !== 'wallArmor')
@@ -80,6 +81,7 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   if (build.gemResonance.tier > 0) effects.push(`💎 ${build.gemResonance.name} · ${build.gemResonance.description}`);
   if (build.lastStand) effects.push('🔥 破釜沉舟激活 · 防线 ≤ 30% 时全队伤害 +25% · 射速 +15% · 击退 +20%');
   if (build.weather.id !== 'clear') effects.push(`${build.weather.icon} 战地天气 · ${build.weather.name}：${build.weather.description}`);
+  if (build.bossMomentumPct > 0) effects.push(`👑 首领猎手势能 · 本局击杀首领加成全队伤害 +${build.bossMomentumPct}%`);
   if (build.formation.id !== 'balanced') effects.push(`${build.formation.icon} ${build.formation.name} · ${build.formation.description}`);
   if (build.doubled) effects.push('双倍金币生效中 · 金币卡与冰霜领域不叠加');
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);

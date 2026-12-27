@@ -3,6 +3,7 @@ import { getStreakGoldBonus } from './dailyStreak';
 import { getFormationDef } from './formations';
 import { getGemResonance, getGlobalGemGoldBonus } from './gems';
 import { isLastStandActive } from './lastStand';
+import { bossMomentumBonusPct } from './bossMomentum';
 import { evaluatePowerTier } from './powerTier';
 import { getStageWeather } from './weather';
 import type { DailyMutator } from './mutators';
@@ -26,6 +27,7 @@ type BuildState = Pick<Progress, 'talentLevels' | 'claimedAchievements' | 'relic
   breachMaxHp?: number;
   stageIndex?: number;
   streakDays?: number;
+  runBossKills?: number;
 };
 
 export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
@@ -34,9 +36,11 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
   const mutator = state.endlessWave && !state.trialActive ? state.dailyMutator ?? null : null;
   const lastStand = isLastStandActive(state.breachHp ?? 0, state.breachMaxHp ?? 0, state.trialActive);
   const weather = getStageWeather(state.stageIndex ?? 0, state.endlessWave, state.trialActive);
+  const bossKillsInRun = state.trialActive ? 0 : (state.runBossKills ?? 0);
+  const bossMomentumPct = bossMomentumBonusPct(bossKillsInRun);
   const stats = combatStats(talentLevels, activeBuffs, claimedAchievements, now, relicLevels, activeChips, units,
     equippedWeapons, mutator, claimedMasteryTiers, prestigeMedals, heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers,
-    state.equippedGems, state.formationId, lastStand, weather);
+    state.equippedGems, state.formationId, lastStand, weather, bossKillsInRun);
   const formation = getFormationDef(state.formationId);
   const chips = chipBonuses(activeChips);
   const combo = !state.trialActive && (state.comboExpiresAt ?? 0) > now ? comboBonus(state.comboCount ?? 0) : 0;
@@ -60,7 +64,7 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
       seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs, weather) })),
     goldDropMultiplier, gemGoldBonus, streakGoldBonus, combo, doubled,
     bossDamageBonus: (1 + relicLevels.star * RELIC_STEP.eliteDamage / 100) * (1 + chips.bossDamage) - 1,
-    resonances, synergies, mutator, formation, gemResonance, lastStand, weather,
+    resonances, synergies, mutator, formation, gemResonance, lastStand, weather, bossMomentumPct,
   };
 }
 

@@ -3,6 +3,7 @@ import { getStreakGoldBonus } from '@/data/dailyStreak';
 import { getFormationDef, type FormationId } from '@/data/formations';
 import { getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, type EquippedGems } from '@/data/gems';
 import { LAST_STAND_BONUS } from '@/data/lastStand';
+import { bossMomentumMultiplier } from '@/data/bossMomentum';
 import type { WeatherDef } from '@/data/weather';
 import { medalCritPercent, type MedalId } from '@/data/medals';
 import type { DailyMutator } from '@/data/mutators';
@@ -264,7 +265,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
   equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
   prestigeMedals = 0, heroSpecs?: HeroSpecs, claimedMedals: readonly MedalId[] = [], claimedWeaponCodexTiers: readonly number[] = [],
-  equippedGems?: EquippedGems, formationId?: FormationId, lastStand = false, weather?: WeatherDef) {
+  equippedGems?: EquippedGems, formationId?: FormationId, lastStand = false, weather?: WeatherDef, runBossKills = 0) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const form = getFormationDef(formationId);
@@ -288,6 +289,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     gemResonance: gemRes.damageMult,
     lastStand: lastStand ? LAST_STAND_BONUS.damageMult : 1,
     weather: weather?.damageMult ?? 1,
+    bossMomentum: bossMomentumMultiplier(runBossKills),
   };
   return {
     heroSpecs,

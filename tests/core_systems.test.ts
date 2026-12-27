@@ -8,6 +8,7 @@ import { computeAccountScore } from '../src/data/accountScore';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
+import { bossMomentumBonusPct, bossMomentumMultiplier } from '../src/data/bossMomentum';
 import { getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
@@ -6597,5 +6598,23 @@ describe('Z89 gem tier distribution summary', () => {
       { laosi: { type: 'ruby', tier: 5 }, yanxiong: { type: 'emerald', tier: 2 } },
     );
     assert.deepEqual(dist, { 1: 4, 2: 1, 3: 2, 4: 0, 5: 2 });
+  });
+});
+
+describe('Z90 boss slayer momentum passive', () => {
+  test('grants +4% team damage per boss slain in current run up to +20% cap and excludes trial mode', () => {
+    assert.equal(bossMomentumBonusPct(0), 0);
+    assert.equal(bossMomentumBonusPct(3), 12);
+    assert.equal(bossMomentumBonusPct(5), 20);
+    assert.equal(bossMomentumBonusPct(99), 20);
+    assert.closeTo(bossMomentumMultiplier(5), 1.2, 1e-6);
+
+    setState({ runBossKills: 4, trialActive: false });
+    const bd = computeBuildBreakdown(getState());
+    assert.equal(bd.bossMomentumPct, 16);
+    assert.closeTo(bd.attackSources.bossMomentum, 1.16, 1e-6);
+
+    setState({ runBossKills: 4, trialActive: true });
+    assert.equal(computeBuildBreakdown(getState()).bossMomentumPct, 0);
   });
 });

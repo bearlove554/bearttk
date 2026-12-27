@@ -1476,7 +1476,8 @@ export class ZombieTowerScene extends Phaser.Scene {
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
       state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId,
       isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive),
-      getStageWeather(state.stageIndex, state.endlessWave, state.trialActive));
+      getStageWeather(state.stageIndex, state.endlessWave, state.trialActive),
+      state.trialActive ? 0 : state.runBossKills);
 
     if (state.facilityLevels.sentryTurret) this.fireTurret(primaryTarget, roofY, dt, state.facilityLevels.sentryTurret, stats);
     const golden = state.activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
@@ -2232,7 +2233,8 @@ export class ZombieTowerScene extends Phaser.Scene {
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
       state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId,
       isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive),
-      getStageWeather(state.stageIndex, state.endlessWave, state.trialActive));
+      getStageWeather(state.stageIndex, state.endlessWave, state.trialActive),
+      state.trialActive ? 0 : state.runBossKills);
     playSfx(skillId);
 
     if (skillId === 'missile') {
