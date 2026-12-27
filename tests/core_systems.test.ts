@@ -6047,7 +6047,7 @@ describe('Z56 build snapshot share formatter', () => {
     getState().setFormation('assault');
     getState().recordLiveDps(54_321);
     const text = formatBuildSnapshot(getState(), 12_345);
-    assert.include(text, 'v5.0');
+    assert.include(text, 'v6.0');
     assert.include(text, '12,345');
     assert.include(text, '54,321');
     assert.include(text, '狂攻阵型');
@@ -6740,5 +6740,44 @@ describe('Z99 next endless milestone tracker and runDailyAndOptimize combo', () 
     assert.isTrue(res.daily.spunFreeWheel);
     assert.isAtLeast(res.optimize.unlockedUnits, 1);
     assert.isAtLeast(getState().gems, gemsBefore);
+  });
+});
+
+describe('Z100 v6.0 centennial full-stack endgame lifecycle', () => {
+  test('verifies Z71-Z100 endgame loop: daily+optimize, safe bag cleanup, completion meter, boss momentum, and save round-trip', () => {
+    for (const type of GEM_TYPES) getState().grantGem(type, 3, 1);
+    setState({
+      gold: 200_000,
+      gems: 200,
+      relicShards: 12,
+      highestStageIndex: 15,
+      stageIndex: 15,
+      endlessUnlocked: true,
+      bestEndlessWave: 12,
+    });
+    assert.equal(getState().forgeWeaponBatch(3), 3);
+
+    const combo = getState().runDailyAndOptimize();
+    assert.isTrue(combo.daily.spunFreeWheel);
+    assert.isAtLeast(combo.optimize.unlockedUnits, 1);
+
+    assert.equal(getState().forgeWeaponBatch(3), 3);
+    const cleanup = getState().cleanBagSafely();
+    assert.isAtLeast(cleanup.locked + (cleanup.salvaged ? 1 : 0), 1);
+
+    const completion = getOverallCompletion(getState());
+    assert.isAbove(completion.percent, 30);
+
+    const nextMs = getNextEndlessMilestone(getState().bestEndlessWave, getState().claimedEndlessMilestones);
+    assert.ok(nextMs);
+
+    const snapshot = formatBuildSnapshot(getState(), 88_888);
+    assert.include(snapshot, 'v6.0');
+
+    const exported = exportGame(getState());
+    const restored = importGame(exported);
+    assert.ok(restored);
+    assert.equal(restored!.highestStageIndex, 15);
+    assert.equal(restored!.bestEndlessWave, 12);
   });
 });
