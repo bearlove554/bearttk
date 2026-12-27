@@ -671,6 +671,12 @@ function WeaponArmory({ state, hero, selectHero }: {
       <button className="weapon-auto"
         disabled={!Object.values(equippedWeapons).some(w => w && (w.enhanceLevel ?? 0) < MAX_WEAPON_ENHANCE && state.gold >= weaponEnhanceCost(w))}
         onClick={state.enhanceAllEquippedWeapons}>⚒️ 一键全强装备</button>
+      <button className="weapon-auto"
+        disabled={!Object.values(equippedWeapons).some(w => {
+          const cost = w && WEAPON_ASCEND_COST[w.rarity];
+          return Boolean(cost && state.relicShards >= cost.shards && state.gold >= cost.gold);
+        })}
+        onClick={state.ascendAllEquippedWeapons}>🌟 一键升品装备</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && (item.rarity === 'epic' || item.rarity === 'legendary'))}
         onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && weaponRollQuality(item).percent >= 85)}

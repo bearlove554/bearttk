@@ -6439,3 +6439,19 @@ describe('Z78 best-equip power delta preview', () => {
     assert.deepEqual(previewBestEquipChanges({ laosi: newW }, [oldW]), { count: 0, totalDelta: 0 });
   });
 });
+
+describe('Z79 ascendAllEquippedWeapons bulk rarity ascension', () => {
+  test('ascends eligible equipped weapons from rare -> epic -> legendary until funds run out', () => {
+    const rareW = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), heroId: 'laosi' as const, rarity: 'rare' as const };
+    const epicW = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }), heroId: 'yanxiong' as const, rarity: 'epic' as const };
+    setState({ equippedWeapons: { laosi: rareW, yanxiong: epicW }, gold: 0, relicShards: 0 });
+    assert.equal(getState().ascendAllEquippedWeapons(), 0);
+
+    setState({ gold: 10_000_000, relicShards: 100 });
+    const count = getState().ascendAllEquippedWeapons();
+    assert.equal(count, 3); // laosi: rare->epic->legendary (2) + yanxiong: epic->legendary (1)
+    assert.equal(getState().equippedWeapons.laosi?.rarity, 'legendary');
+    assert.equal(getState().equippedWeapons.yanxiong?.rarity, 'legendary');
+    assert.equal(getState().ascendAllEquippedWeapons(), 0);
+  });
+});
