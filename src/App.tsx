@@ -583,6 +583,9 @@ function GemWorkshop({ state, hero, selectHero }: {
         <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST} onClick={() => state.craftRandomGem()}>
           🔨 {GEM_CRAFT_SHARD_COST}碎片锻造
         </button>
+        <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST * 5} onClick={() => state.craftGemBatch(5)}>
+          🔨 5连 ({GEM_CRAFT_SHARD_COST * 5}碎片)
+        </button>
         <button type="button" disabled={resonance.socketedCount === 0} onClick={() => state.unsocketAllGems()}>
           📤 全部卸下
         </button>
@@ -1071,6 +1074,12 @@ function Settings({ state }: { state: TowerGameState }) {
           <button type="button" onClick={() => { state.save(); playSfx('coin'); }}
             className="rounded-full border border-teal-300/40 bg-teal-950/60 px-3 py-2 text-xs text-teal-200">
             立即写入本地
+          </button>
+        </div>
+        <div className="mt-3 flex items-center justify-between font-bold">🤖 全自动省电挂机
+          <button type="button" onClick={state.applyIdleFarmingPreset}
+            className="rounded-full border border-amber-300/50 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
+            一键配齐挂机
           </button>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗

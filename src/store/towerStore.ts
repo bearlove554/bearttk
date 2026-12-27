@@ -156,6 +156,8 @@ export interface TowerGameState extends Progress {
   combineGems: (type: GemType, tier: GemTier) => boolean;
   combineAllGems: () => number;
   craftRandomGem: () => boolean;
+  craftGemBatch: (count?: number) => number;
+  applyIdleFarmingPreset: () => void;
   autoSocketBestGems: (mode?: 'dps' | 'gold') => number;
   optimizeAllGems: (mode?: 'dps' | 'gold') => { combined: number; equipped: number };
   upgradeCheapestSkill: () => boolean;
@@ -1269,6 +1271,39 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('anvil');
     return true;
+  },
+
+  craftGemBatch: (count = 5) => {
+    const state = get();
+    const n = Math.max(1, Math.floor(count));
+    const totalCost = GEM_CRAFT_SHARD_COST * n;
+    if (state.offline || state.relicShards < totalCost) return 0;
+    const nextInv = { ...state.gemInventory };
+    for (let i = 0; i < n; i++) {
+      const type = rollRandomGemType();
+      const key = getGemKey(type, 1);
+      nextInv[key] = (nextInv[key] ?? 0) + 1;
+    }
+    set({
+      relicShards: state.relicShards - totalCost,
+      gemInventory: nextInv,
+      toast: supplyToast(`💎 ${n}连宝石锻造完成！已存入背包，可一键合成配装`),
+    });
+    playSfx('anvil');
+    return n;
+  },
+
+  applyIdleFarmingPreset: () => {
+    const state = get();
+    if (state.offline) return;
+    set({
+      autoCast: true,
+      autoPickChips: true,
+      autoUpgradeEnabled: true,
+      lowPowerMode: true,
+      toast: supplyToast('🤖 已一键开启全自动省电挂机模式（自动技能/选芯/强化/省电）'),
+    });
+    playSfx('level');
   },
 
   autoSocketBestGems: (mode = 'dps') => {

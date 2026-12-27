@@ -6182,3 +6182,21 @@ describe('Z63 forgeWeaponBatch 5x weapon forging', () => {
     assert.include(getState().toast?.message ?? '', '5连锻造完成');
   });
 });
+
+describe('Z64 batch gem forging & idle farming preset', () => {
+  test('craftGemBatch forges 5 T1 gems for 10 shards and applyIdleFarmingPreset enables full AFK suite', () => {
+    setState({ relicShards: 9 });
+    assert.equal(getState().craftGemBatch(5), 0);
+    setState({ relicShards: 10 });
+    assert.equal(getState().craftGemBatch(5), 5);
+    assert.equal(getState().relicShards, 0);
+    assert.equal(Object.values(getState().gemInventory).reduce((s, n) => s + n, 0), 5);
+
+    setState({ autoCast: false, autoPickChips: false, autoUpgradeEnabled: false, lowPowerMode: false });
+    getState().applyIdleFarmingPreset();
+    assert.isTrue(getState().autoCast);
+    assert.isTrue(getState().autoPickChips);
+    assert.isTrue(getState().autoUpgradeEnabled);
+    assert.isTrue(getState().lowPowerMode);
+  });
+});
