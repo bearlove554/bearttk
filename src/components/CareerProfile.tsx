@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
-import { computeAccountScore, evaluateAccountGrade } from '@/data/accountScore';
+import { computeAccountScore, getNextAccountGradeGoal } from '@/data/accountScore';
 import { getOverallCompletion } from '@/data/completion';
 import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
@@ -68,12 +68,12 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const collectionPct = getCollectionMastery(stats).percent;
   const chronicle = deriveCareerChronicle(stats);
   const accountScore = computeAccountScore(stats);
-  const accountGrade = evaluateAccountGrade(accountScore);
+  const accountGradeGoal = getNextAccountGradeGoal(accountScore);
   const completion = getOverallCompletion(stats);
   const perfectStreak = getPerfectStreakProgress(stats.perfectClearStreak);
   const squadMaturity = getSquadMaturitySummary(stats.units);
   const entries = [
-    ['指挥官综合评分', `${accountScore.toLocaleString()} 分 (${accountGrade.grade} · ${accountGrade.label})`],
+    ['指挥官综合评分', `${accountScore.toLocaleString()} 分 (${accountGradeGoal.current.grade} · ${accountGradeGoal.current.label}${accountGradeGoal.next ? ` · 差 ${accountGradeGoal.pointsNeeded.toLocaleString()} 升 ${accountGradeGoal.next.grade}` : ' · 满级'})`],
     ['五雄战备', `${squadMaturity.unlockedCount}/${squadMaturity.totalUnits}人 · Lv.${squadMaturity.totalLevels} · 特性 ${squadMaturity.awakenedTraits}/${squadMaturity.maxTraits}`],
     ['无伤连胜', `${perfectStreak.streak} 场 (+${perfectStreak.goldBonusPct}%金 · 差${perfectStreak.clearsUntilGem}场掉宝石)`],
     ['最高防区', summary.stage], ['无尽纪录', `${stats.bestEndlessWave} 波`],

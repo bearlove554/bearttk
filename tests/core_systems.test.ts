@@ -4,7 +4,7 @@ import { recommendTargetPriority, selectTargetZombie } from '../src/data/targeti
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
-import { computeAccountScore, evaluateAccountGrade } from '../src/data/accountScore';
+import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } from '../src/data/accountScore';
 import { getCodexOverview } from '../src/data/codexOverview';
 import { getCosmeticCollectionProgress } from '../src/data/cosmetics';
 import { getOverallCompletion } from '../src/data/completion';
@@ -8199,5 +8199,21 @@ describe('Z184 daily checklist progress summary', () => {
     assert.equal(finished.doneCount, 4);
     assert.equal(finished.percent, 100);
     assert.isTrue(finished.allDone);
+  });
+});
+
+describe('Z185 account grade next-tier goal calculator', () => {
+  test('computes points needed and progress percentage to next grade and caps cleanly at EX', () => {
+    const mid = getNextAccountGradeGoal(1_400);
+    assert.equal(mid.current.grade, 'B');
+    assert.equal(mid.next?.grade, 'A');
+    assert.equal(mid.pointsNeeded, 600);
+    assert.equal(mid.progressPct, 50);
+
+    const maxed = getNextAccountGradeGoal(22_000);
+    assert.equal(maxed.current.grade, 'EX');
+    assert.isNull(maxed.next);
+    assert.equal(maxed.pointsNeeded, 0);
+    assert.equal(maxed.progressPct, 100);
   });
 });
