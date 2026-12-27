@@ -68,7 +68,7 @@ import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket'
 import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
-import { endlessWaveConfig } from '@/data/stages';
+import { endlessWaveConfig, getChapterClearProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
@@ -431,9 +431,15 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
       {['老城', '港口', '炼油厂', '冰封水坝'].map((name, chapter) => {
         const boss = BOSS_DEFS[chapter];
         const ability = getBossAbility(chapter);
+        const chProg = getChapterClearProgress(chapter, state.highestStageIndex, state.endlessUnlocked);
         return <section className="mt-3" key={name}>
           <h3 className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-amber-100">
-            <span>{name}</span>
+            <span>
+              {name}
+              <small className={'ml-1.5 font-mono text-[11px] ' + (chProg.mastered ? 'text-teal-300' : 'text-slate-400')}>
+                {chProg.mastered ? '✓ 制霸' : `${chProg.cleared}/${chProg.total}`}
+              </small>
+            </span>
             <small className="font-normal text-rose-200/90" title={ability.counterplay}>⚠️ {boss.name} · {ability.name}</small>
           </h3>
           <div className="grid grid-cols-4 gap-2">

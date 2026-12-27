@@ -48,7 +48,7 @@ import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
-import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
+import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getChapterClearProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
@@ -7061,5 +7061,15 @@ describe('Z116 story gallery summary and bulk gem reward claim', () => {
     assert.equal(getState().claimAllStoryRewards(), 2);
     assert.equal(getState().gems, gemsBefore + 10);
     assert.equal(getState().claimAllStoryRewards(), 0);
+  });
+});
+
+describe('Z117 campaign chapter clearance progress', () => {
+  test('tracks cleared stages and mastered status across all 4 chapters', () => {
+    assert.deepEqual(getChapterClearProgress(0, 0, false), { cleared: 0, total: 4, mastered: false });
+    assert.deepEqual(getChapterClearProgress(0, 4, false), { cleared: 4, total: 4, mastered: true });
+    assert.deepEqual(getChapterClearProgress(1, 6, false), { cleared: 2, total: 4, mastered: false });
+    assert.deepEqual(getChapterClearProgress(3, 15, false), { cleared: 3, total: 4, mastered: false });
+    assert.deepEqual(getChapterClearProgress(3, 15, true), { cleared: 4, total: 4, mastered: true });
   });
 });

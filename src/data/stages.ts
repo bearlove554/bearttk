@@ -47,3 +47,24 @@ export function battleWave(stageIndex: number, waveIndex: number, endlessWave: n
     goldScale: 1.28 ** stageIndex,
   };
 }
+
+export interface ChapterClearProgress {
+  cleared: number;
+  total: number;
+  mastered: boolean;
+}
+
+export function getChapterClearProgress(
+  chapterIndex: number,
+  highestStageIndex: number,
+  endlessUnlocked: boolean,
+): ChapterClearProgress {
+  const start = Math.max(0, chapterIndex) * 4;
+  const total = 4;
+  let cleared = 0;
+  for (let offset = 0; offset < total; offset++) {
+    const idx = start + offset;
+    if (endlessUnlocked || highestStageIndex > idx) cleared += 1;
+  }
+  return { cleared, total, mastered: cleared >= total };
+}
