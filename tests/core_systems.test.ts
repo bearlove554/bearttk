@@ -7,7 +7,7 @@ import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from 
 import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } from '../src/data/accountScore';
 import { getCodexOverview } from '../src/data/codexOverview';
 import { getCosmeticCollectionProgress } from '../src/data/cosmetics';
-import { getOverallCompletion } from '../src/data/completion';
+import { getLowestCompletionItem, getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
@@ -8215,5 +8215,24 @@ describe('Z185 account grade next-tier goal calculator', () => {
     assert.isNull(maxed.next);
     assert.equal(maxed.pointsNeeded, 0);
     assert.equal(maxed.progressPct, 100);
+  });
+});
+
+describe('Z186 lowest completion pillar recommendation', () => {
+  test('identifies the lowest unfinished pillar and returns null when all pillars are 100%', () => {
+    const low = getLowestCompletionItem([
+      { label: '防区通关', done: 8, total: 16 },
+      { label: '荣誉勋章', done: 1, total: 6 },
+      { label: '宝石插槽', done: 5, total: 5 },
+    ]);
+    assert.isNotNull(low);
+    assert.equal(low!.item.label, '荣誉勋章');
+    assert.equal(low!.remaining, 5);
+    assert.equal(low!.percent, 17);
+
+    assert.isNull(getLowestCompletionItem([
+      { label: '防区通关', done: 16, total: 16 },
+      { label: '宝石插槽', done: 5, total: 5 },
+    ]));
   });
 });

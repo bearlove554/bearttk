@@ -23,3 +23,27 @@ export function getOverallCompletion(state: Progress): { percent: number; items:
   const avg = items.reduce((sum, item) => sum + item.done / Math.max(1, item.total), 0) / items.length;
   return { percent: Math.round(avg * 100), items };
 }
+
+export interface LowestCompletionRecommendation {
+  item: CompletionItem;
+  remaining: number;
+  percent: number;
+}
+
+export function getLowestCompletionItem(items: readonly CompletionItem[]): LowestCompletionRecommendation | null {
+  let best: { item: CompletionItem; ratio: number } | null = null;
+  for (const item of items) {
+    const safeTotal = Math.max(1, item.total);
+    if (item.done >= safeTotal) continue;
+    const ratio = item.done / safeTotal;
+    if (!best || ratio < best.ratio) {
+      best = { item, ratio };
+    }
+  }
+  if (!best) return null;
+  return {
+    item: best.item,
+    remaining: Math.max(0, best.item.total - best.item.done),
+    percent: Math.round(best.ratio * 100),
+  };
+}

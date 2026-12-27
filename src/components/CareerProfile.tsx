@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
 import { computeAccountScore, getNextAccountGradeGoal } from '@/data/accountScore';
-import { getOverallCompletion } from '@/data/completion';
+import { getLowestCompletionItem, getOverallCompletion } from '@/data/completion';
 import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
@@ -141,6 +141,14 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
       <div className="grid grid-cols-3 gap-1 text-[10px] text-slate-300 tabular-nums">
         {completion.items.map(item => <span key={item.label}>{item.label} {item.done}/{item.total}</span>)}
       </div>
+      {(() => {
+        const lowest = getLowestCompletionItem(completion.items);
+        return <div className="mt-1.5 text-[10px] font-bold text-amber-200">
+          {lowest
+            ? `🎯 优先推进：${lowest.item.label}（${lowest.percent}% · 还差 ${lowest.remaining} 项）`
+            : '👑 六维全收集大满贯达成！'}
+        </div>;
+      })()}
     </div>
     <ChallengeMedals stats={stats} />
     <fieldset className="mb-3">
