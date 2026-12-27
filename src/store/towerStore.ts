@@ -256,6 +256,7 @@ export interface TowerGameState extends Progress {
   resume: (since: number) => void;
   setTabHidden: (hidden: boolean, dialogOpen?: boolean) => void;
   claimOffline: () => void;
+  claimOfflineAndOptimize: () => void;
   setBuyMode: (mode: BuyMode) => void;
   upgradeSkill: (id: SkillId | BuffId) => void;
   upgradeTalent: (id: TalentId) => void;
@@ -776,6 +777,11 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!offline) return;
     set({ gold: gold + offline.gold, gems: gems + offline.gems, offline: null });
     get().broadcast('offline');
+  },
+  claimOfflineAndOptimize: () => {
+    if (!get().offline) return;
+    get().claimOffline();
+    get().runDailyAndOptimize();
   },
   setBuyMode: (buyMode) => set({ buyMode }),
   setGameSpeed: (gameSpeed) => set({ gameSpeed }),

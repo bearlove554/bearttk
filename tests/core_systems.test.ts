@@ -7670,3 +7670,14 @@ describe('Z152 daily endless mutator counter-strategy tips', () => {
     assert.equal(new Set(tips).size, DAILY_MUTATORS.length);
   });
 });
+
+describe('Z153 claimOfflineAndOptimize welcome-back combo', () => {
+  test('claims offline gold & gems and immediately runs daily routine + full optimization without spending gems', () => {
+    setState({ offline: { seconds: 7200, gold: 80_000, gems: 15, estimatedKills: 600 }, gold: 0, gems: 50 });
+    getState().claimOfflineAndOptimize();
+    const after = getState();
+    assert.isNull(after.offline);
+    assert.isAtLeast(after.gems, 65);
+    assert.isAtLeast(Object.values(after.units).filter(u => u.unlocked).length, 2);
+  });
+});

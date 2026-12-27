@@ -2803,6 +2803,8 @@ export default function App(): ReactElement {
             {supplyBonus > 0 && <p className="mt-1 text-xs text-teal-200">已含满 1 小时战备补给 +{supplyBonus} 💎</p>}
           </div>
           <button ref={claimButton} className="w-full rounded-xl bg-amber-300 py-3 font-black text-amber-950 active:scale-95" onClick={state.claimOffline}>一键领取</button>
+          <button type="button" className="mt-2 w-full rounded-xl border border-cyan-300/50 bg-cyan-950/60 py-2.5 text-xs font-black text-cyan-100 active:scale-95"
+            onClick={state.claimOfflineAndOptimize}>🚀 领奖并一键开机全托管（零钻损耗）</button>
         </div>
       </div>}
     </div>
