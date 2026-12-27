@@ -12,3 +12,25 @@ export function chargeUltimateEnergy(energy: number, event: keyof typeof ENERGY_
 export function computeUltimateDamage(teamDps: number, unlockedHeroesCount: number): number {
   return Math.max(220, Math.round(teamDps * (8 + unlockedHeroesCount * 1.4)));
 }
+
+export interface UltimateReadiness {
+  percent: number;
+  ready: boolean;
+  missingEnergy: number;
+  estimatedDamage: number;
+}
+
+export function getUltimateReadiness(
+  energy: number,
+  teamDps: number,
+  unlockedHeroesCount: number,
+): UltimateReadiness {
+  const clamped = clampUltimateEnergy(energy);
+  const percent = Math.round((clamped / ULTIMATE_MAX_ENERGY) * 100);
+  return {
+    percent,
+    ready: clamped >= ULTIMATE_MAX_ENERGY,
+    missingEnergy: Math.max(0, ULTIMATE_MAX_ENERGY - Math.floor(clamped)),
+    estimatedDamage: computeUltimateDamage(teamDps, unlockedHeroesCount),
+  };
+}

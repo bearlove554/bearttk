@@ -25,7 +25,7 @@ import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
 import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
-import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
+import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChecklist';
@@ -7151,5 +7151,21 @@ describe('Z120 milestone: MVP snapshot & Z101-Z119 integrated telemetry check', 
     assert.isTrue(getChapterClearProgress(3, state.highestStageIndex, state.endlessUnlocked).mastered);
     assert.isAbove(getEquippedGearSummary(state.equippedWeapons).equippedCount, 0);
     assert.isAbove(getCosmeticCollectionProgress(state).totalUnlocked, 2);
+  });
+});
+
+describe('Z121 ultimate readiness & live AoE damage forecast', () => {
+  test('computes percent, missing energy, readiness flag and estimated full-screen damage', () => {
+    const mid = getUltimateReadiness(65, 1000, 3);
+    assert.equal(mid.percent, 65);
+    assert.isFalse(mid.ready);
+    assert.equal(mid.missingEnergy, 35);
+    assert.equal(mid.estimatedDamage, computeUltimateDamage(1000, 3));
+
+    const full = getUltimateReadiness(120, 2000, 5);
+    assert.equal(full.percent, 100);
+    assert.isTrue(full.ready);
+    assert.equal(full.missingEnergy, 0);
+    assert.equal(full.estimatedDamage, computeUltimateDamage(2000, 5));
   });
 });

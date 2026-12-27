@@ -74,7 +74,7 @@ import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tact
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
-import { ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
+import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
@@ -1977,10 +1977,15 @@ function BattleDialog({ state, stageName }: { state: TowerGameState; stageName: 
 }
 
 function UltimatePill({ state }: { state: TowerGameState }) {
-  const charge = `${Math.round(state.ultimateEnergy / ULTIMATE_MAX_ENERGY * 100)}%`;
-  const ready = state.ultimateEnergy >= ULTIMATE_MAX_ENERGY;
+  const unlockedHeroes = UNIT_DEFS.filter(def => state.units[def.id]?.unlocked).length;
+  const { percent, ready, missingEnergy, estimatedDamage } = getUltimateReadiness(
+    state.ultimateEnergy,
+    state.getTotalDps(),
+    unlockedHeroes,
+  );
+  const charge = `${percent}%`;
   return <button type="button" className="ultimate-pill" aria-keyshortcuts="R"
-    title={`五雄合击 · 能量 ${charge} · 全屏打击，冰冻 2 秒，防线 +2 · R`}
+    title={`五雄合击 · 预计全屏 ${formatNum(estimatedDamage)} 伤害 · 冰冻 2 秒 · 防线 +2 · ${ready ? '已就绪 (按 R 释放)' : `还差 ${missingEnergy}/${ULTIMATE_MAX_ENERGY} 能量`}`}
     aria-label={`五雄合击，${ready ? '可释放' : `能量 ${charge}`}`}
     disabled={!ready || state.battlePaused || state.gameOver || !!state.activeStoryId || !!state.chipOptions.length}
     onClick={state.castUltimate}>
