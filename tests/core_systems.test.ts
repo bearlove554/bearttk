@@ -26,7 +26,7 @@ import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bg
 import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
-import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
+import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChecklist';
 import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
@@ -7167,5 +7167,33 @@ describe('Z121 ultimate readiness & live AoE damage forecast', () => {
     assert.isTrue(full.ready);
     assert.equal(full.missingEnergy, 0);
     assert.equal(full.estimatedDamage, computeUltimateDamage(2000, 5));
+  });
+});
+
+describe('Z122 daily bounty remaining rewards summary', () => {
+  test('totals unclaimed bounty + chest gems, gold and shards accurately for today', () => {
+    const fresh = getDailyBountySummary(freshBounties());
+    assert.equal(fresh.claimedCount, 0);
+    assert.equal(fresh.totalCount, BOUNTIES.length);
+    assert.equal(fresh.remainingGems, 34);
+    assert.equal(fresh.remainingShards, 1);
+    assert.equal(fresh.remainingGold, 200);
+
+    const partial = getDailyBountySummary({
+      ...freshBounties(),
+      claimedBounties: ['kills', 'casts'],
+    });
+    assert.equal(partial.claimedCount, 2);
+    assert.equal(partial.remainingGems, 23);
+    assert.equal(partial.remainingGold, 120);
+
+    const done = getDailyBountySummary({
+      ...freshBounties(),
+      claimedBounties: BOUNTIES.map(b => b.id),
+      claimedBountyChest: true,
+    });
+    assert.equal(done.remainingGems, 0);
+    assert.equal(done.remainingShards, 0);
+    assert.equal(done.remainingGold, 0);
   });
 });

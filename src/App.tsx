@@ -76,7 +76,7 @@ import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, type FacilityId } from '@/data/facilities';
-import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
+import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
 import { getDailyChecklist } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
@@ -1502,8 +1502,14 @@ function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<
 
 function DailyBounties({ state }: { state: TowerGameState }) {
   const chestReady = canClaimBountyChest(state);
+  const bountySummary = getDailyBountySummary(state);
   return <div className="space-y-2 overflow-y-auto overscroll-contain pt-3">
-    <p className="text-center text-xs text-slate-300">每日 0 点重置 · 每项战令 +{PASS_XP.bounty} XP</p>
+    <p className="text-center text-xs text-slate-300">
+      每日 0 点重置 · 已领 <b className="text-amber-200">{bountySummary.claimedCount}/{bountySummary.totalCount}</b>
+      {bountySummary.remainingGems > 0
+        ? <> · 余奖 <b className="text-cyan-200">💎{bountySummary.remainingGems}</b>{bountySummary.remainingShards > 0 && <b className="text-amber-200"> ◆{bountySummary.remainingShards}</b>}</>
+        : ' · 🏆 今日悬赏已全部领完！'}
+    </p>
     {BOUNTIES.map(def => {
       const progress = state.dailyBountyProgress[def.id];
       const claimed = state.claimedBounties.includes(def.id);

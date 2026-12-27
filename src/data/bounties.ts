@@ -44,3 +44,39 @@ export function canClaimBountyChest(state: BountyState): boolean {
   return state.dailyBountyDate === localDateKey() && !state.claimedBountyChest &&
     BOUNTIES.every(({ id }) => state.claimedBounties.includes(id));
 }
+
+export interface DailyBountySummary {
+  claimedCount: number;
+  totalCount: number;
+  chestClaimed: boolean;
+  remainingGold: number;
+  remainingGems: number;
+  remainingShards: number;
+}
+
+export function getDailyBountySummary(state: BountyState): DailyBountySummary {
+  const isToday = state.dailyBountyDate === localDateKey();
+  const claimedIds = isToday ? state.claimedBounties : [];
+  const chestClaimed = isToday && state.claimedBountyChest;
+  let claimedCount = 0;
+  let remainingGold = 0;
+  let remainingGems = 0;
+  for (const def of BOUNTIES) {
+    if (claimedIds.includes(def.id)) {
+      claimedCount += 1;
+    } else {
+      remainingGold += def.gold;
+      remainingGems += def.gems;
+    }
+  }
+  const remainingShards = chestClaimed ? 0 : BOUNTY_CHEST.relicShards;
+  if (!chestClaimed) remainingGems += BOUNTY_CHEST.gems;
+  return {
+    claimedCount,
+    totalCount: BOUNTIES.length,
+    chestClaimed,
+    remainingGold,
+    remainingGems,
+    remainingShards,
+  };
+}
