@@ -5,6 +5,7 @@ import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade } from '../src/data/accountScore';
+import { getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
@@ -6696,5 +6697,20 @@ describe('Z96 cleanBagSafely smart bag cleanup', () => {
     assert.isTrue(res.salvaged);
     assert.deepEqual(getState().weaponInventory.map(w => w.id), ['god-r', 'epic-1']);
     assert.isTrue(getState().weaponInventory.every(w => w.locked));
+  });
+});
+
+describe('Z97 overall game completion meter', () => {
+  test('aggregates 6 core progression tracks into a clean 0..100% completion score', () => {
+    const start = getOverallCompletion(newGame());
+    assert.lengthOf(start.items, 6);
+    assert.isAtLeast(start.percent, 0);
+    assert.isBelow(start.percent, 20);
+
+    for (const type of GEM_TYPES) getState().grantGem(type, 2, 1);
+    getState().optimizeAllGems('dps');
+    setState({ highestStageIndex: 15, relicLevels: { bond: 1, horn: 1, tome: 1, abacus: 1, bowl: 1, star: 1 } });
+    const mid = getOverallCompletion(getState());
+    assert.isAbove(mid.percent, start.percent + 40);
   });
 });

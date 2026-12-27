@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
 import { computeAccountScore, evaluateAccountGrade } from '@/data/accountScore';
+import { getOverallCompletion } from '@/data/completion';
 import { CHRONICLE_ICONS, deriveCareerChronicle } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
@@ -58,6 +59,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const chronicle = deriveCareerChronicle(stats);
   const accountScore = computeAccountScore(stats);
   const accountGrade = evaluateAccountGrade(accountScore);
+  const completion = getOverallCompletion(stats);
   const entries = [
     ['指挥官综合评分', `${accountScore.toLocaleString()} 分 (${accountGrade.grade} · ${accountGrade.label})`],
     ['最高防区', summary.stage], ['无尽纪录', `${stats.bestEndlessWave} 波`],
@@ -114,6 +116,18 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     </div>
     <div className="mb-3 h-1.5 overflow-hidden rounded bg-slate-800" role="progressbar" aria-label="军衔晋升进度" aria-valuenow={percent}>
       <div className="h-full hud-fill" style={{ width: `${rank.progress * 100}%` }} />
+    </div>
+    <div className="mb-3 rounded-xl border border-teal-300/20 bg-slate-950/75 px-3 py-2 text-xs">
+      <div className="mb-1 flex items-center justify-between font-black text-teal-200">
+        <span>🌟 全游戏综合完成度</span>
+        <span className="tabular-nums">{completion.percent}%</span>
+      </div>
+      <div className="mb-1.5 h-1.5 overflow-hidden rounded-full bg-slate-800">
+        <div className="h-full bg-gradient-to-r from-teal-300 to-amber-300" style={{ width: `${completion.percent}%` }} />
+      </div>
+      <div className="grid grid-cols-3 gap-1 text-[10px] text-slate-300 tabular-nums">
+        {completion.items.map(item => <span key={item.label}>{item.label} {item.done}/{item.total}</span>)}
+      </div>
     </div>
     <ChallengeMedals stats={stats} />
     <fieldset className="mb-3">
