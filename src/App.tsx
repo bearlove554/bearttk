@@ -1161,10 +1161,20 @@ function Settings({ state }: { state: TowerGameState }) {
           </div>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">🔄 恢复默认视听设置
-          <button type="button" onClick={state.resetVisualAudioSettings}
-            className="rounded-full border border-slate-500/50 bg-slate-900/70 px-3 py-2 text-xs text-slate-200">
-            一键重置
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={state.cycleTheme}
+              className="rounded-full border border-violet-300/40 bg-violet-950/50 px-2.5 py-2 text-xs text-violet-200">
+              🎨 换主题
+            </button>
+            <button type="button" onClick={state.cycleWallSkin}
+              className="rounded-full border border-teal-300/40 bg-teal-950/50 px-2.5 py-2 text-xs text-teal-200">
+              🏗️ 换涂装
+            </button>
+            <button type="button" onClick={state.resetVisualAudioSettings}
+              className="rounded-full border border-slate-500/50 bg-slate-900/70 px-2.5 py-2 text-xs text-slate-200">
+              重置
+            </button>
+          </div>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗
           <button role="switch" aria-label="下次直接进入战斗" aria-checked={state.skipTitleSplash}

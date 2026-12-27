@@ -6626,3 +6626,19 @@ describe('Z91 battle report gem resonance highlight', () => {
     assert.include(formatBattleReport(getState()), '璀璨星环共振');
   });
 });
+
+describe('Z92 quick theme & wall skin cycling', () => {
+  test('cycleTheme and cycleWallSkin rotate strictly among unlocked cosmetics', () => {
+    assert.isFalse(getState().cycleTheme());
+    assert.isFalse(getState().cycleWallSkin());
+
+    setState({ highestStageIndex: 12, wallLevel: 10, bossKills: 10, prestigeCount: 1 });
+    const firstTheme = getState().themeId;
+    assert.isTrue(getState().cycleTheme());
+    assert.notEqual(getState().themeId, firstTheme);
+
+    const firstSkin = getState().wallSkinId;
+    assert.isTrue(getState().cycleWallSkin());
+    assert.notEqual(getState().wallSkinId, firstSkin);
+  });
+});

@@ -25,8 +25,8 @@ import { freshSupplyWheel, rollSupplyWheel, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COS
 import { AMMO_OVERCLOCK, computeGoldenRaiderGold, type FieldEventId } from '@/data/fieldEvents';
 import { getUnlockedTitles } from '@/data/careerProfile';
 import { CHALLENGE_MEDALS, type MedalId } from '@/data/medals';
-import { isThemeUnlocked } from '@/data/themes';
-import { isWallSkinUnlocked } from '@/data/wallSkins';
+import { isThemeUnlocked, THEMES } from '@/data/themes';
+import { isWallSkinUnlocked, WALL_SKINS } from '@/data/wallSkins';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
 import { recordChronicleEntry, type ChronicleEntry } from '@/data/chronicle';
@@ -216,6 +216,8 @@ export interface TowerGameState extends Progress {
   registerEngine: (engine: TowerGameState['engine']) => void;
   setThemeId: (id: Progress['themeId']) => boolean;
   setWallSkinId: (id: Progress['wallSkinId']) => boolean;
+  cycleTheme: () => boolean;
+  cycleWallSkin: () => boolean;
   equipTitle: (id: Progress['equippedTitleId']) => boolean;
   setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'lowPowerMode' | 'damageNumberMode' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'hapticsEnabled' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
   restoreProgress: (progress: Progress) => boolean;
@@ -672,6 +674,24 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   setWallSkinId: wallSkinId => {
     if (!isWallSkinUnlocked(wallSkinId, get())) return false;
     set({ wallSkinId });
+    return true;
+  },
+  cycleTheme: () => {
+    const state = get();
+    const unlocked = THEMES.filter(t => isThemeUnlocked(t.id, state));
+    if (unlocked.length <= 1) return false;
+    const idx = unlocked.findIndex(t => t.id === state.themeId);
+    const next = unlocked[(idx + 1) % unlocked.length];
+    set({ themeId: next.id, toast: supplyToast(`🎨 战地主题已切换：${next.name}`) });
+    return true;
+  },
+  cycleWallSkin: () => {
+    const state = get();
+    const unlocked = WALL_SKINS.filter(s => isWallSkinUnlocked(s.id, state));
+    if (unlocked.length <= 1) return false;
+    const idx = unlocked.findIndex(s => s.id === state.wallSkinId);
+    const next = unlocked[(idx + 1) % unlocked.length];
+    set({ wallSkinId: next.id, toast: supplyToast(`🏗️ 高楼涂装已切换：${next.name}`) });
     return true;
   },
   equipTitle: equippedTitleId => {
