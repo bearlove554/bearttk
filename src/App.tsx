@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import Phaser from 'phaser';
 import { createTowerGame } from '@/game/PhaserTowerGame';
-import { getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
+import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
+import { useHoldRepeat } from '@/hooks/useHoldRepeat';
 import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
@@ -171,10 +172,16 @@ function SynergyPanel({ state }: { state: TowerGameState }) {
   </>;
 }
 
-function MetaCard({ icon, title, detail, level, cost, gems, disabled, onClick, label, children }: {
+function UpgradeButton({ onClick, disabled = false, ...props }: Omit<ComponentProps<'button'>, 'onClick'> & { onClick: () => void }) {
+  const handlers = useHoldRepeat(onClick, disabled);
+  return <button type="button" {...props} data-hold-repeat disabled={disabled} {...handlers} />;
+}
+
+function MetaCard({ icon, title, detail, level, cost, gems, disabled, onClick, label, children, repeat }: {
   icon: ReactNode; title: string; detail: ReactNode; level?: number; cost: number; gems: boolean;
-  disabled: boolean; onClick: () => void; label?: string; children?: ReactNode;
+  disabled: boolean; onClick: () => void; label?: string; children?: ReactNode; repeat?: boolean;
 }) {
+  const Purchase = repeat ? UpgradeButton : 'button';
   return (
     <div className="meta-card">
       <div className="meta-icon">{icon}</div>
@@ -182,9 +189,9 @@ function MetaCard({ icon, title, detail, level, cost, gems, disabled, onClick, l
         <div className="text-[13px] font-black text-slate-50">{title} {level !== undefined && <small className="text-amber-200">Lv.{level}</small>}</div>
         <div className="mt-0.5 text-[11px] leading-4 text-slate-300">{detail}</div>
       </div>
-      <button className="purchase" data-gems={gems} disabled={disabled} onClick={onClick} aria-label={`${title} ${label ?? `${gems ? '钻石' : '金币'} ${cost}`}`}>
+      <Purchase className="purchase" data-gems={gems} disabled={disabled} onClick={onClick} aria-label={`${title} ${label ?? `${gems ? '钻石' : '金币'} ${cost}`}`}>
         {label ?? `${gems ? '💎' : '🪙'} ${formatNum(cost)}`}
-      </button>
+      </Purchase>
       {children}
     </div>
   );
@@ -275,7 +282,7 @@ function TalentCards({ state }: { state: TowerGameState }) {
     const cost = talentUpgradeCost(def, level);
     const maxed = level >= MAX_TALENT_LEVEL;
     const suffix = def.id === 'wallArmor' ? '' : '%';
-    return <MetaCard key={def.id} icon={def.icon} title={def.name} level={level}
+    return <MetaCard repeat key={def.id} icon={def.icon} title={def.name} level={level}
       detail={<>{def.effect} <b className="text-teal-200">+{level * def.step}{suffix}</b> · +{def.step}{suffix}/级</>}
       gems={def.currency === 'gems'} cost={cost} disabled={state.trialActive || maxed || state[def.currency] < cost}
       label={maxed ? '已满级' : undefined} onClick={() => state.upgradeTalent(def.id)} />;
@@ -810,11 +817,11 @@ function FacilityPanel({ state }: { state: TowerGameState }) {
         <h3>{def.icon} {def.shortName}</h3>
         <small>{level ? `Lv.${level}/${def.maxLevel}` : '未装配'}</small>
         <div aria-label={effect.detail}>{effect.brief}</div>
-        <button type="button" disabled={maxed || state.gold < cost}
+        <UpgradeButton disabled={maxed || state.gold < cost}
           aria-label={maxed ? `${def.shortName}已满级` : `${action}${def.shortName}，${cost} 金币`}
           onClick={() => { if (state.upgradeFacility(def.id)) playSfx('wall'); }}>
           {maxed ? '已满级' : `${action} 🪙${formatNum(cost)}`}
-        </button>
+        </UpgradeButton>
       </article>;
     })}
   </section>;
@@ -1424,22 +1431,15 @@ export default function App(): ReactElement {
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 250);
-    let hiddenAt = document.hidden ? Date.now() : 0;
     const save = () => {
-      if (!hiddenAt) useTowerStore.getState().save();
+      if (!document.hidden) useTowerStore.getState().save();
     };
     const visibility = () => {
-      if (document.hidden) {
-        useTowerStore.getState().pauseOverclock(true);
-        save();
-        hiddenAt = Date.now();
-      } else if (hiddenAt) {
-        const current = useTowerStore.getState();
-        if (current.trialActive || current.trialResult) current.refreshBounties();
-        else current.resume(hiddenAt);
-        hiddenAt = 0;
-      }
+      const dialogOpen = !!document.querySelector('dialog[open]:not([data-live-combat])');
+      useTowerStore.getState().setTabHidden(document.hidden, dialogOpen);
+      if (!document.hidden) setNow(Date.now());
     };
+    visibility();
     const autosave = window.setInterval(save, 10_000);
     window.addEventListener('pagehide', save);
     document.addEventListener('visibilitychange', visibility);
@@ -1469,7 +1469,9 @@ export default function App(): ReactElement {
   const bossHud = inTrial ? undefined : state.bossHud;
   const bossAbility = bossHud && getBossAbility(bossHud.chapter);
   const compactBossHud = state.wallLevel >= 8;
-  const bonus = comboBonus(state.comboCount);
+  const combo = !inTrial && !titleSplashOpen && state.comboExpiresAt > combatNow ? state.comboCount : 0;
+  const bonus = comboBonus(combo);
+  const tier = state.graphicsQuality === 'high' ? getComboVisualTier(combo) : 0;
 
   return (
     <div className="grid h-dvh place-items-center overflow-hidden bg-[#090d14] text-zinc-100">
@@ -1481,7 +1483,7 @@ export default function App(): ReactElement {
           <StoryPanel state={state} />
         </>}
         {/* TOP BATTLE ARENA HALF */}
-        <div className="battle-arena relative aspect-[440/430] w-full shrink-0 overflow-hidden bg-[#17212b]">
+        <div className="battle-arena relative aspect-[440/430] w-full shrink-0 overflow-hidden bg-[#17212b]" data-combo-tier={tier}>
           <div ref={viewportRef} className="h-full w-full [&>canvas]:!h-full [&>canvas]:!w-full" />
           {!titleSplashOpen && <>
           {!inTrial && state.bossCutIn && <BossCutIn key={state.bossCutIn.startedAt} chapter={state.bossCutIn.chapter} />}
@@ -1501,11 +1503,11 @@ export default function App(): ReactElement {
             style={{ bottom: overclock ? 40 : 8 }}>
             ⚡ {overdrive.title} · {Math.ceil((overdrive.expiresAt - combatNow) / 1000)}s
           </div>}
-          {!inTrial && state.comboCount >= 10 && state.comboExpiresAt > combatNow && <div
+          {combo >= 10 && <div
             className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-orange-300/80 bg-gradient-to-r from-red-950/95 to-orange-900/95 px-3 py-1 text-xs font-black text-amber-100 shadow-[0_0_16px_#ff731877]"
             style={advisor ? { bottom: 42 } : { top: bossHud ? 114 : 72 }}>
-            <span className="inline-block motion-safe:animate-pulse">🔥</span> {state.comboCount} 连杀
-            {bonus > 0 && <span className="ml-2 text-amber-300">金币 +{bonus}%</span>}
+            <span className="inline-block motion-safe:animate-pulse">🔥</span> {combo} 连杀
+            {bonus > 0 && <span className="text-amber-200"> · +{bonus}%金</span>}
             <span className="absolute inset-0 rounded-full ring-2 ring-amber-300/50 motion-safe:animate-pulse" />
           </div>}
           {bossHud && bossAbility && (
@@ -1791,14 +1793,13 @@ export default function App(): ReactElement {
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
+              <UpgradeButton
                 disabled={inTrial || wallMaxed || state.gold < wallCost}
                 onClick={() => state.upgradeWall()}
                 className="purchase"
               >
                 {wallMaxed ? '已满级' : `🪙 ${formatNum(wallCost)}`}
-              </button>
+              </UpgradeButton>
             </div>
 
             <FacilityPanel state={state} />
@@ -1853,15 +1854,14 @@ export default function App(): ReactElement {
                       </div>
                     </div>
                   </div>
-                  <button
-                    type="button"
+                  <UpgradeButton
                     disabled={!canAfford}
                     ref={def.id === guidedUnit ? guidedPurchase : null}
                     onClick={() => state.upgradeUnit(def.id)}
                     className="purchase"
                   >
                     {u.unlocked ? <>{quote.levels > 1 && <small className="block">+{quote.levels} 级</small>}🪙 {formatNum(cost)}</> : `解锁 ${formatNum(def.unlockCost)}`}
-                  </button>
+                  </UpgradeButton>
                   {u.unlocked && weapon && <button className="weapon-shortcut" style={{ color: WEAPON_RARITIES[weapon.rarity].color }}
                     aria-label={`${heroNames[def.heroId]} · ${weaponLabel(weapon)} · 打开武器库`}
                     onClick={() => { setWeaponHero(def.heroId); setShopPage(shopPages[0]); setTab('商店'); }}>

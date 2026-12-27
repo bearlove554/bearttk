@@ -41,10 +41,11 @@ import {
 } from '../src/data/towerData';
 import { calculateOfflineEarnings, exportGame, importGame, loadGame, newGame, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
-import { getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
+import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
+import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
 import { computePendingPrestigeMedals, getPrestigeBonuses } from '../src/data/prestige';
-import { comboBonus, useTowerStore } from '../src/store/towerStore';
+import { comboBonus, computeTabAwayGold, useTowerStore } from '../src/store/towerStore';
 
 const { getState, setState, getInitialState } = useTowerStore;
 
@@ -67,6 +68,146 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z33 upgrade controls and combo fever', () => {
+  test('the aura changes at the same kill counts as the gold bonus', () => {
+    const kills = [0, 19, 20, 49, 50, 99, 100, 250];
+    assert.deepEqual(kills.map(getComboVisualTier), [0, 0, 1, 1, 2, 2, 3, 3]);
+    assert.deepEqual(kills.map(comboBonus), [0, 0, 10, 10, 25, 25, 50, 50]);
+  });
+
+  const pointer = {
+    pointerId: 1, isPrimary: true, button: 0, currentTarget: { hasPointerCapture: () => false },
+  } as unknown as React.PointerEvent<HTMLButtonElement>;
+
+  function press() {
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('document', new EventTarget());
+    const action = vi.fn();
+    const repeat = createHoldRepeat(action, false);
+    repeat.handlers.onPointerDown(pointer);
+    return { action, repeat };
+  }
+
+  test('a tap fires immediately, ignores its follow-up click and preserves keyboard activation', () => {
+    const { action, repeat } = press();
+    assert.equal(action.mock.calls.length, 1);
+    repeat.handlers.onPointerUp(pointer);
+    repeat.handlers.onClick({ detail: 1 } as React.MouseEvent<HTMLButtonElement>);
+    vi.advanceTimersByTime(500);
+    assert.equal(action.mock.calls.length, 1);
+    repeat.handlers.onClick({ detail: 0 } as React.MouseEvent<HTMLButtonElement>);
+    assert.equal(action.mock.calls.length, 2);
+  });
+
+  test('holding uses the latest action at 360 ms and every 110 ms, then stays stopped after disabling', () => {
+    const { action, repeat } = press();
+    vi.advanceTimersByTime(359);
+    assert.equal(action.mock.calls.length, 1);
+    const latest = vi.fn();
+    repeat.update(latest, false);
+    vi.advanceTimersByTime(1);
+    assert.equal(latest.mock.calls.length, 1);
+    vi.advanceTimersByTime(109);
+    assert.equal(latest.mock.calls.length, 1);
+    vi.advanceTimersByTime(111);
+    assert.equal(latest.mock.calls.length, 3);
+    repeat.update(latest, true);
+    repeat.handlers.onPointerDown(pointer);
+    repeat.update(latest, false);
+    vi.advanceTimersByTime(1000);
+    assert.equal(latest.mock.calls.length, 3);
+    assert.equal(vi.getTimerCount(), 0);
+  });
+
+  test.each(['onPointerUp', 'onPointerCancel', 'onPointerLeave'] as const)('%s cancels an active repeat', event => {
+    const { action, repeat } = press();
+    vi.advanceTimersByTime(360);
+    repeat.handlers[event](pointer);
+    vi.advanceTimersByTime(500);
+    assert.equal(action.mock.calls.length, 2);
+    assert.equal(vi.getTimerCount(), 0);
+  });
+});
+
+describe('Z33 background resync', () => {
+  test('tab gold has a two-minute threshold, fractional rates and an eight-hour ceiling', () => {
+    assert.equal(computeTabAwayGold(119.999, 2.5), 0);
+    assert.equal(computeTabAwayGold(120, 2.5), 300);
+    assert.equal(computeTabAwayGold(301, 2.5), 752);
+    assert.equal(computeTabAwayGold(28800, 2.5), 72000);
+    assert.equal(computeTabAwayGold(86400, 2.5), 72000);
+    assert.equal(computeTabAwayGold(NaN, 2), 0);
+    assert.equal(computeTabAwayGold(120, Infinity), 0);
+    assert.equal(computeTabAwayGold(120, -1), 0);
+  });
+
+  test('returns offline-rate gold once, saves immediately and leaves gems and the claim dialog alone', () => {
+    setState({ seenStoryIds: ['ch1'], stageIndex: 1, highestStageIndex: 1 });
+    const { gold, gems, getTotalDps, setTabHidden } = getState();
+    const expected = calculateOfflineEarnings(0, getTotalDps(), 1, 120000).gold;
+    setTabHidden(true);
+    vi.advanceTimersByTime(60000);
+    setTabHidden(true);
+    vi.advanceTimersByTime(60000);
+    setTabHidden(false);
+    setTabHidden(false);
+    assert.equal(getState().gold, gold + expected);
+    assert.equal(loadGame().gold, gold + expected);
+    assert.equal(loadGame().savedAt, Date.now());
+    assert.equal(getState().gems, gems);
+    assert.isNull(getState().offline);
+    assert.equal(getState().toast?.portrait, 'whale_excited');
+    assert.equal(getState().toast?.message, `🐋 欢迎回来！后台挂机收获 +${expected} 金币`);
+  });
+
+  test.each(['battlePaused', 'gameOver', 'trialActive', 'titleSplashOpen'] as const)('no payout when %s at departure or return', flag => {
+    const { gold, setTabHidden } = getState();
+    setState({ seenStoryIds: ['ch1'], [flag]: true });
+    setTabHidden(true);
+    vi.advanceTimersByTime(120000);
+    setState({ [flag]: false });
+    setTabHidden(false);
+    setTabHidden(true);
+    vi.advanceTimersByTime(120000);
+    setState({ [flag]: true });
+    setTabHidden(false);
+    assert.equal(getState().gold, gold);
+    assert.isNull(getState().offline);
+    assert.isNull(getState().toast);
+  });
+
+  test('hiding pauses the track, returning resumes it unless disabled in the meantime', () => {
+    const page = Object.assign(new EventTarget(), { hidden: false });
+    vi.stubGlobal('document', page);
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    const play = vi.fn();
+    const pause = vi.fn();
+    vi.stubGlobal('Audio', class {
+      paused = true;
+      play() { this.paused = false; play(); return Promise.resolve(); }
+      pause() { this.paused = true; pause(); }
+    });
+    const hide = (hidden: boolean) => {
+      page.hidden = hidden;
+      page.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      syncBgm(1, true, 0.4);
+      hide(true);
+      assert.equal(pause.mock.calls.length, 1);
+      hide(false);
+      assert.equal(play.mock.calls.length, 2);
+      hide(true);
+      syncBgm(1, false, 0.4);
+      hide(false);
+      assert.equal(play.mock.calls.length, 2);
+    } finally {
+      stopBgm();
+    }
+  });
 });
 
 describe('Z31 five-hero build loadouts', () => {

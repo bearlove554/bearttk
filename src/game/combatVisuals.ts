@@ -1,4 +1,9 @@
-import type { BuffId, HeroId, SkillId } from '@/data/towerData';
+import { comboBonus, type BuffId, type HeroId, type SkillId } from '@/data/towerData';
+
+export function getComboVisualTier(comboCount: number): 0 | 1 | 2 | 3 {
+  const bonus = comboBonus(comboCount);
+  return bonus === 50 ? 3 : bonus === 25 ? 2 : bonus === 10 ? 1 : 0;
+}
 
 export function getWallVisualTier(wallLevel: number): 1 | 2 | 3 {
   if (wallLevel >= 9) return 3;

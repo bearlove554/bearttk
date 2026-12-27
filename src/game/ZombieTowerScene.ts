@@ -445,9 +445,10 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
   }
 
-  public update(_time: number, delta: number): void {
+  public update(_time: number, frameDelta: number): void {
     const state = useTowerStore.getState();
-    if (state.battlePaused) return;
+    if (state.battlePaused || document.hidden) return;
+    const delta = Math.min(50, frameDelta);
     this.sceneTime += delta;
     const time = this.sceneTime;
     const chapter = this.wave.chapter;
@@ -508,7 +509,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       return;
     }
 
-    const seconds = Math.min(0.05, delta / 1000);
+    const seconds = delta / 1000;
     const dt = Math.min(seconds * state.gameSpeed, state.trialActive ? state.trialTimeLeft : Infinity);
 
     if (state.trialActive) {

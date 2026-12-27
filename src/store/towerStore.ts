@@ -20,7 +20,7 @@ import { getUnlockedTitles } from '@/data/careerProfile';
 import { isThemeUnlocked } from '@/data/themes';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
-import { calculateOfflineEarnings, defenseGold, loadGame, newGame, saveGame, type Progress } from '@/engine/save';
+import { calculateOfflineEarnings, defenseGold, defenseGoldRate, loadGame, MAX_OFFLINE_SECONDS, newGame, saveGame, type Progress } from '@/engine/save';
 import { playSfx } from '@/engine/sfx';
 import { battleWave, BOSS_INTERVAL, FINAL_STAGE } from '@/data/stages';
 import { getDailyMutator, type DailyMutator } from '@/data/mutators';
@@ -80,6 +80,7 @@ export interface TowerGameState extends Progress {
   liveDps: number;
   buyMode: BuyMode;
   offline: ReturnType<typeof offlineReward>;
+  tabAway: { hiddenAt: number; goldPerSec: number } | null;
   waveIndex: number; // 0..4 (4 dots + 1 boss skull)
   zombiesRemaining: number;
   eliteGemClaimed: boolean;
@@ -177,6 +178,7 @@ export interface TowerGameState extends Progress {
   restoreBreach: (amount?: number) => void;
   save: () => void;
   resume: (since: number) => void;
+  setTabHidden: (hidden: boolean, dialogOpen?: boolean) => void;
   claimOffline: () => void;
   setBuyMode: (mode: BuyMode) => void;
   upgradeSkill: (id: SkillId | BuffId) => void;
@@ -233,6 +235,11 @@ export const canClaimBossCodex = (state: Progress, id: BossId) =>
 
 export const canClaimBestiary = (state: Progress, id: MobId) =>
   state.encounteredMobs.includes(id) && !state.claimedBestiaryIds.includes(id);
+
+export function computeTabAwayGold(elapsedSec: number, goldPerSec: number) {
+  if (!Number.isFinite(elapsedSec) || elapsedSec < 120 || !Number.isFinite(goldPerSec) || goldPerSec <= 0) return 0;
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.floor(Math.min(elapsedSec, MAX_OFFLINE_SECONDS) * goldPerSec));
+}
 
 function offlineReward(state: Progress, savedAt: number) {
   const reward = calculateOfflineEarnings(savedAt, totalDps(state), state.stageIndex);
@@ -415,6 +422,7 @@ function initialBattle(progress: Progress) {
     advisorCooldowns: {},
     unitDamageLog: {},
     offline: null,
+    tabAway: null,
     buyMode: 1 as const,
     waveIndex: 0,
     zombiesRemaining: 45,
@@ -505,6 +513,26 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   resume: (since) => {
     get().refreshBounties();
     if (!get().offline) set({ offline: offlineReward(get(), since) });
+  },
+  setTabHidden: (hidden, dialogOpen = false) => {
+    const state = get();
+    const { tabAway } = state;
+    if (hidden === !!tabAway) return;
+    const active = !dialogOpen && !combatBlocked(state) && !state.trialActive && !state.trialCampaign && !nextStory(state);
+    if (!tabAway) {
+      const goldPerSec = active ? defenseGoldRate(totalDps(state), state.stageIndex) : 0;
+      set({ tabAway: { hiddenAt: Date.now(), goldPerSec } });
+      state.pauseOverclock(true);
+    } else {
+      const base = active ? computeTabAwayGold((Date.now() - tabAway.hiddenAt) / 1000, tabAway.goldPerSec) : 0;
+      const gold = Math.min(Number.MAX_SAFE_INTEGER - state.gold, rewardGold(state, base));
+      set({ tabAway: null, ...(gold > 0 && {
+        gold: state.gold + gold,
+        toast: supplyToast(`🐋 欢迎回来！后台挂机收获 +${gold} 金币`),
+      }) });
+      state.refreshBounties();
+    }
+    get().save();
   },
   claimOffline: () => {
     const { offline, gold, gems } = get();

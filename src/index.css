@@ -338,8 +338,30 @@ canvas {
 }
 
 button, select { touch-action: manipulation; }
+button[data-hold-repeat] {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 button:enabled, select { cursor: pointer; }
 button:enabled:active { transform: scale(.96); }
+
+.battle-arena[data-combo-tier="1"] { --fever-glow: inset 0 0 12px #ffb62799, inset 0 0 2px #ffe3a2; }
+.battle-arena[data-combo-tier="2"] { --fever-glow: inset 0 0 18px #ff5b09cc, inset 0 0 4px #ffbd58; }
+.battle-arena[data-combo-tier="3"] { --fever-glow: inset 0 0 7px #ff254e, inset 0 0 24px #af3affbb; }
+.battle-arena[data-combo-tier]:not([data-combo-tier="0"])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  box-shadow: var(--fever-glow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .battle-arena[data-combo-tier="3"]::after { animation: fever-pulse 900ms ease-in-out infinite alternate; }
+}
+@keyframes fever-pulse { from { opacity: .6; } to { opacity: 1; } }
 
 .game-shell[data-title=true] {
   --sky-top: max(0px, 85% - 149cqw);

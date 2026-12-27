@@ -390,13 +390,15 @@ export function saveGame(state: Progress, savedAt = Date.now()) {
   }
 }
 
+export const MAX_OFFLINE_SECONDS = 8 * 3600;
+export const defenseGoldRate = (dps: number, stageIndex: number) => dps * 0.015 * (1 + stageIndex * 0.12);
 export const defenseGold = (seconds: number, dps: number, stageIndex: number) =>
-  Math.max(1, Math.floor(seconds * dps * 0.015 * (1 + stageIndex * 0.12)));
+  Math.max(1, Math.floor(seconds * defenseGoldRate(dps, stageIndex)));
 
 export const offlineSupplyBonus = (seconds: number) => seconds >= 3600 ? 2 : 0;
 
 export function calculateOfflineEarnings(savedAt: number, dps: number, stageIndex: number, now = Date.now()) {
-  const seconds = Math.min(8 * 3600, Math.floor((now - savedAt) / 1000));
+  const seconds = Math.min(MAX_OFFLINE_SECONDS, Math.floor((now - savedAt) / 1000));
   if (!(seconds >= 60)) return { seconds: 0, gold: 0, gems: 0 };
   return {
     seconds,

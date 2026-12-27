@@ -59,9 +59,10 @@ async function play() {
 function onVisibilityChange() {
   if (document.hidden) {
     attempt++;
+    clearRetry();
     finishFade();
     current?.player.pause();
-  } else {
+  } else if (current?.player.paused) {
     void play();
   }
 }
