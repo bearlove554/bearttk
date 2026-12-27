@@ -5,20 +5,28 @@ import { getOverallCompletion } from '@/data/completion';
 import { CHRONICLE_ICONS, deriveCareerChronicle } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
-import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent } from '@/data/medals';
+import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent, sortMedalsByPriority } from '@/data/medals';
 import { downloadBattlePoster } from '@/engine/battlePoster';
 import { playSfx } from '@/engine/sfx';
 import type { TowerGameState } from '@/store/towerStore';
 
 function ChallengeMedals({ stats }: { stats: TowerGameState }) {
+  const ordered = sortMedalsByPriority(stats);
+  const readyCount = ordered.filter(m => !stats.claimedMedals.includes(m.id) && stats[m.counter] >= m.target).length;
   return <section className="mb-3">
     <div className="flex items-center justify-between font-black text-amber-200">
       <h4>🎖️ 荣誉挑战勋章</h4>
-      <span className="text-xs tabular-nums">{stats.claimedMedals.length}/{CHALLENGE_MEDALS.length}</span>
+      <div className="flex items-center gap-1.5">
+        {readyCount > 0 && <button type="button" className="defense-pill"
+          onClick={() => { if (stats.claimAllChallengeMedals() > 0) playSfx('coin'); }}>
+          ⚡ 全领 ({readyCount})
+        </button>}
+        <span className="text-xs tabular-nums">{stats.claimedMedals.length}/{CHALLENGE_MEDALS.length}</span>
+      </div>
     </div>
     <p className="mt-0.5 mb-2 text-[11px] text-slate-300">每领取一枚，全队暴击伤害永久 +{MEDAL_CRIT_PERCENT}% · 当前 <b className="hud-accent">+{medalCritPercent(stats.claimedMedals)}%</b></p>
     <div className="grid grid-cols-2 gap-1.5">
-      {CHALLENGE_MEDALS.map(({ id, icon, name, description, counter, target, gems }) => {
+      {ordered.map(({ id, icon, name, description, counter, target, gems }) => {
         const progress = Math.min(stats[counter], target);
         const claimed = stats.claimedMedals.includes(id);
         const ready = progress === target && !claimed;

@@ -244,6 +244,7 @@ export interface TowerGameState extends Progress {
   checkInDailyStreak: () => number;
   claimAchievement: (id: string) => boolean;
   claimMedal: (id: MedalId) => boolean;
+  claimAllChallengeMedals: () => number;
   claimMasteryTier: (percent: number) => boolean;
   claimWeaponCodexTier: (count: number) => boolean;
   addGoldAndKill: (gold: number | 'golden-raider', countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean,
@@ -1871,6 +1872,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!medal || state.offline || state.claimedMedals.includes(id) || state[medal.counter] < medal.target) return false;
     set({ gems: state.gems + medal.gems, claimedMedals: [...state.claimedMedals, id] });
     return true;
+  },
+  claimAllChallengeMedals: () => {
+    let claimed = 0;
+    for (const medal of CHALLENGE_MEDALS) {
+      if (get().claimMedal(medal.id)) claimed += 1;
+    }
+    return claimed;
   },
 
   claimWeaponCodexTier: count => {

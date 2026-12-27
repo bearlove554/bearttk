@@ -43,7 +43,7 @@ import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStat
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
-import { CHALLENGE_MEDALS } from '../src/data/medals';
+import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
@@ -6884,5 +6884,26 @@ describe('Z106 priority achievement sorting and remaining gem tracker', () => {
     const totalAll = remainingAchievementGems([]);
     assert.equal(remainingAchievementGems([a.id]), totalAll - a.gems);
     assert.equal(remainingAchievementGems(ACHIEVEMENT_DEFS.map(x => x.id)), 0);
+  });
+});
+
+describe('Z107 honor challenge medals priority sort and bulk claim', () => {
+  test('orders ready medals first and claims all eligible medals in one call', () => {
+    setState({
+      flawlessBossClears: 1,
+      meteorsIntercepted: 2,
+      bossBreaks: 3,
+      speed3Clears: 1,
+      claimedMedals: ['flawless-boss'],
+    });
+    const ordered = sortMedalsByPriority(getState());
+    assert.include(['breaker-pro', 'speed-demon'], ordered[0].id);
+    assert.equal(ordered[ordered.length - 1].id, 'flawless-boss');
+
+    const gemsBefore = getState().gems;
+    const claimed = getState().claimAllChallengeMedals();
+    assert.equal(claimed, 2);
+    assert.equal(getState().gems, gemsBefore + 25);
+    assert.equal(getState().claimAllChallengeMedals(), 0);
   });
 });

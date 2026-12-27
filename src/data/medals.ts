@@ -13,3 +13,23 @@ export type MedalId = typeof CHALLENGE_MEDALS[number]['id'];
 export const MEDAL_CRIT_PERCENT = 4;
 export const medalCritPercent = (claimed: readonly MedalId[]) =>
   CHALLENGE_MEDALS.reduce((total, medal) => total + (claimed.includes(medal.id) ? MEDAL_CRIT_PERCENT : 0), 0);
+
+export type MedalDef = typeof CHALLENGE_MEDALS[number];
+
+export function sortMedalsByPriority(
+  state: Record<MedalDef['counter'], number> & { claimedMedals: readonly MedalId[] },
+): MedalDef[] {
+  const rank = (medal: MedalDef) => {
+    const claimed = state.claimedMedals.includes(medal.id);
+    const ready = !claimed && state[medal.counter] >= medal.target;
+    return ready ? 0 : claimed ? 2 : 1;
+  };
+  return [...CHALLENGE_MEDALS].sort((a, b) => {
+    const r = rank(a) - rank(b);
+    if (r !== 0) return r;
+    if (rank(a) === 1) {
+      return state[b.counter] / b.target - state[a.counter] / a.target;
+    }
+    return 0;
+  });
+}
