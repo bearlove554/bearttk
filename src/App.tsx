@@ -87,7 +87,7 @@ import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
 import { getCosmeticCollectionProgress } from '@/data/cosmetics';
 import { isWallSkinUnlocked, WALL_SKINS } from '@/data/wallSkins';
-import { getCollectionMastery } from '@/data/collectionMastery';
+import { getCollectionMastery, getNextMasteryGoal } from '@/data/collectionMastery';
 import CareerProfile from '@/components/CareerProfile';
 import DefensePower from '@/components/BuildBreakdown';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
@@ -1770,6 +1770,16 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
             </dl>
           </div>
           <p className="text-center text-xs text-slate-300">每档永久提升 <strong className="text-amber-200">5% 全队攻击力</strong> · 最高 +25%</p>
+          {(() => {
+            const ng = getNextMasteryGoal(mastery);
+            return <p className="text-center text-[11px] font-bold text-cyan-200/90">
+              {!ng
+                ? '🏆 全部收藏大师档位已领完！'
+                : ng.ready
+                  ? `🎁 ${ng.targetPercent}% 档位已达成，立即领取 +5% 攻击与 💎${ng.gems}！`
+                  : `🎯 距下一档 ${ng.targetPercent}%（+5% 攻击 · 💎${ng.gems}）还差 ${ng.itemsNeeded} 项收藏`}
+            </p>;
+          })()}
           <div className="grid grid-cols-5 gap-1 text-xs font-bold">
             {mastery.tiers.map(({ percent, gems, shards, claimed, claimable }) => {
               const status = claimed ? '已领取' : claimable ? '领取' : '未解锁';

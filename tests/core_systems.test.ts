@@ -32,7 +32,7 @@ import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChec
 import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
-import { getCollectionMastery } from '../src/data/collectionMastery';
+import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
@@ -7370,5 +7370,19 @@ describe('Z134 commander rank promotion points countdown', () => {
     });
     assert.isNull(maxRank.nextRank);
     assert.equal(maxRank.pointsToNextRank, 0);
+  });
+});
+
+describe('Z135 collection mastery next-tier item gap tracker', () => {
+  test('computes exact items needed for next unclaimed mastery tier and returns null when all claimed', () => {
+    const startMastery = getCollectionMastery(newGame());
+    const goal = getNextMasteryGoal(startMastery);
+    assert.ok(goal);
+    assert.equal(goal!.targetPercent, 20);
+    assert.isAbove(goal!.itemsNeeded, 0);
+    assert.isFalse(goal!.ready);
+
+    const allClaimed = getCollectionMastery({ ...newGame(), claimedMasteryTiers: [20, 40, 60, 80, 100] });
+    assert.isNull(getNextMasteryGoal(allClaimed));
   });
 });

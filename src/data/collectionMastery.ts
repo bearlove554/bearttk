@@ -34,3 +34,25 @@ export function getCollectionMastery(state: CollectionState) {
   });
   return { collected, total, percent, pillars, tiers, attackPercent: masteryAttackPercent(state.claimedMasteryTiers) };
 }
+
+export interface NextMasteryGoal {
+  targetPercent: number;
+  gems: number;
+  shards: number;
+  itemsNeeded: number;
+  ready: boolean;
+}
+
+export function getNextMasteryGoal(mastery: ReturnType<typeof getCollectionMastery>): NextMasteryGoal | null {
+  const next = mastery.tiers.find(tier => !tier.claimed);
+  if (!next) return null;
+  const requiredCount = Math.ceil((next.percent * mastery.total) / 100);
+  const itemsNeeded = Math.max(0, requiredCount - mastery.collected);
+  return {
+    targetPercent: next.percent,
+    gems: next.gems,
+    shards: next.shards,
+    itemsNeeded,
+    ready: next.claimable,
+  };
+}
