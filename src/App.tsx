@@ -71,7 +71,7 @@ import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
-import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, type FacilityId } from '@/data/facilities';
+import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
 import { getDailyChecklist } from '@/data/dailyChecklist';
@@ -1276,9 +1276,15 @@ function facilityEffect(id: FacilityId, level: number) {
 
 function FacilityPanel({ state }: { state: TowerGameState }) {
   const nextFacility = cheapestFacilityUpgrade(state);
+  const facSummary = getFacilitySummary(state.facilityLevels);
   return <section className="facility-panel" aria-labelledby="facility-title">
     <div className="col-span-full flex items-center justify-between gap-2">
-      <h2 id="facility-title">🏗️ 城防改装</h2>
+      <div>
+        <h2 id="facility-title">🏗️ 城防改装 <small className="font-mono text-[11px] font-bold text-slate-400">{facSummary.totalLevels}/{facSummary.maxTotalLevels}</small></h2>
+        {facSummary.totalLevels > 0 && <div className="text-[10px] font-bold text-cyan-200/85">
+          设施火力 {formatNum(facSummary.totalFacilityDps)} DPS · 自动修墙 {facSummary.repairPerMin} HP/分
+        </div>}
+      </div>
       <div className="flex items-center gap-1">
         <button type="button" className="defense-pill" disabled={!nextFacility}
           title={nextFacility ? `一键强化 ${nextFacility.def.name}（🪙${formatNum(nextFacility.cost)}）` : '金币不足或设施已满级'}

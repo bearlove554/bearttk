@@ -38,7 +38,7 @@ import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilest
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
-import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
+import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
@@ -6793,5 +6793,21 @@ describe('Z101 per-hero theoretical DPS contribution breakdown', () => {
     for (let i = 1; i < shares.length; i++) {
       assert.isAtLeast(shares[i - 1].dps, shares[i].dps);
     }
+  });
+});
+
+describe('Z102 facility defense summary telemetry', () => {
+  test('aggregates total facility levels, combined DPS and drone repair rate per minute', () => {
+    const empty = getFacilitySummary({ teslaGrid: 0, sentryTurret: 0, repairDrone: 0 });
+    assert.equal(empty.totalLevels, 0);
+    assert.equal(empty.totalFacilityDps, 0);
+    assert.equal(empty.repairPerMin, 0);
+
+    const upgraded = getFacilitySummary({ teslaGrid: 5, sentryTurret: 4, repairDrone: 6 });
+    assert.equal(upgraded.totalLevels, 15);
+    assert.equal(upgraded.maxTotalLevels, 30);
+    assert.equal(upgraded.totalFacilityDps, upgraded.teslaDps + upgraded.sentryDps);
+    assert.isAbove(upgraded.totalFacilityDps, 100);
+    assert.isAbove(upgraded.repairPerMin, 5);
   });
 });

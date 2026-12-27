@@ -35,3 +35,33 @@ const statsByLevel = Array.from({ length: MAX_FACILITY_LEVEL + 1 }, (_, level) =
 export function getFacilityStats<Id extends FacilityId>(id: Id, level: number) {
   return statsByLevel[Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(level) || 0))][id];
 }
+
+export interface FacilitySummary {
+  totalLevels: number;
+  maxTotalLevels: number;
+  teslaDps: number;
+  sentryDps: number;
+  totalFacilityDps: number;
+  repairPerMin: number;
+}
+
+export function getFacilitySummary(levels: FacilityLevels): FacilitySummary {
+  const tesla = getFacilityStats('teslaGrid', levels.teslaGrid);
+  const sentry = getFacilityStats('sentryTurret', levels.sentryTurret);
+  const drone = getFacilityStats('repairDrone', levels.repairDrone);
+  const teslaDps = tesla.interval > 0 ? Math.round((tesla.targets * tesla.damage) / tesla.interval) : 0;
+  const sentryDps = sentry.shotsPerSecond > 0 ? Math.round(sentry.shotsPerSecond * sentry.damage) : 0;
+  const repairPerMin = drone.interval > 0 ? Math.round((drone.repairHp / drone.interval) * 60) : 0;
+  const totalLevels =
+    Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(levels.teslaGrid) || 0)) +
+    Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(levels.sentryTurret) || 0)) +
+    Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(levels.repairDrone) || 0));
+  return {
+    totalLevels,
+    maxTotalLevels: FACILITY_DEFS.length * MAX_FACILITY_LEVEL,
+    teslaDps,
+    sentryDps,
+    totalFacilityDps: teslaDps + sentryDps,
+    repairPerMin,
+  };
+}
