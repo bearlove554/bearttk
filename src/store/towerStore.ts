@@ -125,6 +125,7 @@ export interface TowerGameState extends Progress {
   upgradeRelic: (id: RelicId, currency: keyof typeof RELIC_COST) => boolean;
   upgradeCheapestRelic: () => boolean;
   upgradeCheapestUnit: () => boolean;
+  upgradeWallMax: () => number;
   notices: Notice[];
   toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
   advisorCooldowns: Partial<Record<Broadcast, number>>;
@@ -1383,6 +1384,16 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!next) return false;
     state.upgradeUnit(next.def.id, true);
     return true;
+  },
+
+  upgradeWallMax: () => {
+    const state = get();
+    if (state.offline || state.trialCampaign) return 0;
+    const before = state.wallLevel;
+    const quote = computeBulkWallUpgrade(before, state.gold, 'max');
+    if (!quote.canAfford || quote.levels <= 0) return 0;
+    state.upgradeWall();
+    return Math.max(0, get().wallLevel - before);
   },
 
   lockHighRarityWeapons: () => {

@@ -5,6 +5,7 @@ import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
+import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
@@ -6247,5 +6248,27 @@ describe('Z66 salvage yield preview & bag rarity summary', () => {
 
     const summary = previewBagSummary(bag);
     assert.deepEqual(summary, { legendary: 1, epic: 1, rare: 1, common: 0, locked: 1 });
+  });
+});
+
+describe('Z67 squad power tier badge & upgradeWallMax', () => {
+  test('evaluatePowerTier maps DPS across D..EX grades with monotonic progress', () => {
+    assert.lengthOf(POWER_TIERS, 8);
+    assert.equal(evaluatePowerTier(0).current.grade, 'D');
+    assert.equal(evaluatePowerTier(250).current.grade, 'C');
+    assert.equal(evaluatePowerTier(25_000).current.grade, 'S');
+    const ex = evaluatePowerTier(2_000_000);
+    assert.equal(ex.current.grade, 'EX');
+    assert.isNull(ex.next);
+    assert.equal(ex.progress, 1);
+  });
+
+  test('upgradeWallMax upgrades wall cleanly when gold is affordable', () => {
+    setState({ gold: 0, wallLevel: 2 });
+    assert.equal(getState().upgradeWallMax(), 0);
+    setState({ gold: 500_000, buyMode: 'max' });
+    const gained = getState().upgradeWallMax();
+    assert.isAbove(gained, 0);
+    assert.equal(getState().wallLevel, 2 + gained);
   });
 });
