@@ -34,7 +34,7 @@ import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice, rankDamageSources } from '../src/data/defeatAdvice';
-import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
+import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
@@ -8132,5 +8132,28 @@ describe('Z181 gem craft affordability preview', () => {
       shardsToSingle: 0,
       shardsToBatch5: 0,
     });
+  });
+});
+
+describe('Z182 DPS trial milestones remaining rewards summary', () => {
+  test('aggregates claimed count, remaining gems/shards and allCleared flag accurately', () => {
+    const fresh = getTrialMilestonesSummary([]);
+    assert.equal(fresh.claimedCount, 0);
+    assert.equal(fresh.totalCount, TRIAL_MILESTONES.length);
+    assert.equal(fresh.remainingGems, 116);
+    assert.equal(fresh.remainingShards, 6);
+    assert.isFalse(fresh.allCleared);
+
+    const mid = getTrialMilestonesSummary(['trial-10k', 'trial-50k']);
+    assert.equal(mid.claimedCount, 2);
+    assert.equal(mid.remainingGems, 96);
+    assert.equal(mid.remainingShards, 6);
+    assert.isFalse(mid.allCleared);
+
+    const done = getTrialMilestonesSummary(TRIAL_MILESTONES.map(t => t.id));
+    assert.equal(done.claimedCount, TRIAL_MILESTONES.length);
+    assert.equal(done.remainingGems, 0);
+    assert.equal(done.remainingShards, 0);
+    assert.isTrue(done.allCleared);
   });
 });

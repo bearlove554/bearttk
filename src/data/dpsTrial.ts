@@ -57,3 +57,33 @@ export function estimateTrialTierProgress(
     likelyReachable: estimatedDamage >= nextTier.damage,
   };
 }
+
+export interface TrialMilestonesSummary {
+  claimedCount: number;
+  totalCount: number;
+  remainingGems: number;
+  remainingShards: number;
+  allCleared: boolean;
+}
+
+export function getTrialMilestonesSummary(claimedIds: readonly string[]): TrialMilestonesSummary {
+  const claimedSet = new Set(claimedIds);
+  let claimedCount = 0;
+  let remainingGems = 0;
+  let remainingShards = 0;
+  for (const tier of TRIAL_MILESTONES) {
+    if (claimedSet.has(tier.id)) {
+      claimedCount++;
+    } else {
+      remainingGems += tier.gems;
+      remainingShards += tier.shards;
+    }
+  }
+  return {
+    claimedCount,
+    totalCount: TRIAL_MILESTONES.length,
+    remainingGems,
+    remainingShards,
+    allCleared: claimedCount >= TRIAL_MILESTONES.length,
+  };
+}

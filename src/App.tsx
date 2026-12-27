@@ -78,7 +78,7 @@ import { getPrizeProbabilityPct, getSupplyWheelStatus, SUPPLY_WHEEL_PRIZES, WHEE
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress } from '@/data/stages';
-import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
+import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice, rankDamageSources } from '@/data/defeatAdvice';
@@ -432,7 +432,15 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
         </header>
         <div className="my-2 flex flex-wrap items-center justify-between gap-1 text-xs">
           <span>历史最高总伤 <b className="text-amber-200">{state.bestTrialDamage.toLocaleString()}</b></span>
-          <span>已完成 {state.claimedTrialMilestones.length}/{TRIAL_MILESTONES.length} 档奖励</span>
+          {(() => {
+            const summary = getTrialMilestonesSummary(state.claimedTrialMilestones);
+            return <span>
+              已完成 {summary.claimedCount}/{summary.totalCount} 档
+              {summary.allCleared
+                ? ' · ✓ 全档制霸'
+                : ` · 待领 ${summary.remainingGems}💎${summary.remainingShards > 0 ? `+${summary.remainingShards}碎片` : ''}`}
+            </span>;
+          })()}
         </div>
         <div className="flex gap-1" aria-hidden="true">
           {TRIAL_MILESTONES.map(tier => <span key={tier.id} className={'h-1 flex-1 rounded-full ' +
