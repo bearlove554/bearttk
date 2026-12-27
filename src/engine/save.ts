@@ -547,6 +547,13 @@ export function previewOfflineYields(dps: number, stageIndex: number) {
   };
 }
 
+export function previewNextStageOfflineBoost(dps: number, stageIndex: number): number {
+  if (stageIndex >= FINAL_STAGE) return 0;
+  const now1h = calculateOfflineEarnings(0, dps, stageIndex, 3600 * 1000).gold;
+  const next1h = calculateOfflineEarnings(0, dps, stageIndex + 1, 3600 * 1000).gold;
+  return Math.max(0, next1h - now1h);
+}
+
 export function buildSaveFilename(date = localDateKey()): string {
   return `五雄末日高楼_存档_${date}.json`;
 }

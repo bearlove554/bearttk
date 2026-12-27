@@ -66,7 +66,7 @@ import {
   combatStats, computeBulkUnitUpgrade, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
-import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
+import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
@@ -6712,5 +6712,12 @@ describe('Z97 overall game completion meter', () => {
     setState({ highestStageIndex: 15, relicLevels: { bond: 1, horn: 1, tome: 1, abacus: 1, bowl: 1, star: 1 } });
     const mid = getOverallCompletion(getState());
     assert.isAbove(mid.percent, start.percent + 40);
+  });
+});
+
+describe('Z98 next-stage offline gold boost preview', () => {
+  test('computes positive hourly gold increase before final stage and 0 at final stage', () => {
+    assert.isAbove(previewNextStageOfflineBoost(1000, 0), 0);
+    assert.equal(previewNextStageOfflineBoost(1000, 15), 0);
   });
 });
