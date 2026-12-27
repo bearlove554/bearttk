@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -7535,5 +7535,23 @@ describe('Z143 castAllReadySkills one-tap full burst', () => {
     const cast = getState().castAllReadySkills();
     assert.equal(cast, HERO_BUFF_SKILLS.length + ACTIVE_SKILLS.length + 1);
     assert.equal(getState().castAllReadySkills(), 0);
+  });
+});
+
+describe('Z144 countReadySkills live burst counter', () => {
+  test('counts ready active skills, hero buffs and ultimate energy accurately', () => {
+    const allReady = countReadySkills({}, {}, 100, 1000);
+    assert.deepEqual(allReady, {
+      readyActive: ACTIVE_SKILLS.length,
+      readyBuffs: HERO_BUFF_SKILLS.length,
+      ultimateReady: true,
+      totalReady: ACTIVE_SKILLS.length + HERO_BUFF_SKILLS.length + 1,
+    });
+
+    const partial = countReadySkills({ missile: 5000, lightning: 500 }, { laosi: 9000 }, 50, 1000);
+    assert.equal(partial.readyActive, ACTIVE_SKILLS.length - 1);
+    assert.equal(partial.readyBuffs, HERO_BUFF_SKILLS.length - 1);
+    assert.isFalse(partial.ultimateReady);
+    assert.equal(partial.totalReady, partial.readyActive + partial.readyBuffs);
   });
 });

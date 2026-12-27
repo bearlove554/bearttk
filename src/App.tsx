@@ -30,6 +30,7 @@ import {
   skillUpgradeCost,
   STAGE_NAMES,
   TALENT_DEFS,
+  countReadySkills,
   getNextComboTier,
   getQuestProgress,
   getSkillSummary,
@@ -2506,16 +2507,25 @@ export default function App(): ReactElement {
               <span>自动</span>
               <span>{state.autoCast ? '开启' : '关闭'}</span>
             </button>
-            <button
-              type="button"
-              aria-keyshortcuts="A"
-              title="一键全爆发 · 依次施放全部就绪的英雄增益、主动技能与五雄合击 (快捷键 A)"
-              onClick={() => state.castAllReadySkills()}
-              className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border border-amber-300/50 bg-amber-950/50 text-[10px] font-black leading-tight text-amber-100 transition hover:bg-amber-900/60"
-            >
-              <span>💥</span>
-              <span className="text-[9px]">齐射</span>
-            </button>
+            {(() => {
+              const rs = countReadySkills(state.skillCooldowns, state.heroCooldowns, state.ultimateEnergy, combatNow);
+              return <button
+                type="button"
+                aria-keyshortcuts="A"
+                disabled={rs.totalReady === 0 || state.battlePaused || state.gameOver}
+                title={`一键全爆发 · 当前 ${rs.totalReady} 项就绪（增益 ${rs.readyBuffs} · 技能 ${rs.readyActive}${rs.ultimateReady ? ' · 合击✓' : ''}）· 快捷键 A`}
+                onClick={() => state.castAllReadySkills()}
+                className={
+                  'flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border text-[10px] font-black leading-tight transition ' +
+                  (rs.totalReady > 0
+                    ? 'border-amber-300/60 bg-amber-950/60 text-amber-100 hover:bg-amber-900/60'
+                    : 'border-zinc-700 bg-zinc-900/60 text-zinc-500')
+                }
+              >
+                <span>💥{rs.totalReady > 0 ? rs.totalReady : ''}</span>
+                <span className="text-[9px]">齐射</span>
+              </button>;
+            })()}
 
             <div className="flex items-center gap-1.5">
               {ACTIVE_SKILLS.map((sk, index) => {

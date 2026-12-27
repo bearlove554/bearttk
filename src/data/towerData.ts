@@ -411,6 +411,30 @@ export function getSquadMaturitySummary(
     maxTraits,
   };
 }
+
+export interface ReadySkillsSummary {
+  readyActive: number;
+  readyBuffs: number;
+  ultimateReady: boolean;
+  totalReady: number;
+}
+
+export function countReadySkills(
+  skillCooldowns: Readonly<Record<string, number>>,
+  heroCooldowns: Readonly<Record<string, number>>,
+  ultimateEnergy: number,
+  now: number,
+): ReadySkillsSummary {
+  const readyActive = ACTIVE_SKILLS.filter(sk => (skillCooldowns[sk.id] ?? 0) <= now).length;
+  const readyBuffs = HERO_BUFF_SKILLS.filter(hb => (heroCooldowns[hb.id] ?? 0) <= now).length;
+  const ultimateReady = ultimateEnergy >= 100;
+  return {
+    readyActive,
+    readyBuffs,
+    ultimateReady,
+    totalReady: readyActive + readyBuffs + (ultimateReady ? 1 : 0),
+  };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,
