@@ -6455,3 +6455,18 @@ describe('Z79 ascendAllEquippedWeapons bulk rarity ascension', () => {
     assert.equal(getState().ascendAllEquippedWeapons(), 0);
   });
 });
+
+describe('Z80 full 8-step optimization & unlockAllWeapons lifecycle', () => {
+  test('unlockAllWeapons clears bag locks and runFullOptimization ascends + enhances equipped gear end-to-end', () => {
+    const rareW = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), id: 'z80-w', heroId: 'laosi' as const, rarity: 'rare' as const, locked: true, enhanceLevel: 0 };
+    setState({ weaponInventory: [rareW], gold: 5_000_000, relicShards: 50 });
+    assert.equal(getState().unlockAllWeapons(), 1);
+    assert.isFalse(getState().weaponInventory[0].locked);
+    assert.equal(getState().unlockAllWeapons(), 0);
+
+    getState().runFullOptimization();
+    assert.equal(getState().equippedWeapons.laosi?.rarity, 'legendary');
+    assert.equal(getState().equippedWeapons.laosi?.enhanceLevel, 10);
+    assert.isTrue(UNIT_DEFS.every(def => getState().units[def.id].unlocked));
+  });
+});

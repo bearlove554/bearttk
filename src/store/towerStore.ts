@@ -157,6 +157,7 @@ export interface TowerGameState extends Progress {
   salvageUnusedWeapons: () => boolean;
   lockHighRarityWeapons: () => number;
   lockGodRollWeapons: (minPercent?: number) => number;
+  unlockAllWeapons: () => number;
   grantGem: (type: GemType, tier?: GemTier, count?: number) => void;
   socketGem: (heroId: HeroId, type: GemType, tier: GemTier) => boolean;
   unsocketGem: (heroId: HeroId) => boolean;
@@ -1499,13 +1500,14 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const unlockedUnits = get().unlockAllAffordableUnits();
     const gemsCombined = get().optimizeAllGems('dps').combined;
     get().autoEquipBestWeapons();
+    const ascended = get().ascendAllEquippedWeapons();
     const weaponsEnhanced = get().enhanceAllEquippedWeapons();
     const relicsUpgraded = get().upgradeAllAffordableRelics();
     const facilitiesUpgraded = get().upgradeAllAffordableFacilities();
-    const totalOps = activities + unlockedUnits + gemsCombined + weaponsEnhanced + relicsUpgraded + facilitiesUpgraded;
+    const totalOps = activities + unlockedUnits + gemsCombined + ascended + weaponsEnhanced + relicsUpgraded + facilitiesUpgraded;
     if (totalOps > 0) {
       set({
-        toast: supplyToast(`🚀 一键战力拉满！领奖${activities} · 集结${unlockedUnits} · 合成${gemsCombined} · 强化+${weaponsEnhanced} · 遗物+${relicsUpgraded} · 城防+${facilitiesUpgraded}`),
+        toast: supplyToast(`🚀 一键战力拉满！领奖${activities} · 集结${unlockedUnits} · 合成${gemsCombined} · 升品${ascended} · 强化+${weaponsEnhanced} · 遗物+${relicsUpgraded} · 城防+${facilitiesUpgraded}`),
       });
       playSfx('level');
     }
@@ -1550,6 +1552,26 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('level');
     return lockedCount;
+  },
+
+  unlockAllWeapons: () => {
+    const state = get();
+    if (state.offline) return 0;
+    let unlockedCount = 0;
+    const weaponInventory = state.weaponInventory.map(item => {
+      if (item.locked) {
+        unlockedCount++;
+        return { ...item, locked: false };
+      }
+      return item;
+    });
+    if (unlockedCount <= 0) return 0;
+    set({
+      weaponInventory,
+      toast: supplyToast(`🔓 已解除背包中全部 ${unlockedCount} 件武器的锁定`),
+    });
+    playSfx('level');
+    return unlockedCount;
   },
 
   equipWeapon: id => {
