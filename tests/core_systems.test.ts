@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -7821,5 +7821,25 @@ describe('Z162 forge affordability calculator', () => {
     assert.equal(aff.gemCrafts, 3);
     assert.equal(aff.relicShardForges, 7);
     assert.equal(aff.relicGemForges, Math.floor((FORGE_COST * 5 + 3) / 15));
+  });
+});
+
+describe('Z163 weapon bag capacity threshold tracker', () => {
+  test('flags nearFull at >=80% capacity and full at 100% with exact free slot count', () => {
+    const low = getBagCapacityStatus(5, 30);
+    assert.equal(low.freeSlots, 25);
+    assert.isFalse(low.nearFull);
+    assert.isFalse(low.full);
+
+    const warn = getBagCapacityStatus(24, 30);
+    assert.equal(warn.freeSlots, 6);
+    assert.equal(warn.percent, 80);
+    assert.isTrue(warn.nearFull);
+    assert.isFalse(warn.full);
+
+    const full = getBagCapacityStatus(30, 30);
+    assert.equal(full.freeSlots, 0);
+    assert.isTrue(full.nearFull);
+    assert.isTrue(full.full);
   });
 });

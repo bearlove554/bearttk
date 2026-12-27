@@ -55,7 +55,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -828,7 +828,11 @@ function WeaponArmory({ state, hero, selectHero }: {
     <h2 className="flex flex-wrap items-center justify-between gap-1 font-bold text-slate-300">
       {(() => {
         const bag = previewBagSummary(weaponInventory);
+        const cap = getBagCapacityStatus(weaponInventory.length);
         return <span>背包 {weaponInventory.length}/{WEAPON_CAPACITY}{hero && ` · ${heroNames[hero]}`}
+          {cap.nearFull && <small className={'ml-1.5 font-bold ' + (cap.full ? 'text-rose-300' : 'text-amber-300')}>
+            {cap.full ? '已满！' : `余${cap.freeSlots}位`}
+          </small>}
           {weaponInventory.length > 0 && <small className="ml-1.5 font-normal text-slate-400">
             (传{bag.legendary}/史{bag.epic}/稀{bag.rare} · 🔒{bag.locked})
           </small>}

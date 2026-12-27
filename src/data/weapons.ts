@@ -322,6 +322,29 @@ export function getForgeAffordability(
   };
 }
 
+export interface BagCapacityStatus {
+  count: number;
+  capacity: number;
+  freeSlots: number;
+  percent: number;
+  nearFull: boolean;
+  full: boolean;
+}
+
+export function getBagCapacityStatus(count: number, capacity = WEAPON_CAPACITY): BagCapacityStatus {
+  const cap = Math.max(1, Math.floor(capacity) || WEAPON_CAPACITY);
+  const safe = Math.min(cap, Math.max(0, Math.floor(count) || 0));
+  const percent = Math.round((safe / cap) * 100);
+  return {
+    count: safe,
+    capacity: cap,
+    freeSlots: Math.max(0, cap - safe),
+    percent,
+    nearFull: percent >= 80,
+    full: safe >= cap,
+  };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;
