@@ -5,11 +5,13 @@ import { synergyBonuses, type SynergyUnits } from '@/data/synergies';
 import { chipBonuses, type ChipId } from '@/data/tacticalChips';
 import { aggregateWeaponBonuses, type EquippedWeapons } from '@/data/weapons';
 import { getPrestigeBonuses } from '@/data/prestige';
+import { activeSpec, SPEC_UNLOCK_LEVEL, type HeroSpecs } from '@/data/specializations';
 
 export type HeroId = 'yanxiong' | 'laopeng' | 'laosi' | 'xiaoshuo' | 'wangmengxin';
+export type UnitId = 'rifleman' | 'shotgunner' | 'frostmage' | 'rocket' | 'sniper';
 
 export interface UnitDef {
-  id: string;
+  id: UnitId;
   name: string;
   heroId: HeroId;
   roleTag: string;
@@ -207,10 +209,14 @@ export const MAX_SKILL_LEVEL = 10;
 export const skillUpgradeCost = (level: number) => 4 + level * 2;
 export const skillMultiplier = (id: SkillId, level: number) =>
   ({ missile: 2.4, lightning: 1.8, barrage: 1.6 })[id] * (1 + (level - 1) * 0.2);
+const cooldownScale = (units?: SynergyUnits, mutator?: DailyMutator | null, specs?: HeroSpecs) =>
+  (mutator?.modifiers.cooldownMultiplier ?? 1) * (activeSpec(units, specs, 'rocket') === 'bounty-hunter' ? 0.9 : 1);
+export const heroBuffCooldown = (def: HeroActiveBuffDef, units?: SynergyUnits, mutator?: DailyMutator | null, specs?: HeroSpecs) =>
+  def.cooldownSec * cooldownScale(units, mutator, specs);
 export const skillCooldown = (def: ActiveSkillDef, level: number, relics?: RelicLevels, chips: ChipId[] = [],
-  units?: SynergyUnits, mutator: DailyMutator | null = null) =>
+  units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs) =>
   Math.round(def.cooldownSec * (1 - (level - 1) * 0.04) * 10) / 10 * (100 - (relics?.tome ?? 0) * RELIC_STEP.cooldown) / 100
-  * (1 - chipBonuses(chips).cooldown) * (1 - synergyBonuses(units).cooldown) * (mutator?.modifiers.cooldownMultiplier ?? 1);
+  * (1 - chipBonuses(chips).cooldown) * (1 - synergyBonuses(units).cooldown) * cooldownScale(units, mutator, specs);
 export const buffDuration = (def: HeroActiveBuffDef, level: number) => def.durationSec + level - 1;
 
 export const TALENT_DEFS = [
@@ -237,16 +243,19 @@ export const masteryAttackPercent = (claimed: readonly number[]) => claimed.leng
 
 export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt: number }[] = [],
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
-  equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [], prestigeMedals = 0) {
+  equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
+  prestigeMedals = 0, heroSpecs?: HeroSpecs) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const modifiers = mutator?.modifiers;
   const active = (id: BuffId | 'overdrive') => buffs.some((buff) => buff.id === id && buff.expiresAt > now);
   return {
+    heroSpecs,
     weapons: aggregateWeaponBonuses(equippedWeapons).perHero,
     damage: (active('laopeng') ? 2.2 : 1) * achievementMultiplier(claimedAchievements)
       * (1 + (relics?.bond ?? 0) * RELIC_STEP.attack / 100) * (1 + bonus.attack) * (1 + synergy.attack)
-      * (1 + masteryAttackPercent(claimedMasteryTiers) / 100) * getPrestigeBonuses(prestigeMedals).atkMult * (modifiers?.damageMultiplier ?? 1),
+      * (1 + masteryAttackPercent(claimedMasteryTiers) / 100) * getPrestigeBonuses(prestigeMedals).atkMult * (modifiers?.damageMultiplier ?? 1)
+      * (activeSpec(units, heroSpecs, 'sniper') === 'flame-aegis' ? 1.1 : 1),
     rate: (1 + levels.fireRate * 0.08) * (active('laosi') ? 2 : 1) * (active('overdrive') ? 1.6 : 1)
       * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate),
     knockback: (1 + levels.knockback * 0.12) * (active('yanxiong') ? 2 : 1) * (1 + synergy.knockback),
@@ -308,6 +317,9 @@ export const unitDamage = (def: UnitDef, level: number, stars: number): number =
 
 export function unitAttack(def: UnitDef, unit: ReturnType<typeof unitAtLevel>, stats: ReturnType<typeof combatStats>) {
   const weapon = stats.weapons[def.heroId];
+  const spec = unit.unlocked && unit.level >= SPEC_UNLOCK_LEVEL ? stats.heroSpecs?.[def.id] : undefined;
+  const splashScale = spec === 'aurora-shatter' ? 1.25 : spec === 'inferno' ? 1.2 : 1;
+  const burnMultiplier = spec === 'dragonbreath' ? 2.4 : spec === 'inferno' ? 1.4 : 0;
   const effects: TraitEffects = {};
   for (const trait of UNIT_TRAITS[def.id]) {
     if (unit.level >= trait.level) Object.assign(effects, trait.effect);
@@ -315,14 +327,25 @@ export function unitAttack(def: UnitDef, unit: ReturnType<typeof unitAtLevel>, s
   return {
     damage: Math.round(unitDamage(def, Math.max(1, unit.level), unit.stars) * stats.damage * (effects.damageScale ?? 1)
       * (1 + (weapon?.atkPct ?? 0) / 100)),
-    rate: stats.rate * (1 + (weapon?.fireRatePct ?? 0) / 100),
+    rate: stats.rate * (1 + (weapon?.fireRatePct ?? 0) / 100) * (spec === 'barrage' ? 1.22 : 1),
     critDamage: stats.critDamage + (weapon?.critDmgPct ?? 0) / 100,
-    bossDamage: 1 + (weapon?.bossDmgPct ?? 0) / 100,
+    bossDamage: (1 + (weapon?.bossDmgPct ?? 0) / 100) * (spec === 'executioner' ? 1.28 : spec === 'dragonbreath' ? 1.2 : 1),
+    eliteDamage: spec === 'dragonbreath' ? 1.2 : 1,
     pellets: def.pellets + (effects.extraPellets ?? 0),
-    pierce: effects.pierce ?? 0,
-    critChance: Math.min(1, stats.critChance + (effects.critBonus ?? 0) + (weapon?.critChance ?? 0) / 100),
-    knockback: def.knockback * stats.knockback * (effects.knockbackScale ?? 1) * (1 + (weapon?.knockbackPct ?? 0) / 100),
-    splash: def.splashRadius * (effects.splashScale ?? 1),
+    pierce: (effects.pierce ?? 0) + Number(spec === 'pierce'),
+    critChance: Math.min(1, stats.critChance + (effects.critBonus ?? 0) + (weapon?.critChance ?? 0) / 100 + (spec === 'pierce' ? 0.08 : 0)),
+    knockback: def.knockback * stats.knockback * (effects.knockbackScale ?? 1) * (1 + (weapon?.knockbackPct ?? 0) / 100)
+      * (spec === 'quake' ? 1.3 : 1),
+    splash: def.splashRadius * (effects.splashScale ?? 1) * splashScale + (spec === 'quake' ? 16 : 0),
+    shockDamage: spec === 'quake' ? 0.25 : 0,
+    burnMultiplier,
+    burnDamage: 0.25 * burnMultiplier,
+    slowBonus: spec === 'absolute-zero' ? 0.15 : 0,
+    freezeChance: spec === 'absolute-zero' ? 0.12 : 0,
+    slowCritBonus: spec === 'aurora-shatter' ? 0.45 : 0,
+    executeThreshold: spec === 'executioner' ? 0.06 : 0,
+    killEnergy: spec === 'barrage' ? 1 : 0,
+    critKillGold: spec === 'bounty-hunter' ? 0.25 : 0,
     slowMs: def.slowAmount ? effects.slowMs ?? 2200 : 0,
     corrosion: effects.corrosion ?? 1,
     execute: effects.execute ?? 1,

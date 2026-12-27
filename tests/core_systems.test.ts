@@ -8,6 +8,7 @@ import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
+import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
@@ -20,8 +21,8 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, goldMultiplier, maxBreach, skillCooldown,
-  unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost,
+  combatStats, computeBulkUnitUpgrade, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { calculateOfflineEarnings, exportGame, importGame, loadGame, newGame, SAVE_KEY, type Progress } from '../src/engine/save';
 import { getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
@@ -289,6 +290,207 @@ describe('daily abyss mutators', () => {
     assert.equal(getState().addGoldAndKill(100), 100);
     getState().restoreProgress(restored);
     assert.equal(getState().dailyMutator, getDailyMutator(localDateKey()));
+  });
+});
+
+describe('hero specializations', () => {
+  const setLevel = (id: UnitId, level = SPEC_UNLOCK_LEVEL) => {
+    setState({ units: { ...getState().units, [id]: unitAtLevel(id, level) } });
+  };
+  const attack = (id: UnitId) => {
+    const def = UNIT_DEFS.find(unit => unit.id === id)!;
+    const { talentLevels, units, heroSpecs } = getState();
+    const stats = combatStats(talentLevels, [], [], Date.now(), undefined, [], units, undefined, null, [], 0, heroSpecs);
+    return unitAttack(def, units[id], stats);
+  };
+
+  test('each hero offers two distinct choices that require an unlocked level 15 unit', () => {
+    assert.equal(SPEC_UNLOCK_LEVEL, 15);
+    assert.deepEqual(getState().heroSpecs, {});
+    for (const def of UNIT_DEFS) {
+      const choices = SPECIALIZATIONS[def.heroId];
+      assert.lengthOf(choices, 2);
+      const [first, second] = choices;
+      assert.notEqual(first.id, second.id);
+      for (const { id, icon, name, description } of choices) {
+        for (const text of [id, icon, name, description]) assert.isNotEmpty(text.trim());
+      }
+      const { selectHeroSpec, units } = getState();
+      setState({ units: { ...units, [def.id]: { ...unitAtLevel(def.id, 15), unlocked: false } } });
+      assert.isFalse(selectHeroSpec(def.id, first.id));
+      setLevel(def.id, 14);
+      assert.isFalse(selectHeroSpec(def.id, first.id));
+      assert.isUndefined(getState().heroSpecs[def.id]);
+      setLevel(def.id);
+      assert.isTrue(selectHeroSpec(def.id, first.id));
+      assert.equal(getState().heroSpecs[def.id], first.id);
+      assert.isFalse(selectHeroSpec(def.id, first.id));
+      assert.isTrue(selectHeroSpec(def.id, second.id));
+      assert.equal(getState().heroSpecs[def.id], second.id);
+    }
+  });
+
+  test('switching from pierce to barrage replaces the rifle bonus and changes live DPS and kill energy', () => {
+    setLevel('rifleman');
+    const { selectHeroSpec, getTotalDps, gold, gems } = getState();
+    const baseline = getTotalDps();
+    assert.isTrue(selectHeroSpec('rifleman', 'pierce'));
+    assert.isFalse(selectHeroSpec('rifleman', 'quake'));
+    assert.include(attack('rifleman'), { pierce: 1, critChance: 0.08, rate: 1, killEnergy: 0 });
+    const piercing = getTotalDps();
+    assert.isAbove(piercing, baseline);
+    assert.isTrue(selectHeroSpec('rifleman', 'barrage'));
+    assert.include(attack('rifleman'), { pierce: 0, critChance: 0, rate: 1.22, killEnergy: 1 });
+    assert.isAbove(getTotalDps(), baseline);
+    assert.isBelow(getTotalDps(), piercing);
+    assert.include(getState(), { gold, gems });
+    const barrage = attack('rifleman');
+    getState().addGoldAndKill(10, true, false, undefined, false, barrage);
+    assert.equal(getState().ultimateEnergy, chargeUltimateEnergy(0, 'normal') + 1);
+    setState({ ultimateEnergy: ULTIMATE_MAX_ENERGY - 1 });
+    getState().addGoldAndKill(10, true, false, undefined, false, barrage);
+    assert.equal(getState().ultimateEnergy, ULTIMATE_MAX_ENERGY);
+  });
+
+  test('shotgun and frost branches replace their own impact, burn and control effects', () => {
+    setLevel('shotgunner');
+    setLevel('frostmage');
+    const { selectHeroSpec } = getState();
+    const shotgun = attack('shotgunner');
+    const frost = attack('frostmage');
+    assert.isTrue(selectHeroSpec('shotgunner', 'quake'));
+    assert.closeTo(attack('shotgunner').knockback, shotgun.knockback * 1.3, 1e-9);
+    assert.isAbove(attack('shotgunner').splash, shotgun.splash);
+    assert.isTrue(selectHeroSpec('shotgunner', 'dragonbreath'));
+    const dragon = attack('shotgunner');
+    assert.include(dragon, { knockback: shotgun.knockback, bossDamage: 1.2, eliteDamage: 1.2 });
+    assert.isAbove(dragon.burnMultiplier, 1);
+    assert.isTrue(selectHeroSpec('frostmage', 'absolute-zero'));
+    assert.include(attack('frostmage'), { freezeChance: 0.12, slowBonus: 0.15 });
+    assert.isTrue(selectHeroSpec('frostmage', 'aurora-shatter'));
+    assert.include(attack('frostmage'), { slowCritBonus: 0.45, splash: frost.splash * 1.25 });
+    assert.deepEqual(attack('shotgunner'), dragon);
+  });
+
+  test('bounty hunter replaces executioner and stacks with overclock for skills and hero buffs', () => {
+    setLevel('rocket');
+    setState({ dailyMutator: DAILY_MUTATORS.find(mutator => mutator.id === 'overclock-grid')! });
+    assert.isTrue(getState().selectHeroSpec('rocket', 'executioner'));
+    assert.include(attack('rocket'), { executeThreshold: 0.06, bossDamage: 1.28 });
+    assert.isTrue(getState().selectHeroSpec('rocket', 'bounty-hunter'));
+    assert.include(attack('rocket'), { executeThreshold: 0, bossDamage: 1, critKillGold: 0.25 });
+    const { units, dailyMutator, heroSpecs, relicLevels, activeChips } = getState();
+    const skill = ACTIVE_SKILLS[0];
+    const buff = HERO_BUFF_SKILLS[0];
+    const skillSeconds = skill.cooldownSec * 0.82 * 0.9;
+    const buffSeconds = buff.cooldownSec * 0.82 * 0.9;
+    assert.closeTo(skillCooldown(skill, 1, relicLevels, activeChips, units, dailyMutator, heroSpecs), skillSeconds, 1e-9);
+    assert.closeTo(heroBuffCooldown(buff, units, dailyMutator, heroSpecs), buffSeconds, 1e-9);
+    assert.isTrue(getState().castSkill(skill.id));
+    assert.isTrue(getState().castHeroBuff(buff.id));
+    assert.equal(getState().skillCooldowns[skill.id] - Date.now(), Math.round(skillSeconds * 1000));
+    assert.equal(getState().heroCooldowns[buff.id] - Date.now(), Math.round(buffSeconds * 1000));
+  });
+
+  test('inferno improves sniper attacks while flame aegis buffs allies', () => {
+    setLevel('sniper');
+    const sniper = attack('sniper');
+    const rifle = attack('rifleman');
+    assert.isTrue(getState().selectHeroSpec('sniper', 'inferno'));
+    assert.include(attack('sniper'), { burnMultiplier: 1.4, splash: sniper.splash * 1.2 });
+    assert.equal(attack('rifleman').damage, rifle.damage);
+    assert.isTrue(getState().selectHeroSpec('sniper', 'flame-aegis'));
+    assert.equal(attack('rifleman').damage, Math.round(rifle.damage * 1.1));
+    assert.include(attack('sniper'), { burnMultiplier: 0, splash: sniper.splash });
+  });
+
+  test('only bounty hunter critical kills receive the gold bonus', () => {
+    setLevel('rocket');
+    const { selectHeroSpec, addGoldAndKill } = getState();
+    selectHeroSpec('rocket', 'bounty-hunter');
+    const bounty = attack('rocket');
+    assert.equal(addGoldAndKill(100, false, false, undefined, false, bounty, true), 100);
+    assert.equal(addGoldAndKill(100, true, false, undefined, false, bounty, false), 100);
+    assert.equal(addGoldAndKill(100, true, false, undefined, false, attack('rifleman'), true), 100);
+    assert.equal(addGoldAndKill(100, true, false, undefined, false, bounty, true), 125);
+  });
+
+  test('aegis counts only active team kills and heals once every 40 without exceeding wall HP', () => {
+    setLevel('sniper');
+    const { selectHeroSpec, addGoldAndKill, breachMaxHp } = getState();
+    setState({ breachHp: breachMaxHp - 1 });
+    selectHeroSpec('sniper', 'flame-aegis');
+    for (let kill = 0; kill < 39; kill++) addGoldAndKill(1);
+    addGoldAndKill(1, false);
+    selectHeroSpec('sniper', 'inferno');
+    addGoldAndKill(1);
+    assert.equal(loadGame().aegisKills, 39);
+    assert.equal(getState().breachHp, breachMaxHp - 1);
+    selectHeroSpec('sniper', 'flame-aegis');
+    addGoldAndKill(1);
+    assert.include(getState(), { aegisKills: 0, breachHp: breachMaxHp });
+    for (let kill = 0; kill < 40; kill++) addGoldAndKill(1);
+    assert.include(getState(), { aegisKills: 0, breachHp: breachMaxHp });
+  });
+
+  test('unit preferences survive local load, export, import and restore independently', () => {
+    const expected = Object.fromEntries(UNIT_DEFS.map((def, index) => {
+      setLevel(def.id);
+      const spec = SPECIALIZATIONS[def.heroId][index % 2];
+      assert.isTrue(getState().selectHeroSpec(def.id, spec.id));
+      return [def.id, spec.id];
+    }));
+    getState().save();
+    assert.deepEqual(loadGame().heroSpecs, expected);
+    const imported = importGame(exportGame(getState()));
+    assert.ok(imported);
+    assert.deepEqual(imported.heroSpecs, expected);
+    setState(newGame());
+    getState().restoreProgress(imported);
+    assert.deepEqual(getState().heroSpecs, expected);
+  });
+
+  test('legacy saves keep unit levels without picking a specialization automatically', () => {
+    setLevel('rifleman', 20);
+    const legacy = JSON.parse(exportGame(getState()));
+    delete legacy.heroSpecs;
+    delete legacy.aegisKills;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const result of [loadGame(), importGame(json)]) {
+      assert.ok(result);
+      assert.equal(result.units.rifleman.level, 20);
+      assert.deepEqual(result.heroSpecs, {});
+      assert.equal(result.aegisKills, 0);
+    }
+  });
+
+  test('import rejects mismatched choices while local load salvages valid unit preferences', () => {
+    const saved = JSON.parse(exportGame(getState()));
+    saved.heroSpecs = { rifleman: 'quake', shotgunner: 'dragonbreath', laosi: 'pierce' };
+    const json = JSON.stringify(saved);
+    assert.isNull(importGame(json));
+    localStorage.setItem(SAVE_KEY, json);
+    assert.deepEqual(loadGame().heroSpecs, { shotgunner: 'dragonbreath' });
+  });
+
+  test('prestige keeps the preference but suspends its DPS bonus until level 15 again', () => {
+    setLevel('rifleman');
+    assert.isTrue(getState().selectHeroSpec('rifleman', 'pierce'));
+    setState({ stageIndex: 7, highestStageIndex: lastStage });
+    assert.isTrue(getState().executePrestige());
+    assert.equal(getState().units.rifleman.level, 1);
+    assert.isFalse(getState().selectHeroSpec('rifleman', 'barrage'));
+    assert.equal(getState().heroSpecs.rifleman, 'pierce');
+    assert.equal(importGame(exportGame(getState()))?.heroSpecs.rifleman, 'pierce');
+    setLevel('rifleman', 14);
+    assert.equal(attack('rifleman').pierce, 0);
+    setState({ gold: unitUpgradeCost(UNIT_DEFS[0], 14), buyMode: 1 });
+    assert.isTrue(getState().upgradeUnit('rifleman'));
+    assert.equal(attack('rifleman').pierce, 1);
+    const reactivated = getState().getTotalDps();
+    setState({ heroSpecs: {} });
+    assert.isAbove(reactivated, getState().getTotalDps());
   });
 });
 

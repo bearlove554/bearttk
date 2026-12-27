@@ -7,7 +7,7 @@ import {
   SHOP_COSTS, TALENT_DEFS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, buffDuration, combatStats,
   computeBulkUnitUpgrade, computeBulkWallUpgrade, goldMultiplier, maxBreach, skillCooldown, skillUpgradeCost,
   talentUpgradeCost, unitAtLevel, type BuyMode, type ShopItem, type TalentId, type SkillId, type BuffId,
-  type ActiveSkillDef,
+  heroBuffCooldown, type UnitId, type ActiveSkillDef,
   type HeroActiveBuffDef,
 } from '@/data/towerData';
 
@@ -26,6 +26,7 @@ import { advanceTutorial } from '@/data/tutorial';
 import { chargeUltimateEnergy, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
 import { synergyBonuses } from '@/data/synergies';
+import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/specializations';
 import {
   addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons,
   WEAPON_RARITIES, type Weapon,
@@ -112,7 +113,8 @@ export interface TowerGameState extends Progress {
   claimSupply: () => boolean;
   claimAchievement: (id: string) => boolean;
   claimMasteryTier: (percent: number) => boolean;
-  addGoldAndKill: (gold: number, countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean) => number;
+  addGoldAndKill: (gold: number, countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean,
+    attack?: Pick<ReturnType<typeof unitAttack>, 'killEnergy' | 'critKillGold'>, critical?: boolean) => number;
   restoreBreach: (amount?: number) => void;
   save: () => void;
   resume: (since: number) => void;
@@ -130,6 +132,7 @@ export interface TowerGameState extends Progress {
   upgradeWall: (automatic?: boolean) => boolean;
   upgradeFacility: (id: FacilityId) => boolean;
   upgradeUnit: (unitId: string, automatic?: boolean) => boolean;
+  selectHeroSpec: (unitId: UnitId, specId: string) => boolean;
   castUltimate: () => boolean;
   castSkill: (skillId: ActiveSkillDef['id']) => boolean;
   castHeroBuff: (heroBuffId: HeroActiveBuffDef['id']) => boolean;
@@ -144,14 +147,15 @@ function combatBlocked(state: TowerGameState) {
 
 function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null) {
   const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, Date.now(), state.relicLevels,
-    state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals);
+    state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
   let total = 0;
   for (const def of UNIT_DEFS) {
     const unit = state.units[def.id];
     if (!unit.unlocked) continue;
     const attack = unitAttack(def, unit, stats);
     const expected = attack.damage + attack.critChance * (Math.round(attack.damage * attack.critDamage) - attack.damage);
-    const sustainedDamage = expected * attack.corrosion / (0.6 + 0.4 / attack.execute);
+    const sustainedDamage = expected * attack.corrosion * (1 + attack.burnDamage)
+      / ((0.6 + 0.4 / attack.execute) * (1 - attack.executeThreshold));
     const coverage = def.splashRadius ? attack.splash / def.splashRadius : 1;
     total += sustainedDamage * coverage * (1 + attack.pierce) * attack.pellets * def.fireRate * unit.count * attack.rate;
   }
@@ -540,7 +544,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
-  addGoldAndKill: (goldGain, countKill = true, isBoss = false, point, isElite = false) => {
+  addGoldAndKill: (goldGain, countKill = true, isBoss = false, point, isElite = false, attack, critical = false) => {
     const state = get();
     const now = Date.now();
     const doubled = state.goldBoostUntil > now || state.activeBuffs.some((buff) => buff.id === 'laopeng' && buff.expiresAt > now);
@@ -555,12 +559,17 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const boss = countKill && isBoss ? BOSS_DEFS[battleWave(state.stageIndex, state.waveIndex, state.endlessWave).chapter] : null;
     const elite = countKill && isElite && !isBoss;
     const weaponDrop = !!boss || (elite && Math.random() < 0.2);
+    const aegis = countKill && activeSpec(state.units, state.heroSpecs, 'sniper') === 'flame-aegis';
+    const aegisKills = state.aegisKills + Number(aegis);
+    const bounty = countKill && critical ? attack?.critKillGold ?? 0 : 0;
     const earned = Math.round(goldGain * (doubled ? 2 : 1) * (1 + comboBonus(comboCount) / 100)
       * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals) * (1 + bonus.gold)
-      * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1));
+      * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1) * (1 + bounty));
     set({
       ...(countKill && advanceBounties(state, { kills: 1, drops: Number(isBoss) })),
-      ...(countKill && { ultimateEnergy: chargeUltimateEnergy(state.ultimateEnergy, isBoss ? 'boss' : elite ? 'elite' : 'normal') }),
+      ...(countKill && { ultimateEnergy: chargeUltimateEnergy(state.ultimateEnergy + (attack?.killEnergy ?? 0), isBoss ? 'boss' : elite ? 'elite' : 'normal') }),
+      ...(aegis && { aegisKills: aegisKills % AEGIS_KILLS }),
+      ...(aegisKills === AEGIS_KILLS && !state.gameOver && { breachHp: Math.min(state.breachMaxHp, state.breachHp + 1) }),
       ...(elite && { eliteKills: state.eliteKills + 1, eliteGemClaimed: true, gems: state.gems + Number(!state.eliteGemClaimed) }),
       ...(countKill && { comboCount, comboExpiresAt: now + comboWindow, maxComboRecord: Math.max(state.maxComboRecord, comboCount) }),
       ...(boss && {
@@ -669,6 +678,14 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  selectHeroSpec: (unitId, specId) => {
+    const { units, heroSpecs } = get();
+    const def = UNIT_DEFS.find(unit => unit.id === unitId);
+    const unit = units[unitId];
+    if (!def || !unit?.unlocked || unit.level < SPEC_UNLOCK_LEVEL || heroSpecs[unitId] === specId || !validSpec(def.heroId, specId)) return false;
+    set({ heroSpecs: { ...heroSpecs, [unitId]: specId } });
+    return true;
+  },
   upgradeUnit: (unitId, automatic = false) => {
     const s = get();
     const def = UNIT_DEFS.find((u) => u.id === unitId);
@@ -748,7 +765,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       ...tutorialUpdate(s, 'cast'),
       skillCooldowns: {
         ...s.skillCooldowns,
-        [skillId]: now + Math.round(skillCooldown(def, s.skillLevels[skillId], s.relicLevels, s.activeChips, s.units, s.dailyMutator) * 1000),
+        [skillId]: now + Math.round(skillCooldown(def, s.skillLevels[skillId], s.relicLevels, s.activeChips, s.units, s.dailyMutator, s.heroSpecs) * 1000),
       },
     });
     get().engine.onSkill?.(skillId);
@@ -771,7 +788,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       ultimateEnergy: chargeUltimateEnergy(s.ultimateEnergy, 'cast'),
       ...advanceBounties(s, { casts: 1 }),
       ...tutorialUpdate(s, 'cast'),
-      heroCooldowns: { ...s.heroCooldowns, [heroBuffId]: now + Math.round(def.cooldownSec * 1000 * (s.dailyMutator?.modifiers.cooldownMultiplier ?? 1)) },
+      heroCooldowns: { ...s.heroCooldowns, [heroBuffId]: now + Math.round(heroBuffCooldown(def, s.units, s.dailyMutator, s.heroSpecs) * 1000) },
       activeBuffs: [...s.activeBuffs.filter((b) => b.id !== def.id && b.expiresAt > now), nextBuff],
       breachHp: def.id === 'yanxiong' ? Math.min(s.breachMaxHp, s.breachHp + 2) : s.breachHp,
     });
@@ -805,7 +822,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     set({
       ...initialBattle({
         ...state, gold: 120, wallLevel: 1, units, facilityLevels, stageIndex: 0, endlessWave: 0,
-        activeChips: [], chipOptions: [], ultimateEnergy: 0, runKills: 0, runBossKills: 0, runDamageLog: {},
+        activeChips: [], chipOptions: [], ultimateEnergy: 0, runKills: 0, aegisKills: 0, runBossKills: 0, runDamageLog: {},
         prestigeMedals: state.prestigeMedals + pendingMedals, prestigeCount: state.prestigeCount + 1, prestigeNeedsClear: true,
       }),
       buyMode: state.buyMode,
@@ -822,7 +839,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     set({
       ...emptyCombo,
       activeChips: [], chipOptions: [], toast: null,
-      runKills: 0, runBossKills: 0, runDamageLog: {},
+      runKills: 0, aegisKills: 0, runBossKills: 0, runDamageLog: {},
       notices: [],
       advisorCooldowns: {},
       unitDamageLog: {},
@@ -849,7 +866,7 @@ useTowerStore.subscribe((state, prev) => {
       state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||
       state.bgmEnabled !== prev.bgmEnabled || state.bgmVolume !== prev.bgmVolume ||
       state.eliteKills !== prev.eliteKills || state.gems !== prev.gems || state.bossKills !== prev.bossKills ||
-      state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.wallLevel !== prev.wallLevel ||
+      state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.heroSpecs !== prev.heroSpecs || state.wallLevel !== prev.wallLevel ||
       state.facilityLevels !== prev.facilityLevels || state.relicLevels !== prev.relicLevels || state.encounteredBosses !== prev.encounteredBosses ||
       state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory ||
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||

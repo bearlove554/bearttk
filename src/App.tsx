@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { createTowerGame } from '@/game/PhaserTowerGame';
 import { getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
 import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX } from '@/data/prestige';
+import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import {
   ACTIVE_SKILLS,
   buffDuration,
@@ -10,6 +11,7 @@ import {
   computeBulkUnitUpgrade,
   formatNum,
   HERO_BUFF_SKILLS,
+  heroBuffCooldown,
   type HeroId,
   MAX_WALL_LEVEL,
   MAX_SKILL_LEVEL,
@@ -181,12 +183,15 @@ function SkillCards({ state }: { state: TowerGameState }) {
     const cost = skillUpgradeCost(level);
     const maxed = level >= MAX_SKILL_LEVEL;
     const multiplier = hero ? 0 : skillMultiplier(def.id, level);
+    const cooldown = hero
+      ? heroBuffCooldown(def, state.units, state.dailyMutator, state.heroSpecs)
+      : skillCooldown(def, level, state.relicLevels, state.activeChips, state.units, state.dailyMutator, state.heroSpecs);
     return <MetaCard key={def.id} icon={hero
       ? <img src={heroPortrait(def.heroId)} alt="" className="size-full object-cover" />
       : <img src={`${import.meta.env.BASE_URL}assets/icons/skill_${def.id}.png`} alt="" />}
       title={hero ? `${def.name} · ${def.buffTitle}` : def.name} level={level}
-      detail={hero ? <>{def.description}<br />持续 {buffDuration(def, level)} 秒 · 冷却 {Number((def.cooldownSec * (state.dailyMutator?.modifiers.cooldownMultiplier ?? 1)).toFixed(2))} 秒</>
-        : <>{def.id === 'barrage' ? '每次' : ''}伤害 {formatNum(dps * multiplier)} · ×{Number(multiplier.toFixed(2))} DPS<br />冷却 {Number(skillCooldown(def, level, state.relicLevels, state.activeChips, state.units, state.dailyMutator).toFixed(3))} 秒</>}
+      detail={hero ? <>{def.description}<br />持续 {buffDuration(def, level)} 秒 · 冷却 {Number(cooldown.toFixed(3))} 秒</>
+        : <>{def.id === 'barrage' ? '每次' : ''}伤害 {formatNum(dps * multiplier)} · ×{Number(multiplier.toFixed(2))} DPS<br />冷却 {Number(cooldown.toFixed(3))} 秒</>}
       gems cost={cost} disabled={maxed || state.gems < cost} label={maxed ? '已满级' : undefined}
       onClick={() => state.upgradeSkill(def.id)} />;
   });
@@ -1098,7 +1103,7 @@ export default function App(): ReactElement {
   const toast = state.toast && state.toast.expiresAt > now ? state.toast : null;
   const advisor = toast ?? (notice && broadcasts[notice.event]);
   const totalDps = state.getTotalDps();
-  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals);
+  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
   const wallMaxed = state.wallLevel >= MAX_WALL_LEVEL;
   const wallCost = wallUpgradeCost(state.wallLevel);
   const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > now && buff.id !== 'overdrive');
@@ -1404,6 +1409,8 @@ export default function App(): ReactElement {
               const quote = computeBulkUnitUpgrade(def, u.level, state.gold, state.buyMode);
               const cost = quote.levels ? quote.cost : unitUpgradeCost(def, u.level);
               const attack = unitAttack(def, u, stats);
+              const specs = SPECIALIZATIONS[def.heroId];
+              const activeSpec = specs.find(spec => spec.id === state.heroSpecs[def.id]);
               const weapon = state.equippedWeapons[def.heroId];
               const canAfford = u.unlocked ? quote.canAfford : state.gold >= def.unlockCost;
               return (
@@ -1440,7 +1447,9 @@ export default function App(): ReactElement {
                           伤害 {attack.pellets > 1 ? `${attack.pellets}×` : ''}
                           {formatNum(attack.damage)}
                         </span>
+                        <span>暴击率 {Number((attack.critChance * 100).toFixed(1))}%</span>
                         <span>暴伤 ×{Number(attack.critDamage.toFixed(2))}</span>
+                        {attack.bossDamage !== 1 && <span>首领伤害 ×{Number(attack.bossDamage.toFixed(2))}</span>}
                       </div>
                     </div>
                   </div>
@@ -1466,6 +1475,19 @@ export default function App(): ReactElement {
                       <span className="trait-tip" role="tooltip">{trait.name} · {trait.description}</span>
                     </button>)}
                   </div>
+                  {u.unlocked && (u.level < SPEC_UNLOCK_LEVEL ? (
+                    <div className="spec-hint">Lv.{SPEC_UNLOCK_LEVEL} 解锁觉醒专精</div>
+                  ) : (
+                    <div className="hero-specs" role="group" aria-label={`${heroNames[def.heroId]} · 觉醒专精`}>
+                      <span>专精 · 免费切换</span>
+                      {specs.map(spec => <button key={spec.id} type="button" aria-pressed={activeSpec?.id === spec.id}
+                        title={spec.description} aria-label={`${spec.name} · ${spec.description}`}
+                        onClick={() => { if (state.selectHeroSpec(def.id, spec.id)) playSfx('level'); }}>
+                        {spec.icon} {spec.name}
+                      </button>)}
+                      <div className="spec-effect" aria-live="polite">{activeSpec?.description ?? '选择一项专精，立即生效'}</div>
+                    </div>
+                  ))}
                 </div>
               );
             })}

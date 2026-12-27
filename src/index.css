@@ -1063,3 +1063,31 @@ button.chip-row:is(:focus-visible, :hover) { border-color: var(--accent); filter
   pointer-events: none;
 }
 .trait-pill:is(:hover, :focus) .trait-tip { display: block; }
+.spec-hint, .hero-specs {
+  width: 100%;
+  color: #b1c4dc;
+  font-size: clamp(10px, 2.8cqw, 11px);
+  line-height: 1.4;
+  text-align: center;
+}
+.hero-specs {
+  display: grid;
+  grid-template-columns: auto repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 4px 6px;
+  font-weight: 700;
+}
+.hero-specs button {
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 1px solid #4c6079;
+  border-radius: 16px;
+  background: #142132;
+  color: #d7e4f5;
+}
+.hero-specs button[aria-pressed=true] {
+  border-color: #93ffeb;
+  background: linear-gradient(#91ffea, #4bceca);
+  color: #082c34;
+}
+.spec-effect { grid-column: 1 / -1; color: #9bf5e6; }

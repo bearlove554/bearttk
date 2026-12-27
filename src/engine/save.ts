@@ -3,6 +3,7 @@ import { MASTERY_TIERS } from '@/data/collectionMastery';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
 import { FINAL_STAGE } from '@/data/stages';
+import { AEGIS_KILLS, validSpec, type HeroSpecs } from '@/data/specializations';
 import { STORY_COMICS, storyUnlocked, type StoryId } from '@/data/storyComics';
 import { isChipId, type ChipId } from '@/data/tacticalChips';
 import { resolveTutorialDone } from '@/data/tutorial';
@@ -33,6 +34,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   wallLevel: number;
   facilityLevels: FacilityLevels;
   units: Record<string, ReturnType<typeof unitAtLevel>>;
+  heroSpecs: HeroSpecs;
+  aegisKills: number;
   skillLevels: Record<SkillId, number>;
   heroBuffLevels: Record<BuffId, number>;
   talentLevels: TalentLevels;
@@ -102,6 +105,7 @@ function normalizeRun(saved: Partial<Progress>) {
   const autoPickChips = saved.autoPickChips === true;
   return {
     runKills, runBossKills: integer(saved.runBossKills, 0, 0, runKills), runDamageLog,
+    aegisKills: integer(saved.aegisKills, 0, 0, AEGIS_KILLS - 1),
     ultimateEnergy: clampUltimateEnergy(integer(saved.ultimateEnergy, 0)),
     ultimateCasts: integer(saved.ultimateCasts, 0),
     autoUpgradeEnabled: saved.autoUpgradeEnabled === true,
@@ -174,7 +178,13 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
   const bestEndlessWave = endlessUnlocked ? integer(saved.bestEndlessWave, 0) : 0;
   const questTarget = integer(saved.questTarget, 25, 1);
   const claimed = new Set(Array.isArray(saved.claimedAchievements) ? saved.claimedAchievements : []);
+  const heroSpecs: HeroSpecs = {};
+  for (const { id, heroId } of UNIT_DEFS) {
+    const choice = saved.heroSpecs?.[id];
+    if (validSpec(heroId, choice)) heroSpecs[id] = choice;
+  }
   return {
+    heroSpecs,
     ...normalizeArmory(saved),
     ...normalizeRun(saved),
     ...normalizeBounties(saved, today),
@@ -219,6 +229,7 @@ export function exportGame(state: Progress, savedAt = Date.now()) {
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
     claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume } = state;
   return JSON.stringify({
+    heroSpecs: state.heroSpecs, aegisKills: state.aegisKills,
     eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
     runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
     ultimateEnergy: state.ultimateEnergy, ultimateCasts: state.ultimateCasts, autoUpgradeEnabled: state.autoUpgradeEnabled,
@@ -253,7 +264,7 @@ export function importGame(json: string): Progress | null {
     const daily = freshBounties();
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics,
-      prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false,
+      prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
     const dailyBountyDate = supplyDate(saved.dailyBountyDate);
@@ -268,8 +279,8 @@ export function importGame(json: string): Progress | null {
       if (Array.isArray(value)) {
         const ids = saved[key];
         if (!Array.isArray(ids) || ids.length !== value.length || !value.every(id => ids.includes(id))) return null;
-      } else if (key === 'equippedWeapons') {
-        const slots = saved.equippedWeapons;
+      } else if (key === 'equippedWeapons' || key === 'heroSpecs') {
+        const slots = saved[key];
         if (!slots || typeof slots !== 'object' || Array.isArray(slots) || Object.keys(slots).length !== Object.keys(value).length) return null;
       } else if (key === 'runDamageLog') {
         const log = saved.runDamageLog;
