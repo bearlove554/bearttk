@@ -1,5 +1,6 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
+import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
 import { formatBattleReport, getCommanderRank } from '../src/data/careerProfile';
@@ -1438,6 +1439,87 @@ describe('defense facilities', () => {
     restoreBreach(2);
     assert.equal(getState().breachHp, 0);
     assert.isTrue(getState().gameOver);
+  });
+});
+
+describe('Z20 boss abilities', () => {
+  test('each chapter has a distinct ability with player guidance and a positive cooldown', () => {
+    assert.deepEqual(BOSS_ABILITIES.map(ability => ability.id), BOSS_DEFS.map(boss => boss.id));
+    assert.deepEqual(BOSS_ABILITIES.map(({ name, cooldownMs }) => [name, cooldownMs]), [
+      ['钢铁冲锋', 9000], ['潮汐召唤', 10000], ['熔岩陨石', 8500], ['寒霜护盾', 11000],
+    ]);
+    BOSS_ABILITIES.forEach((ability, chapter) => {
+      assert.deepEqual(getBossAbility(chapter), ability);
+      for (const field of ['name', 'icon', 'description', 'counterplay'] as const) {
+        assert.isNotEmpty(ability[field].trim(), `${ability.id} ${field}`);
+      }
+    });
+  });
+
+  test('campaign bosses use their chapter ability and endless bosses cycle back to chapter one', () => {
+    for (let stage = 0; stage <= lastStage; stage++) {
+      const wave = battleWave(stage, 4, 0);
+      assert.isTrue(wave.boss);
+      assert.equal(getBossAbility(wave.chapter).id, BOSS_DEFS[Math.floor(stage / 4)].id);
+    }
+    ['ch1', 'ch2', 'ch3', 'ch4', 'ch1'].forEach((id, index) => {
+      const wave = battleWave(lastStage, 0, (index + 1) * 5);
+      assert.isTrue(wave.boss);
+      assert.equal(getBossAbility(wave.chapter).id, id);
+    });
+  });
+
+  test.each([
+    { effect: 'heal', compute: (hp: number) => computeBossHealAmount(hp, false), perTenThousand: 350 },
+    { effect: 'frost/burn suppressed heal', compute: (hp: number) => computeBossHealAmount(hp, true), perTenThousand: 175 },
+    { effect: 'shield', compute: computeBossShieldHp, perTenThousand: 1400 },
+  ])('$effect scales with max HP, rounds to the nearest integer and never goes negative', ({ compute, perTenThousand }) => {
+    assert.equal(compute(-1000), 0);
+    assert.equal(compute(0), 0);
+    assert.equal(compute(10_000), perTenThousand);
+    for (const maxHp of [1, 7, 11, 49, 51, 99, 1234, 20_000]) {
+      assert.equal(compute(maxHp), Math.round(maxHp * perTenThousand / 10_000), `max HP ${maxHp}`);
+    }
+  });
+
+  test('frost armor reduces HP damage by 35% until broken, applying shatter damage only once', () => {
+    const first = resolveBossShieldHit(1000, computeBossShieldHp(1000), 100);
+    assert.deepEqual(first, { damage: 65, shieldHp: 40 });
+    const broken = resolveBossShieldHit(1000, first.shieldHp, 50);
+    assert.deepEqual(broken, { damage: 26 + 10 + 60, shieldHp: 0 });
+    assert.deepEqual(resolveBossShieldHit(1000, broken.shieldHp, 50), { damage: 50, shieldHp: 0 });
+  });
+
+  const shielded = {
+    chapter: 3, name: BOSS_DEFS[3].name, hp: 500, maxHp: 1000, enraged: false,
+    phase: 'shielded', shieldHp: 140,
+  } as const;
+
+  test.each([
+    { mode: 'campaign', stageIndex: lastStage - 1, endlessWave: 0, waveIndex: 4 },
+    { mode: 'endless', stageIndex: lastStage, endlessWave: 20, waveIndex: 0 },
+  ])('$mode advancement clears the boss HUD', ({ stageIndex, endlessWave, waveIndex }) => {
+    setState({ stageIndex, highestStageIndex: lastStage, endlessUnlocked: true, endlessWave, waveIndex });
+    getState().setBossHud(shielded);
+    assert.deepEqual(getState().bossHud, shielded);
+    getState().advanceStage();
+    assert.equal(getState().stageIndex, lastStage);
+    assert.equal(getState().endlessWave, endlessWave ? 21 : 0);
+    assert.isUndefined(getState().bossHud);
+  });
+
+  test.each([
+    shielded,
+    { ...shielded, chapter: 0, name: BOSS_DEFS[0].name, phase: 'charging', shieldHp: 0 } as const,
+  ])('teleport clears $phase and the boss cut-in', hud => {
+    setState({ stageIndex: hud.chapter * 4, highestStageIndex: lastStage, waveIndex: 4 });
+    getState().encounterBoss(hud.chapter);
+    getState().setBossHud(hud);
+    assert.isDefined(getState().bossCutIn);
+    getState().teleport(4);
+    assert.equal(getState().stageIndex, 4);
+    assert.isUndefined(getState().bossHud);
+    assert.isUndefined(getState().bossCutIn);
   });
 });
 

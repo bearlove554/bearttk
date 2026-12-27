@@ -16,14 +16,16 @@ import {
 import { useTowerStore, type TowerGameState } from '@/store/towerStore';
 import { playSfx } from '@/engine/sfx';
 import { BOSS_DEFS, targetDamage } from '@/data/relics';
+import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '@/data/bossAbilities';
 import { getFacilityStats } from '@/data/facilities';
 import { battleWave, isEliteWave } from '@/data/stages';
 import { nextStory } from '@/data/storyComics';
 import { applyStatusDamage, synergyBonuses } from '@/data/synergies';
 import { chipBonuses } from '@/data/tacticalChips';
-import { computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
+import { clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { WEAPON_RARITIES, type Weapon } from '@/data/weapons';
 import { SupplyDrop } from './SupplyDrop';
+import { BossMeteor } from './BossMeteor';
 import { drawDrone, drawGrid, drawTurret } from './facilityVisuals';
 import { getProjectileVisualTier, getWallVisualTier, PROJECTILE_COLORS, SKILL_CALLOUTS } from './combatVisuals';
 
@@ -151,6 +153,17 @@ interface Zombie {
   alive: boolean;
 }
 
+interface Boss extends Zombie {
+  ability: ReturnType<typeof getBossAbility>;
+  cooldownMs: number;
+  phase: NonNullable<TowerGameState['bossHud']>['phase'];
+  phaseMs: number;
+  shieldHp: number;
+  healed: number;
+  telegraph?: Phaser.GameObjects.Text;
+  meteor?: BossMeteor;
+}
+
 interface Bullet {
   unitId: string;
   tier: VisualTier;
@@ -192,7 +205,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private fleckCount = 0;
   private gunEffects: GunEffect[] = [];
   private sparks: { x: number; y: number; color: number; age: number }[] = [];
-  private boss?: Zombie;
+  private boss?: Boss;
   private nextBossSync = 0;
   private wallGfx!: Phaser.GameObjects.Graphics;
   private facilityGfx!: Phaser.GameObjects.Graphics;
@@ -405,6 +418,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.drawFacilities(smooth);
     this.updateBullets(dt);
     this.updateZombieMountain(dt);
+    if (this.boss && !useTowerStore.getState().gameOver) this.updateBoss(this.boss, dt * 1000, seconds * 1000);
     this.drawGunEffects(delta / 1000, smooth);
     if (useTowerStore.getState().gameOver) {
       this.flushDamage();
@@ -836,17 +850,121 @@ export class ZombieTowerScene extends Phaser.Scene {
       playSfx('boss');
       useTowerStore.getState().encounterBoss(this.wave.chapter);
       useTowerStore.getState().broadcast('incoming');
-      this.boss = zombie;
+      const ability = getBossAbility(this.wave.chapter);
+      this.boss = Object.assign(zombie, {
+        ability, cooldownMs: ability.cooldownMs, phase: 'idle' as const, phaseMs: 0, shieldHp: 0, healed: 0,
+      });
       this.syncBossHud();
     }
+  }
+
+  private setBossPhase(boss: Boss, phase: Boss['phase'], duration = 0, text = '', color = '#ffda79'): void {
+    boss.phase = phase;
+    boss.phaseMs = duration;
+    boss.telegraph ??= this.add.text(0, 0, '', {
+      fontFamily: PIXEL_FONT, fontSize: '15px', fontStyle: 'bold', resolution: 2,
+      backgroundColor: '#190d18ed', padding: { x: 6, y: 3 },
+    }).setOrigin(0.5, 1).setDepth(70);
+    boss.telegraph.setText(text).setColor(color).setVisible(!!text);
+    this.positionTelegraph(boss);
+    this.syncBossHud();
+  }
+
+  private positionTelegraph(boss: Boss): void {
+    if (!boss.telegraph?.visible) return;
+    const inset = boss.telegraph.width / 2 + 4;
+    boss.telegraph.setPosition(Phaser.Math.Clamp(boss.x, inset, W - inset), Math.max(178, boss.y - 82));
+  }
+
+  private updateBoss(boss: Boss, elapsedMs: number, realMs: number): void {
+    const { ability } = boss;
+    boss.cooldownMs -= elapsedMs;
+    if (boss.phaseMs > 0) {
+      boss.phaseMs = Math.max(0, boss.phaseMs - (boss.phase === 'surging' ? elapsedMs : realMs));
+      this.positionTelegraph(boss);
+      if (boss.meteor && ability.id === 'ch3') {
+        boss.meteor.advance(1 - boss.phaseMs / ability.flightMs);
+        if (boss.phaseMs <= ability.flightMs - 1000) boss.telegraph?.setVisible(false);
+        if (!boss.phaseMs) this.resolveMeteor(false);
+      } else if (!boss.phaseMs) {
+        if (boss.phase === 'charging' && ability.id === 'ch1') {
+          this.setBossPhase(boss, 'surging', ability.surgeMs, '钢铁冲锋！', '#ff8366');
+          this.playSkillFx('shockwave', boss.x, boss.y, 116);
+        } else if (boss.shieldHp) boss.telegraph?.setVisible(false);
+        else this.setBossPhase(boss, 'idle');
+      }
+    }
+    if (boss.cooldownMs > 0 || boss.phaseMs > 0) return;
+    boss.cooldownMs = ability.cooldownMs;
+    switch (ability.id) {
+      case 'ch1':
+        this.setBossPhase(boss, 'charging', ability.chargeMs, '⚠️ 钢铁冲锋蓄力!');
+        break;
+      case 'ch2': {
+        const suppressed = Math.max(boss.chillUntil, boss.frozenUntil, boss.burnUntil) > this.time.now;
+        const budget = Math.round(boss.maxHp * ability.maxHealPercent / 100) - boss.healed;
+        const heal = Math.min(budget, boss.maxHp - boss.hp, computeBossHealAmount(boss.maxHp, suppressed));
+        boss.healed += heal;
+        boss.hp += heal;
+        this.setBossPhase(boss, 'roaring', 1300, '⚠️ 潮汐呼啸!');
+        this.spawnNova(boss.x, boss.y, 170, 0x4de9ef);
+        if (heal > 0) this.spawnPopup(boss.x, boss.y - 32, `${suppressed ? '❄️🔥 抑制回复 ' : ''}+${formatNum(heal)}`, '#80ffbc', 15);
+        const entry = Math.min(W - 54, boss.x + 20);
+        this.spawnZombie('runner', entry);
+        this.spawnZombie('runner', entry + 30);
+        break;
+      }
+      case 'ch3':
+        boss.meteor = new BossMeteor(this, Math.min(W - 42, boss.x), Math.max(194, boss.y - 20),
+          WALL_RIGHT, (GROUND_Y + this.getRoofY()) / 2, () => this.resolveMeteor(true));
+        this.setBossPhase(boss, 'meteor', ability.flightMs, '🔥 熔岩陨石', '#ff9856');
+        break;
+      case 'ch4':
+        boss.shieldHp = computeBossShieldHp(boss.maxHp);
+        this.setBossPhase(boss, 'shielded', 1500, '❄️ 寒霜护盾', '#87f7ff');
+        break;
+    }
+  }
+
+  private resolveMeteor(shattered: boolean): void {
+    const boss = this.boss;
+    if (!boss?.meteor || boss.ability.id !== 'ch3') return;
+    const state = useTowerStore.getState();
+    if (battlePaused(state) || battleOverlayOpen(state)) return;
+    const { x, y } = boss.meteor;
+    const { gold, energy, breachDamage } = boss.ability;
+    boss.meteor.destroy();
+    boss.meteor = undefined;
+    this.setBossPhase(boss, 'idle');
+    this.playSkillFx('missile', x, y, 124);
+    if (shattered) {
+      useTowerStore.setState({ gold: state.gold + gold, ultimateEnergy: clampUltimateEnergy(state.ultimateEnergy + energy) });
+      this.spawnPopup(x, y, `击碎！🪙 +${gold}  ⚡ +${energy}`, '#ffdf75', 16);
+      playSfx('coin');
+    } else {
+      state.damageBreach(breachDamage);
+      this.spawnPopup(x, y, `🔥 陨石命中 -${breachDamage}`, '#ff815f', 16);
+      this.impact(0.004);
+    }
+  }
+
+  private interruptCharge(): void {
+    const boss = this.boss;
+    if (!boss || boss.phase !== 'charging' || boss.ability.id !== 'ch1') return;
+    this.setBossPhase(boss, 'weakened', boss.ability.vulnerableMs, '💥 破招打断！', '#a4ffcb');
+    this.playSkillFx('shockwave', boss.x, boss.y, 142);
   }
 
   private syncBossHud(): void {
     const { bossHud, setBossHud } = useTowerStore.getState();
     this.nextBossSync = this.time.now + 120;
     if (this.boss) {
-      const { sprite, hp, maxHp, enraged } = this.boss;
-      if (bossHud?.hp !== hp) setBossHud({ name: sprite.name, hp, maxHp, enraged });
+      const { sprite, hp, maxHp, enraged, shieldHp, phase } = this.boss;
+      const chapter = this.wave.chapter;
+      if (bossHud?.hp !== hp || bossHud.enraged !== enraged || bossHud.shieldHp !== shieldHp ||
+        bossHud.phase !== phase || bossHud.chapter !== chapter) {
+        setBossHud({ name: sprite.name, hp, maxHp, enraged, chapter, shieldHp, phase });
+      }
     } else if (bossHud) {
       setBossHud(undefined);
     }
@@ -860,6 +978,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     zombie.elite?.tag.destroy();
     zombie.elite?.aura.destroy();
     if (zombie === this.boss) {
+      this.boss.telegraph?.destroy();
+      this.boss.meteor?.destroy();
       this.boss = undefined;
       this.syncBossHud();
     }
@@ -1236,6 +1356,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       }
     }
     const source = bullet.unitId;
+    if (target === this.boss && source === 'frostmage') target.chillUntil = Math.max(target.chillUntil, now + attack.slowMs);
     if (target.alive && attack.burnDamage && (source === 'shotgunner' || source === 'sniper')) {
       target.burns ??= {};
       const burn = target.burns[source] ??= { damage: 0, ticks: 0, next: 0, healEvery: attack.healEvery };
@@ -1306,8 +1427,12 @@ export class ZombieTowerScene extends Phaser.Scene {
         if (!z.alive) continue;
       }
       const slow = (z.slowUntil > now ? 0.45 : 0) + (z.deepSlowUntil > now ? z.slowBonus : 0) + (z.chillUntil > now ? chill : 0);
-      const frozen = z.frozenUntil > now;
-      const speedFactor = frozen ? 0 : (z.isBoss ? bossSpeed : enemySpeed) * Math.max(0.15, 1 - slow * slowStrength);
+      const boss = z === this.boss ? this.boss : undefined;
+      const charge = BOSS_ABILITIES[0];
+      const stunned = boss?.phase === 'weakened' && boss.phaseMs > charge.vulnerableMs - charge.stunMs;
+      const frozen = z.frozenUntil > now || stunned;
+      const surge = boss?.phase === 'surging' ? charge.speedMultiplier : 1;
+      const speedFactor = frozen ? 0 : (boss ? bossSpeed * surge : enemySpeed) * Math.max(0.15, 1 - slow * slowStrength);
       if (!frozen && z.sprite.anims.isPaused) z.sprite.anims.resume();
       if (z.kind === 'flyer') {
         const dx = WALL_RIGHT - z.x;
@@ -1316,7 +1441,7 @@ export class ZombieTowerScene extends Phaser.Scene {
         z.x += dx * step;
         z.y += dy * step;
       } else {
-        if (!frozen) this.moveGroundZombie(z, ground, speedFactor, dt);
+        if (!frozen && boss?.phase !== 'charging') this.moveGroundZombie(z, ground, speedFactor, dt);
         if (z.x <= WALL_RIGHT + 42 && z.y < highestPileY) highestPileY = z.y;
       }
 
@@ -1406,6 +1531,20 @@ export class ZombieTowerScene extends Phaser.Scene {
     const bonus = chipBonuses(state.activeChips);
     const adjusted = applyStatusDamage(amount, z, this.time.now, synergyBonuses(state.units).statusDamage);
     let damage = targetDamage(adjusted, z.kind, state.relicLevels, bonus.bossDamage);
+    if (z === this.boss) {
+      const boss = this.boss;
+      if (knockback >= BOSS_ABILITIES[0].heavyKnockback) this.interruptCharge();
+      if (boss.phase === 'weakened') damage = Math.round(damage * BOSS_ABILITIES[0].damageMultiplier);
+      if (boss.shieldHp > 0) {
+        const hit = resolveBossShieldHit(boss.maxHp, boss.shieldHp, damage);
+        damage = hit.damage;
+        boss.shieldHp = hit.shieldHp;
+        if (!boss.shieldHp) {
+          this.setBossPhase(boss, 'shattered', 1500, '💥 破盾虚弱！', '#8cfcff');
+          this.playSkillFx('frost', boss.x, boss.y, 184);
+        }
+      }
+    }
     if (attack?.executeThreshold && damage < z.hp && z.hp - damage <= z.maxHp * attack.executeThreshold) {
       damage = z.hp;
       effect = 'execute';
@@ -1569,6 +1708,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
     const front = this.zombies.filter(zombie => zombie.alive && zombie.x <= W).sort((first, second) => first.x - second.x);
     if (id === 'yanxiong') {
+      this.interruptCharge();
       this.playSkillFx('shockwave', (this.getPlatformLeft() + WALL_RIGHT) / 2, this.getRoofY() - 10, 172);
       this.playSkillFx('shockwave', front[0]?.x ?? WALL_RIGHT + 46, front[0]?.y ?? GROUND_Y - 24, 216, 90);
       this.spawnBlast(WALL_RIGHT, this.getRoofY() - 8, high ? 62 : 44, 0xffb22e, true);
@@ -1627,6 +1767,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private executeUltimate(): void {
     const state = useTowerStore.getState();
     if (battleOverlayOpen(state)) return;
+    this.resolveMeteor(true);
     const heroes = UNIT_DEFS.filter(hero => state.units[hero.id].unlocked);
     const damage = computeUltimateDamage(state.getTotalDps(), heroes.length);
     const targets = this.zombies.filter(zombie => zombie.alive);
@@ -1666,6 +1807,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     playSfx(skillId);
 
     if (skillId === 'missile') {
+      this.resolveMeteor(true);
       this.impact(0.004);
       const target = alive[0];
       const bx = target ? target.x : WALL_RIGHT + 70;
@@ -1679,6 +1821,7 @@ export class ZombieTowerScene extends Phaser.Scene {
         if (Math.hypot(z.x - bx, z.y - by) <= 105) this.hitZombie(z, damage, 75 * knockback);
       }
     } else if (skillId === 'lightning') {
+      this.interruptCharge();
       const chain = alive.filter(zombie => zombie.x <= W).sort((first, second) => first.x - second.x);
       this.playAlongLane('lightning', chain, high ? 8 : 5);
       for (const z of alive) this.hitZombie(z, damage, 30 * knockback);
@@ -1768,6 +1911,11 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private drawZombieBar(z: Zombie): void {
     z.hpBar.clear();
+    if (z === this.boss && this.boss.shieldHp > 0) {
+      const pulse = Math.sin(this.time.now / 170);
+      z.hpBar.fillStyle(0x53eaff, 0.14 + 0.05 * pulse).fillEllipse(z.x, z.y - 9, 74, 90);
+      z.hpBar.lineStyle(2, 0x9cfbff, 0.8 + 0.2 * pulse).strokeEllipse(z.x, z.y - 9, 74, 90);
+    }
     if (z.enraged) {
       const pulse = Math.sin(this.time.now / 110);
       z.hpBar.lineStyle(3, 0xff1744, 0.55 + 0.25 * pulse).strokeEllipse(z.x, z.sprite.y - 4, 65 + pulse * 10, 16);

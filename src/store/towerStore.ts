@@ -65,7 +65,15 @@ export interface TowerGameState extends Progress {
   waveIndex: number; // 0..4 (4 dots + 1 boss skull)
   zombiesRemaining: number;
   eliteGemClaimed: boolean;
-  bossHud?: { name: string; hp: number; maxHp: number; enraged: boolean };
+  bossHud?: {
+    name: string;
+    chapter: number;
+    hp: number;
+    maxHp: number;
+    shieldHp: number;
+    enraged: boolean;
+    phase: 'idle' | 'charging' | 'surging' | 'weakened' | 'roaring' | 'meteor' | 'shielded' | 'shattered';
+  };
   bossCutIn?: { chapter: number; startedAt: number };
   encounterBoss: (chapter: number) => void;
   claimBossCodex: (id: BossId) => boolean;
@@ -183,6 +191,7 @@ export function chestGold(state: TowerGameState) {
 export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 25 : kills >= 20 ? 10 : 0;
 const COMBO_WINDOW = 4500;
 const emptyCombo = { comboCount: 0, comboExpiresAt: 0 };
+const emptyBoss = { bossHud: undefined, bossCutIn: undefined };
 let comboTimer: ReturnType<typeof setTimeout> | undefined;
 
 function supplyToast(message: string) {
@@ -246,8 +255,7 @@ function initialBattle(progress: Progress) {
     waveIndex: 0,
     zombiesRemaining: 45,
     eliteGemClaimed: false,
-    bossHud: undefined,
-    bossCutIn: undefined,
+    ...emptyBoss,
     breachHp: maxHp,
     breachMaxHp: maxHp,
     skillCooldowns: { missile: 0, lightning: 0, barrage: 0 },
@@ -619,7 +627,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const chips = state.autoPickChips && chipOptions.length
       ? applyChip({ ...state, ...progress, breachHp }, pickBestChip(chipOptions), true) : { chipOptions };
     const prestigeNeedsClear = state.prestigeNeedsClear && state.stageIndex < PRESTIGE_RUN_CLEAR_INDEX;
-    set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, bossHud: undefined });
+    set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, ...emptyBoss });
     if (!endlessWave && Math.random() < 0.35) {
       const weapon = rollWeapon(state);
       set(weaponReward(get(), weapon));
@@ -845,8 +853,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       unitDamageLog: {},
       waveIndex: 0,
       eliteGemClaimed: false,
-      bossHud: undefined,
-      bossCutIn: undefined,
+      ...emptyBoss,
       breachHp: breachMaxHp, breachMaxHp,
       activeBuffs: [],
       gameOver: false,

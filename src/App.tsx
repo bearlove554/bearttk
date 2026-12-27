@@ -35,6 +35,7 @@ import {
 } from '@/data/eventsAndAchievements';
 import { canClaimBossCodex, chestGold, comboBonus, useTowerStore, type TowerGameState } from '@/store/towerStore';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
+import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_CAPACITY, WEAPON_RARITIES, formatAffix, salvageValue, weaponPowerScore, type Weapon,
 } from '@/data/weapons';
@@ -657,6 +658,11 @@ function DamageMeter({ state }: { state: TowerGameState }) {
   </section>;
 }
 
+const bossPhaseLabels = {
+  idle: '', charging: '蓄力', surging: '突进', weakened: '💥 破招虚弱',
+  roaring: '呼啸', meteor: '点击击碎', shielded: '护盾', shattered: '💥 破盾虚弱',
+} satisfies Record<NonNullable<TowerGameState['bossHud']>['phase'], string>;
+
 function BossCutIn({ chapter }: { chapter: number }) {
   const boss = BOSS_DEFS[chapter];
   return <div className="boss-cut-in pointer-events-none" role="status"
@@ -673,6 +679,7 @@ function BossCutIn({ chapter }: { chapter: number }) {
 function BossCodex({ state }: { state: TowerGameState }) {
   return <div className="mt-3 space-y-3 overflow-y-auto overscroll-contain">
     {BOSS_DEFS.map(({ id, name, subtitle, lore, escorts }, index) => {
+      const ability = getBossAbility(index);
       const count = state.bossDefeatCounts[id];
       const seen = state.encounteredBosses.includes(id);
       const claimed = state.claimedBossCodex.includes(id);
@@ -689,6 +696,14 @@ function BossCodex({ state }: { state: TowerGameState }) {
         </div>
         <div className="space-y-2 p-3 text-slate-300">
           <p>{lore}</p>
+          <div className="space-y-1 rounded-lg bg-slate-950/60 p-2 leading-5">
+            <p className="flex flex-wrap items-center justify-between gap-x-2">
+              <b className="text-amber-200">{ability.icon} 首领技能 · {ability.name}</b>
+              <span>冷却 {ability.cooldownMs / 1000} 秒</span>
+            </p>
+            <p>{ability.description}</p>
+            <p className="text-cyan-100"><b className="text-cyan-300">应对：</b>{ability.counterplay}</p>
+          </div>
           <p><b className="text-rose-300">50% 生命狂暴</b> · 移速提升 35%，召来{escorts}。</p>
           <button className="reward-label w-full" disabled={!canClaimBossCodex(state, id)}
             aria-label={`${name} 首杀图鉴奖励${claimed ? '已领取' : ` +${CODEX_REWARD} 钻石`}`}
@@ -1111,6 +1126,7 @@ export default function App(): ReactElement {
   const boostLeft = Math.max(0, Math.ceil((state.goldBoostUntil - now) / 1000));
   const questDone = state.questKills >= state.questTarget;
   const { bossHud } = state;
+  const bossAbility = bossHud && getBossAbility(bossHud.chapter);
   const compactBossHud = state.wallLevel >= 8;
   const bonus = comboBonus(state.comboCount);
 
@@ -1143,18 +1159,30 @@ export default function App(): ReactElement {
             {bonus > 0 && <span className="ml-2 text-amber-300">金币 +{bonus}%</span>}
             <span className="absolute inset-0 rounded-full ring-2 ring-amber-300/50 motion-safe:animate-pulse" />
           </div>}
-          {bossHud && (
+          {bossHud && bossAbility && (
             <div className="boss-hud pointer-events-none absolute left-1/2 top-[68px] z-20 -translate-x-1/2" data-compact={compactBossHud}>
-              <div className="flex items-center justify-between gap-2 text-xs leading-4">
-                <strong className={bossHud.enraged ? 'text-rose-300' : 'text-amber-100'}>{bossHud.enraged ? '💢 狂暴冲锋' : bossHud.name}</strong>
+              <div className="flex items-center justify-between gap-2 text-xs leading-[14px]">
+                <strong className={bossHud.enraged ? 'text-rose-300' : 'text-amber-100'}>{bossHud.enraged ? '💢 狂暴' : bossHud.name}</strong>
                 <span className="font-pixel text-amber-200">
                   {compactBossHud ? `${Math.ceil(bossHud.hp / bossHud.maxHp * 100)}%` : `${formatNum(bossHud.hp)} / ${formatNum(bossHud.maxHp)}`}
                 </span>
               </div>
+              <div className="flex items-center justify-between gap-1 text-[11px] font-bold leading-[14px]">
+                <span className="boss-phase" data-phase={bossHud.phase} role="status">
+                  {bossHud.phase === 'weakened' || bossHud.phase === 'shattered' ? bossPhaseLabels[bossHud.phase]
+                    : `${bossAbility.icon} ${bossHud.shieldHp ? '护盾' : bossAbility.name}`}
+                </span>
+                {bossHud.shieldHp > 0
+                  ? <span className="text-cyan-200 tabular-nums">{formatNum(bossHud.shieldHp)}</span>
+                  : bossHud.phase !== 'weakened' && bossHud.phase !== 'shattered' &&
+                    <span className="truncate text-amber-50">{bossPhaseLabels[bossHud.phase]}</span>}
+              </div>
               <div role="progressbar" aria-label={bossHud.name} aria-valuemin={0} aria-valuemax={bossHud.maxHp}
-                aria-valuenow={bossHud.hp} className="mt-1 h-2 overflow-hidden rounded-sm bg-black ring-1 ring-amber-400/60">
+                aria-valuenow={bossHud.hp} className="relative mt-[3px] h-[7px] overflow-hidden rounded-sm bg-black ring-1 ring-amber-400/60">
                 <div className="h-full origin-left bg-gradient-to-b from-rose-300 via-red-500 to-red-800 transition-transform duration-100"
                   style={{ transform: `scaleX(${bossHud.hp / bossHud.maxHp})` }} />
+                {bossHud.shieldHp > 0 && <div className="absolute inset-y-0 left-0 min-w-px border-r border-white bg-gradient-to-b from-cyan-100 via-cyan-300 to-cyan-600"
+                  style={{ width: `${bossHud.shieldHp / bossHud.maxHp * 100}%` }} />}
               </div>
             </div>
           )}
