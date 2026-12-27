@@ -823,6 +823,8 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
       disabled={state.gems < SHOP_COSTS.chest} onClick={() => state.buyItem('chest')} />
     <MetaCard icon="⚡" title="极速双倍金币卡" detail="双倍掉落 +5 分钟 · 可叠加时长" gems cost={SHOP_COSTS.boost}
       disabled={state.gems < SHOP_COSTS.boost} onClick={() => state.buyItem('boost')} />
+    <MetaCard icon="🎇" title="紧急空投信号弹" detail="金币 + 3点防线 + 25合击能量 + 随机T1元素宝石" gems cost={SHOP_COSTS.flare}
+      disabled={state.trialActive || state.gems < SHOP_COSTS.flare} onClick={() => state.buyItem('flare')} />
     {openMap && <button className="meta-card w-full text-left" aria-haspopup="dialog" onClick={openMap}>
       <span className="meta-icon">🗺️</span>
       <span className="flex-1 text-[13px] font-black">章节快速传送<small className="block text-slate-400">已解锁 {state.highestStageIndex + 1}/{STAGE_NAMES.length} 关 · 无尽深渊</small></span>

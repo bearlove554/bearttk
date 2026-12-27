@@ -1710,6 +1710,19 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       set({ gems, gold: state.gold + chestGold(state) });
     } else if (item === 'boost') {
       set({ gems, goldBoostUntil: Math.max(Date.now(), state.goldBoostUntil) + 300_000 });
+    } else if (item === 'flare' && !state.trialCampaign && !state.offline) {
+      const gemType = rollRandomGemType();
+      const key = getGemKey(gemType, 1);
+      const bonusGold = Math.max(1, Math.round(chestGold(state) * 0.6));
+      set({
+        gems,
+        gold: state.gold + bonusGold,
+        breachHp: Math.min(state.breachMaxHp, state.breachHp + 3),
+        ultimateEnergy: Math.min(ULTIMATE_MAX_ENERGY, state.ultimateEnergy + 25),
+        gemInventory: { ...state.gemInventory, [key]: (state.gemInventory[key] ?? 0) + 1 },
+        toast: supplyToast(`🎇 紧急空投抵达！+${bonusGold}金 · +3防线 · +25能量 · ${formatGemLabel(gemType, 1)}`),
+      });
+      playSfx('level');
     }
   },
 

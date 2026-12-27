@@ -6004,3 +6004,20 @@ describe('Z53 cheapest relic forge & build advisor relic tip', () => {
     assert.equal(totalRelicLevels, 1);
   });
 });
+
+describe('Z54 tactical supply flare shop item', () => {
+  test('flare spends 12 gems to grant gold, +3 wall HP, +25 ultimate energy, and a T1 elemental gem', () => {
+    setState({ gems: 10, breachHp: 10, breachMaxHp: 20, ultimateEnergy: 40 });
+    getState().buyItem('flare');
+    assert.equal(getState().gems, 10);
+
+    const goldBefore = getState().gold;
+    setState({ gems: 20 });
+    getState().buyItem('flare');
+    assert.equal(getState().gems, 8);
+    assert.isAbove(getState().gold, goldBefore);
+    assert.equal(getState().breachHp, 13);
+    assert.equal(getState().ultimateEnergy, 65);
+    assert.equal(Object.values(getState().gemInventory).reduce((s, n) => s + n, 0), 1);
+  });
+});

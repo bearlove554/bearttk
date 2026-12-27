@@ -307,7 +307,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   };
 }
 
-export const SHOP_COSTS = { repair: 5, chest: 10, boost: 8 } as const;
+export const SHOP_COSTS = { repair: 5, chest: 10, boost: 8, flare: 12 } as const;
 export type ShopItem = keyof typeof SHOP_COSTS;
 
 export const STAGE_NAMES = [
