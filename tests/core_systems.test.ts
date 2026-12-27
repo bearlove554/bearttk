@@ -14,7 +14,7 @@ import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } fr
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
-  getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems, previewGemCombineResult,
+  getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
@@ -6587,5 +6587,15 @@ describe('Z88 high-FX combat preset & v5.0 power-tier snapshot', () => {
     assert.equal(getState().damageNumberMode, 'full');
     assert.isTrue(getState().hapticsEnabled);
     assert.include(formatBuildSnapshot(getState(), 25_000), 'S级');
+  });
+});
+
+describe('Z89 gem tier distribution summary', () => {
+  test('counts gems across tiers 1 through 5 from both inventory and equipped slots', () => {
+    const dist = getGemTierDistribution(
+      { 'ruby:1': 4, 'sapphire:3': 2, 'topaz:5': 1 },
+      { laosi: { type: 'ruby', tier: 5 }, yanxiong: { type: 'emerald', tier: 2 } },
+    );
+    assert.deepEqual(dist, { 1: 4, 2: 1, 3: 2, 4: 0, 5: 2 });
   });
 });

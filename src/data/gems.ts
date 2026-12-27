@@ -252,6 +252,18 @@ export function getGemCollectionStats(gemInventory: GemInventory, equippedGems: 
   return { totalGems, highestTier, equippedTierTotal };
 }
 
+export function getGemTierDistribution(gemInventory: GemInventory, equippedGems: EquippedGems): Record<GemTier, number> {
+  const dist: Record<GemTier, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  for (const [key, count] of Object.entries(gemInventory)) {
+    const parsed = parseGemKey(key);
+    if (parsed && count > 0) dist[parsed.tier] += count;
+  }
+  for (const gem of Object.values(equippedGems)) {
+    if (gem) dist[gem.tier] += 1;
+  }
+  return dist;
+}
+
 export function previewGemCombineResult(inventory: GemInventory): {
   totalCombines: number;
   produced: { type: GemType; tier: GemTier; count: number }[];

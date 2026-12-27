@@ -54,7 +54,7 @@ import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
-  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
+  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, MAX_GEM_TIER,
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewOfflineYields } from '@/engine/save';
@@ -570,6 +570,7 @@ function GemWorkshop({ state, hero, selectHero }: {
   const globalGold = getGlobalGemGoldBonus(state.equippedGems);
   const resonance = getGemResonance(state.equippedGems);
   const gemStats = getGemCollectionStats(state.gemInventory, state.equippedGems);
+  const tierDist = getGemTierDistribution(state.gemInventory, state.equippedGems);
   const ownedEntries: { type: GemType; tier: GemTier; count: number }[] = [];
   for (let i = GEM_TIERS.length - 1; i >= 0; i--) {
     const tier = GEM_TIERS[i];
@@ -612,6 +613,9 @@ function GemWorkshop({ state, hero, selectHero }: {
     </div>
     <div className="text-[11px] font-bold" style={{ color: resonance.tier === 2 ? '#fde68a' : resonance.tier === 1 ? '#9bf5e6' : '#94a9c4' }}>
       {resonance.tier > 0 ? `✨ ${resonance.name} · ${resonance.description}` : resonance.description}
+      {gemStats.highestTier >= 3 && <span className="ml-1.5 text-slate-300">
+        ({([5, 4, 3] as const).filter(t => tierDist[t] > 0).map(t => `T${t}×${tierDist[t]}`).join(' ')})
+      </span>}
     </div>
     <div className="gem-slots" role="group" aria-label="干员宝石插槽">
       {UNIT_DEFS.map(({ heroId }) => {
