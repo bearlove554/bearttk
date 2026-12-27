@@ -12,7 +12,7 @@ import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier } from '../src/data/bossMomentum';
-import { getStageWeather, WEATHER_DEFS } from '../src/data/weather';
+import { getNextStageWeather, getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
@@ -7337,5 +7337,17 @@ describe('Z132 squad maturity summary telemetry', () => {
     assert.equal(full.totalLevels, 250);
     assert.equal(full.awakenedTraits, 15);
     assert.isAbove(full.totalStars, 0);
+  });
+});
+
+describe('Z133 next battlefield weather forecast', () => {
+  test('forecasts next rotating weather in campaign and endless modes and stays clear in trial', () => {
+    assert.equal(getNextStageWeather(0, 0).id, 'acid-rain');
+    assert.equal(getNextStageWeather(1, 0).id, 'thunderstorm');
+    assert.equal(getNextStageWeather(3, 0).id, 'clear');
+    assert.equal(getNextStageWeather(0, 1).id, 'acid-rain');
+    assert.equal(getNextStageWeather(0, 2).id, 'acid-rain');
+    assert.equal(getNextStageWeather(0, 3).id, 'thunderstorm');
+    assert.equal(getNextStageWeather(2, 0, true).id, 'clear');
   });
 });

@@ -48,3 +48,13 @@ export function getStageWeather(stageIndex: number, endlessWave = 0, trialActive
   const safeStage = Math.max(0, Math.floor(stageIndex));
   return WEATHER_DEFS[safeStage % WEATHER_DEFS.length];
 }
+
+export function getNextStageWeather(stageIndex: number, endlessWave = 0, trialActive = false): WeatherDef {
+  if (trialActive) return WEATHER_DEFS[0];
+  if (endlessWave > 0) {
+    const curBlock = Math.floor((Math.max(1, Math.floor(endlessWave)) - 1) / 2);
+    return WEATHER_DEFS[(curBlock + 1) % WEATHER_DEFS.length];
+  }
+  const safeStage = Math.max(0, Math.floor(stageIndex));
+  return WEATHER_DEFS[(safeStage + 1) % WEATHER_DEFS.length];
+}
