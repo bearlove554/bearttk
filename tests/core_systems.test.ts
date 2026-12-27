@@ -7757,3 +7757,22 @@ describe('Z158 claimAllDailyBounties one-tap collector', () => {
     assert.equal(getState().claimAllDailyBounties(), 0);
   });
 });
+
+describe('Z159 claimAllMasteryTiers one-tap collector', () => {
+  test('claims every unlocked collection mastery tier in one tap and grants gems', () => {
+    setState({
+      units: Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 1)])),
+      facilityLevels: { teslaGrid: 1, sentryTurret: 1, repairDrone: 1 },
+      relicLevels: { abacus: 1, bowl: 1, tome: 1, bond: 1, horn: 1, star: 1 },
+      bossDefeatCounts: { ch1: 1, ch2: 1, ch3: 1, ch4: 1 },
+      highestStageIndex: 15,
+      endlessUnlocked: true,
+      claimedMasteryTiers: [],
+      gems: 0,
+    });
+    const claimed = getState().claimAllMasteryTiers();
+    assert.isAtLeast(claimed, 2);
+    assert.isAbove(getState().gems, 0);
+    assert.equal(getState().claimAllMasteryTiers(), 0);
+  });
+});

@@ -1852,7 +1852,11 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
               </div>)}
             </dl>
           </div>
-          <p className="text-center text-xs text-slate-300">每档永久提升 <strong className="text-amber-200">5% 全队攻击力</strong> · 最高 +25%</p>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
+            <span>每档永久提升 <strong className="text-amber-200">5% 全队攻击力</strong> · 最高 +25%</span>
+            {mastery.tiers.some(t => t.claimable) && <button type="button" className="defense-pill"
+              onClick={() => { if (state.claimAllMasteryTiers() > 0) playSfx('coin'); }}>⚡ 一键全领</button>}
+          </div>
           {(() => {
             const ng = getNextMasteryGoal(mastery);
             return <p className="text-center text-[11px] font-bold text-cyan-200/90">

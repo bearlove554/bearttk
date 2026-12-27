@@ -251,6 +251,7 @@ export interface TowerGameState extends Progress {
   claimMedal: (id: MedalId) => boolean;
   claimAllChallengeMedals: () => number;
   claimMasteryTier: (percent: number) => boolean;
+  claimAllMasteryTiers: () => number;
   claimWeaponCodexTier: (count: number) => boolean;
   addGoldAndKill: (gold: number | 'golden-raider', countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean,
     attack?: Pick<ReturnType<typeof unitAttack>, 'killEnergy' | 'critKillGold'>, critical?: boolean) => number;
@@ -1962,6 +1963,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       claimedMasteryTiers: [...state.claimedMasteryTiers, percent],
     });
     return true;
+  },
+  claimAllMasteryTiers: () => {
+    let claimed = 0;
+    for (const tier of getCollectionMastery(get()).tiers) {
+      if (tier.claimable && get().claimMasteryTier(tier.percent)) claimed += 1;
+    }
+    return claimed;
   },
 
   encounterBoss: (chapter) => {
