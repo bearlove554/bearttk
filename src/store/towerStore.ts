@@ -148,6 +148,8 @@ export interface TowerGameState extends Progress {
   combineAllGems: () => number;
   craftRandomGem: () => boolean;
   autoSocketBestGems: (mode?: 'dps' | 'gold') => number;
+  optimizeAllGems: (mode?: 'dps' | 'gold') => { combined: number; equipped: number };
+  upgradeCheapestSkill: () => boolean;
   enterEndless: () => void;
   trialActive: boolean;
   trialTimeLeft: number;
@@ -356,6 +358,24 @@ export function cheapestFacilityUpgrade(state: TowerGameState) {
     if (level >= def.maxLevel) continue;
     const cost = facilityUpgradeCost(def, level);
     if (cost <= state.gold && (!best || cost < best.cost)) best = { def, cost };
+  }
+  return best;
+}
+
+export function cheapestSkillUpgrade(state: TowerGameState) {
+  if (state.offline || state.trialCampaign) return null;
+  let best: { id: SkillId | BuffId; name: string; cost: number } | null = null;
+  for (const skill of ACTIVE_SKILLS) {
+    const level = state.skillLevels[skill.id];
+    if (level >= MAX_SKILL_LEVEL) continue;
+    const cost = skillUpgradeCost(level);
+    if (cost <= state.gems && (!best || cost < best.cost)) best = { id: skill.id, name: skill.name, cost };
+  }
+  for (const buff of HERO_BUFF_SKILLS) {
+    const level = state.heroBuffLevels[buff.id];
+    if (level >= MAX_SKILL_LEVEL) continue;
+    const cost = skillUpgradeCost(level);
+    if (cost <= state.gems && (!best || cost < best.cost)) best = { id: buff.id, name: buff.buffTitle, cost };
   }
   return best;
 }
@@ -1081,6 +1101,55 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('level');
     return plan.changed;
+  },
+
+  optimizeAllGems: (mode = 'dps') => {
+    const state = get();
+    if (state.offline) return { combined: 0, equipped: 0 };
+    const pooled: Record<string, number> = { ...state.gemInventory };
+    for (const gem of Object.values(state.equippedGems)) {
+      if (!gem) continue;
+      const key = getGemKey(gem.type, gem.tier);
+      pooled[key] = (pooled[key] ?? 0) + 1;
+    }
+    let combined = 0;
+    for (const type of GEM_TYPES) {
+      for (let tier = 1 as GemTier; tier < MAX_GEM_TIER; tier = (tier + 1) as GemTier) {
+        const key = getGemKey(type, tier);
+        const count = pooled[key] ?? 0;
+        const made = Math.floor(count / GEM_COMBINE_COUNT);
+        if (made <= 0) continue;
+        const remaining = count - made * GEM_COMBINE_COUNT;
+        if (remaining <= 0) delete pooled[key];
+        else pooled[key] = remaining;
+        const nextKey = getGemKey(type, (tier + 1) as GemTier);
+        pooled[nextKey] = (pooled[nextKey] ?? 0) + made;
+        combined += made;
+      }
+    }
+    const plan = planAutoSocketGems(pooled, {}, mode);
+    const sameEquipped = Object.keys(plan.equippedGems).length === Object.keys(state.equippedGems).length
+      && Object.entries(plan.equippedGems).every(([hero, gem]) => {
+        const prev = state.equippedGems[hero as HeroId];
+        return prev?.type === gem?.type && prev?.tier === gem?.tier;
+      });
+    if (combined === 0 && sameEquipped) return { combined: 0, equipped: 0 };
+    const equipped = Object.keys(plan.equippedGems).length;
+    set({
+      gemInventory: plan.gemInventory,
+      equippedGems: plan.equippedGems,
+      toast: supplyToast(`🚀 宝石一键优化完成！合成 ${combined} 次 · 装备 ${equipped} 槽`),
+    });
+    playSfx('anvil');
+    return { combined, equipped };
+  },
+
+  upgradeCheapestSkill: () => {
+    const state = get();
+    const next = cheapestSkillUpgrade(state);
+    if (!next) return false;
+    state.upgradeSkill(next.id);
+    return true;
   },
 
   lockHighRarityWeapons: () => {

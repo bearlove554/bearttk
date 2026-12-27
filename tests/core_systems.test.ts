@@ -5849,3 +5849,31 @@ describe('Z48 weapon sorting & unsocket all gems', () => {
     assert.equal(getState().gemInventory['ruby:2'], 1);
   });
 });
+
+describe('Z49 one-tap gem optimize & cheapest skill upgrade', () => {
+  test('optimizeAllGems pools equipped + bagged gems, combines them, and re-sockets optimally in one call', () => {
+    getState().grantGem('ruby', 1, 3);
+    getState().socketGem('laosi', 'ruby', 1);
+    getState().socketGem('yanxiong', 'ruby', 1);
+    // 2 equipped + 1 in bag = 3 T1 rubies -> should combine into 1 T2 ruby and socket onto laosi
+    const res = getState().optimizeAllGems('dps');
+    assert.equal(res.combined, 1);
+    assert.equal(res.equipped, 1);
+    assert.deepEqual(getState().equippedGems.laosi, { type: 'ruby', tier: 2 });
+    assert.deepEqual(getState().gemInventory, {});
+    // Running again when already optimal does nothing
+    assert.deepEqual(getState().optimizeAllGems('dps'), { combined: 0, equipped: 0 });
+  });
+
+  test('upgradeCheapestSkill picks the lowest-cost affordable active skill or hero buff', () => {
+    setState({ gems: 0 });
+    assert.isFalse(getState().upgradeCheapestSkill());
+    setState({ gems: 100 });
+    const totalBefore = Object.values(getState().skillLevels).reduce((s, n) => s + n, 0)
+      + Object.values(getState().heroBuffLevels).reduce((s, n) => s + n, 0);
+    assert.isTrue(getState().upgradeCheapestSkill());
+    const totalAfter = Object.values(getState().skillLevels).reduce((s, n) => s + n, 0)
+      + Object.values(getState().heroBuffLevels).reduce((s, n) => s + n, 0);
+    assert.equal(totalAfter, totalBefore + 1);
+  });
+});

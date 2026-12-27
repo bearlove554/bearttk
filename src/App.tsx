@@ -39,7 +39,7 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
@@ -526,6 +526,10 @@ function GemWorkshop({ state, hero, selectHero }: {
     <div className="gem-head">
       <strong>💎 元素宝石工坊{globalGold > 0 ? ` · 全队金币 +${globalGold}%` : ''}</strong>
       <div className="gem-actions">
+        <button type="button" disabled={ownedEntries.length === 0 && resonance.socketedCount === 0}
+          onClick={() => state.optimizeAllGems('dps')}>
+          🚀 一键合成配装
+        </button>
         <button type="button" disabled={ownedEntries.length === 0} onClick={() => state.autoSocketBestGems('dps')}>
           ⚡ 火力镶嵌
         </button>
@@ -1698,6 +1702,7 @@ export default function App(): ReactElement {
   const [showDamage, setShowDamage] = useState(false);
   const [tab, setTab] = useState<Tab>('防守');
   const nextTalent = tab === '天赋' && cheapestTalentUpgrade(state);
+  const nextSkill = tab === '技能' && cheapestSkillUpgrade(state);
   const [shopPage, setShopPage] = useState<typeof shopPages[number]>(shopPages[0]);
   const supplyShop = tab === '商店' && shopPage === shopPages[2];
   const [weaponHero, setWeaponHero] = useState<HeroId | null>(null);
@@ -2037,7 +2042,11 @@ export default function App(): ReactElement {
               title={nextTalent ? `升级${nextTalent.def.name} · 永久提升，全队共享` : '暂无可升级天赋'}>
               ⚡ 一键点最划算天赋
               {nextTalent && <span>{nextTalent.def.currency === 'gems' ? '💎' : '🪙'}{nextTalent.cost}</span>}
-            </button> : <span className="text-[11px] font-bold text-slate-400">钻石升级 · 下次施放生效</span>}
+            </button> : <button className="talent-quick" disabled={!nextSkill} onClick={state.upgradeCheapestSkill}
+              title={nextSkill ? `升级 ${nextSkill.name} · 钻石升级，下次施放生效` : '钻石不足或全部技能已满级'}>
+              ⚡ 一键点最划算技能
+              {nextSkill && <span>💎{nextSkill.cost}</span>}
+            </button>}
           </div>
 
           <div className={supplyShop ? 'card-list' : 'contents'}>
