@@ -68,3 +68,33 @@ export const BOSS_DEFS = [
 ] as const;
 
 export type BossId = typeof BOSS_DEFS[number]['id'];
+
+export interface BossCodexSummary {
+  defeatedTypes: number;
+  totalTypes: number;
+  totalDefeats: number;
+  claimedCount: number;
+  remainingGems: number;
+}
+
+export function getBossCodexSummary(
+  bossDefeatCounts: Record<BossId, number>,
+  claimedBossCodex: readonly BossId[],
+): BossCodexSummary {
+  let defeatedTypes = 0;
+  let totalDefeats = 0;
+  let claimedCount = 0;
+  for (const b of BOSS_DEFS) {
+    const count = Math.max(0, Math.floor(bossDefeatCounts[b.id]) || 0);
+    if (count > 0) defeatedTypes += 1;
+    totalDefeats += count;
+    if (claimedBossCodex.includes(b.id)) claimedCount += 1;
+  }
+  return {
+    defeatedTypes,
+    totalTypes: BOSS_DEFS.length,
+    totalDefeats,
+    claimedCount,
+    remainingGems: (BOSS_DEFS.length - claimedCount) * CODEX_REWARD,
+  };
+}

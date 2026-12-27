@@ -45,7 +45,7 @@ import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/da
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
-import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
@@ -8035,5 +8035,20 @@ describe('Z176 bestiary remaining gem summary', () => {
     assert.equal(mid.claimedCount, 1);
     assert.equal(mid.claimableCount, 2);
     assert.equal(mid.remainingGems, (BESTIARY.length - 1) * BESTIARY_REWARD);
+  });
+});
+
+describe('Z177 boss codex summary telemetry', () => {
+  test('counts defeated boss species, total boss defeats, claimed rewards and remaining gems', () => {
+    const empty = getBossCodexSummary({ ch1: 0, ch2: 0, ch3: 0, ch4: 0 }, []);
+    assert.equal(empty.defeatedTypes, 0);
+    assert.equal(empty.totalDefeats, 0);
+    assert.equal(empty.remainingGems, BOSS_DEFS.length * CODEX_REWARD);
+
+    const mid = getBossCodexSummary({ ch1: 4, ch2: 2, ch3: 0, ch4: 1 }, ['ch1']);
+    assert.equal(mid.defeatedTypes, 3);
+    assert.equal(mid.totalDefeats, 7);
+    assert.equal(mid.claimedCount, 1);
+    assert.equal(mid.remainingGems, 3 * CODEX_REWARD);
   });
 });

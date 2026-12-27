@@ -52,7 +52,7 @@ import {
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, flareGold, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '@/data/bestiary';
-import { BOSS_DEFS, CODEX_REWARD, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
 import {
@@ -1528,7 +1528,10 @@ function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<
     </div>
     <WeaponCodex state={state} codex={weapons} />
     <div className="flex items-center justify-between gap-1 text-xs font-bold text-amber-100">
-      <h3>章节首领</h3>
+      {(() => {
+        const bcs = getBossCodexSummary(state.bossDefeatCounts, state.claimedBossCodex);
+        return <h3>章节首领 <small className="font-mono font-normal text-slate-300">({bcs.defeatedTypes}/{bcs.totalTypes} · 斩首{bcs.totalDefeats}次{bcs.remainingGems > 0 ? ` · 余💎${bcs.remainingGems}` : ''})</small></h3>;
+      })()}
       <button className="rounded-lg border border-cyan-100/25 bg-cyan-950/50 px-2 py-2 text-cyan-100"
         onClick={() => dossiers.current?.scrollIntoView({ block: 'start' })}>
         🧟 敌怪档案{ready > 0 && <span className="text-amber-200"> · {ready} 份可领</span>} ↓
