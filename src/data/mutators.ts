@@ -56,3 +56,15 @@ export function getDailyMutator(dateStr: string): DailyMutator {
   const count = DAILY_MUTATORS.length;
   return DAILY_MUTATORS[((day % count) + count) % count] ?? DAILY_MUTATORS[0];
 }
+
+const MUTATOR_TIPS: Record<string, string> = {
+  'blood-moon': '推荐铁壁阵型与言熊击退稳住快跑尸潮，吃满 +35% 暴伤与刷金红利',
+  'overclock-grid': '优先升级高压电网与主动技能，配合高频一键齐射压制高血首领',
+  'cryo-storm': '搭配老彭极光碎冰与溅射芯片，清剿密集尸群并放大暴击率加成',
+  'gold-rush': '切刷金宝石方案与赏金猎手专精，高频捡空投滚雪球冲波次',
+  'forge-fury': '首领移速加快，留好冰冻大招与五雄合击破招，借 +22% 攻击速战速决',
+};
+
+export function getMutatorCounterTip(mutator: Pick<DailyMutator, 'id'>): string {
+  return MUTATOR_TIPS[mutator.id] ?? '灵活切换阵型与索敌策略，合理搭配局内芯片应对异变';
+}

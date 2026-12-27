@@ -49,7 +49,7 @@ import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, ta
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
-import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
+import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
@@ -7660,5 +7660,13 @@ describe('Z151 jukebox active BGM track label', () => {
     assert.equal(getBgmModeLabel(4, 'auto'), '跟随章节 · 极寒水坝');
     assert.equal(getBgmModeLabel(1, 2), '锁定曲目 · 熔炉重工');
     assert.equal(getBgmModeLabel(99, 'auto'), '跟随章节 · 极寒水坝');
+  });
+});
+
+describe('Z152 daily endless mutator counter-strategy tips', () => {
+  test('provides a unique non-empty Chinese counter-strategy for every daily mutator', () => {
+    const tips = DAILY_MUTATORS.map(m => getMutatorCounterTip(m));
+    assert.isTrue(tips.every(t => t.length >= 12));
+    assert.equal(new Set(tips).size, DAILY_MUTATORS.length);
   });
 });
