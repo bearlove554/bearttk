@@ -3,7 +3,7 @@ import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
-import { computeBuildBreakdown } from '../src/data/buildBreakdown';
+import { computeBuildBreakdown, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { getStageWeather, WEATHER_DEFS } from '../src/data/weather';
@@ -6030,5 +6030,20 @@ describe('Z55 offline yield preview calculator', () => {
     assert.isAbove(preview.maxEightHours.gold, preview.oneHour.gold * 7);
     assert.equal(preview.oneHour.gems, 5);
     assert.equal(preview.maxEightHours.gems, 19);
+  });
+});
+
+describe('Z56 build snapshot share formatter', () => {
+  test('formatBuildSnapshot produces clean Chinese summary with DPS, formation, and gem resonance', () => {
+    for (const type of GEM_TYPES) getState().grantGem(type, 3, 1);
+    getState().optimizeAllGems('dps');
+    getState().setFormation('assault');
+    getState().recordLiveDps(54_321);
+    const text = formatBuildSnapshot(getState(), 12_345);
+    assert.include(text, 'v4.0');
+    assert.include(text, '12,345');
+    assert.include(text, '54,321');
+    assert.include(text, '狂攻阵型');
+    assert.include(text, '璀璨星环共振');
   });
 });

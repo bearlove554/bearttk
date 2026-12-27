@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { evaluateBuildTips, type AdvisorActionId } from '@/data/buildAdvisor';
-import { computeBuildBreakdown } from '@/data/buildBreakdown';
+import { computeBuildBreakdown, formatBuildSnapshot } from '@/data/buildBreakdown';
 import { localDateKey } from '@/data/eventsAndAchievements';
 import { formatGemBonus, formatGemLabel } from '@/data/gems';
 import { medalCritPercent } from '@/data/medals';
@@ -18,7 +18,8 @@ import { cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestTalentUpgrade, g
 const mult = (value: number) => `×${value.toFixed(2)}`;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
-function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
+function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; now: number }) {
+  const [copied, setCopied] = useState(false);
   const build = computeBuildBreakdown(state, now);
   const sources = build.attackSources;
   const tips = evaluateBuildTips({
@@ -118,6 +119,18 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
         </div>;
       })}
     </details>
+    <button type="button" className="mt-2.5 w-full rounded-lg border border-cyan-300/40 bg-cyan-300/10 py-2 text-xs font-black text-cyan-100"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(formatBuildSnapshot(state, dps, now));
+          setCopied(true);
+          window.setTimeout(() => setCopied(false), 2000);
+        } catch {
+          setCopied(false);
+        }
+      }}>
+      {copied ? '✓ 已复制构筑简报！' : '📋 复制当前构筑简报'}
+    </button>
   </>;
 }
 
@@ -138,7 +151,7 @@ export default function DefensePower({ state, dps, now }: { state: TowerGameStat
           <div><dt>理论秒伤</dt><dd>{formatNum(dps)}</dd></div>
           <div><dt>实测近3秒秒伤</dt><dd>{formatNum(state.liveDps)}</dd></div>
         </dl>
-        {open && <BuildSheet state={state} now={now} />}
+        {open && <BuildSheet state={state} dps={dps} now={now} />}
       </section>
     </dialog>
   </>;
