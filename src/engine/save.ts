@@ -533,3 +533,10 @@ export function calculateOfflineEarnings(savedAt: number, dps: number, stageInde
     gems: 1 + Math.floor(seconds / 1800) + offlineSupplyBonus(seconds),
   };
 }
+
+export function previewOfflineYields(dps: number, stageIndex: number) {
+  return {
+    oneHour: calculateOfflineEarnings(0, dps, stageIndex, 3600 * 1000),
+    maxEightHours: calculateOfflineEarnings(0, dps, stageIndex, MAX_OFFLINE_SECONDS * 1000),
+  };
+}

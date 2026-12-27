@@ -57,7 +57,7 @@ import {
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
   type GemTier, type GemType,
 } from '@/data/gems';
-import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
+import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers } from '@/data/blackMarket';
 import { SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
@@ -825,6 +825,17 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
       disabled={state.gems < SHOP_COSTS.boost} onClick={() => state.buyItem('boost')} />
     <MetaCard icon="🎇" title="紧急空投信号弹" detail="金币 + 3点防线 + 25合击能量 + 随机T1元素宝石" gems cost={SHOP_COSTS.flare}
       disabled={state.trialActive || state.gems < SHOP_COSTS.flare} onClick={() => state.buyItem('flare')} />
+    {(() => {
+      const preview = previewOfflineYields(state.getTotalDps(), state.stageIndex);
+      return <div className="meta-card w-full text-left" aria-label="离线挂机收益预估">
+        <span className="meta-icon">🌙</span>
+        <span className="flex-1 text-[12px]">
+          <strong className="block text-[13px] font-black text-cyan-100">离线挂机收益预估</strong>
+          <small className="block text-slate-300">1小时：🪙+{formatNum(preview.oneHour.gold)} · 💎+{preview.oneHour.gems}</small>
+          <small className="block text-amber-200">8小时满额：🪙+{formatNum(preview.maxEightHours.gold)} · 💎+{preview.maxEightHours.gems}</small>
+        </span>
+      </div>;
+    })()}
     {openMap && <button className="meta-card w-full text-left" aria-haspopup="dialog" onClick={openMap}>
       <span className="meta-icon">🗺️</span>
       <span className="flex-1 text-[13px] font-black">章节快速传送<small className="block text-slate-400">已解锁 {state.highestStageIndex + 1}/{STAGE_NAMES.length} 关 · 无尽深渊</small></span>

@@ -59,7 +59,7 @@ import {
   combatStats, computeBulkUnitUpgrade, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
-import { calculateOfflineEarnings, exportGame, importGame, loadGame, newGame, SAVE_KEY, type Progress } from '../src/engine/save';
+import { calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
@@ -6019,5 +6019,16 @@ describe('Z54 tactical supply flare shop item', () => {
     assert.equal(getState().breachHp, 13);
     assert.equal(getState().ultimateEnergy, 65);
     assert.equal(Object.values(getState().gemInventory).reduce((s, n) => s + n, 0), 1);
+  });
+});
+
+describe('Z55 offline yield preview calculator', () => {
+  test('previewOfflineYields returns accurate 1-hour and 8-hour gold & gem projections', () => {
+    const preview = previewOfflineYields(1000, 4);
+    assert.equal(preview.oneHour.seconds, 3600);
+    assert.equal(preview.maxEightHours.seconds, MAX_OFFLINE_SECONDS);
+    assert.isAbove(preview.maxEightHours.gold, preview.oneHour.gold * 7);
+    assert.equal(preview.oneHour.gems, 5);
+    assert.equal(preview.maxEightHours.gems, 19);
   });
 });
