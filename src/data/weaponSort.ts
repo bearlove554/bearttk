@@ -14,12 +14,14 @@ export const WEAPON_RARITY_FILTERS = [
   { id: 'legendary', label: '传奇' },
   { id: 'epic', label: '史诗' },
   { id: 'rare', label: '稀有' },
+  { id: 'ascendable', label: '可升品' },
 ] as const;
 
 export type WeaponRarityFilter = typeof WEAPON_RARITY_FILTERS[number]['id'];
 
 export function filterWeaponsByRarity(weapons: readonly Weapon[], filter: WeaponRarityFilter): Weapon[] {
   if (filter === 'all') return [...weapons];
+  if (filter === 'ascendable') return weapons.filter(w => w.rarity === 'rare' || w.rarity === 'epic');
   return weapons.filter(w => w.rarity === filter);
 }
 

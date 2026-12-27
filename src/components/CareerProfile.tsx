@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getUnlockedTitles } from '@/data/careerProfile';
+import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
 import { computeAccountScore } from '@/data/accountScore';
 import { CHRONICLE_ICONS, deriveCareerChronicle } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
@@ -51,6 +51,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const rank = getCommanderRank(stats);
   const equipped = getEquippedTitle(stats);
   const unlocked = getUnlockedTitles(stats);
+  const titleProgress = getTitleCollectionProgress(stats);
   const percent = Math.floor(rank.progress * 100);
   const summary = careerSummary(stats);
   const collectionPct = getCollectionMastery(stats).percent;
@@ -115,7 +116,9 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     </div>
     <ChallengeMedals stats={stats} />
     <fieldset className="mb-3">
-      <legend className="mb-2 text-xs font-bold text-slate-300">指挥官称号 · <span className="hud-accent">{equipped.icon} {equipped.name}</span></legend>
+      <legend className="mb-2 text-xs font-bold text-slate-300">
+        指挥官称号 ({titleProgress.unlocked}/{titleProgress.total}) · <span className="hud-accent">{equipped.icon} {equipped.name}</span>
+      </legend>
       <div className="grid grid-cols-2 gap-1.5">
         {COMMANDER_TITLES.map(title => {
           const locked = !unlocked.includes(title);

@@ -26,7 +26,7 @@ import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIM
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChecklist';
-import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getUnlockedTitles } from '../src/data/careerProfile';
+import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery } from '../src/data/collectionMastery';
@@ -6132,7 +6132,7 @@ describe('Z60 daily login streak bonus', () => {
 
 describe('Z61 weapon rarity filter', () => {
   test('filterWeaponsByRarity filters legendary/epic/rare cleanly without mutating source list', () => {
-    assert.lengthOf(WEAPON_RARITY_FILTERS, 4);
+    assert.lengthOf(WEAPON_RARITY_FILTERS, 5);
     const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
     const list = [
       { ...base, id: 'r1', rarity: 'rare' as const },
@@ -6654,5 +6654,22 @@ describe('Z93 prestige gain multiplier preview', () => {
     assert.isAbove(ready.nextAtkMult, ready.currentAtkMult);
     assert.isAbove(ready.nextGoldMult, ready.currentGoldMult);
     assert.isAbove(ready.atkRelativeGainPct, 0);
+  });
+});
+
+describe('Z94 title collection progress & ascendable weapon filter', () => {
+  test('getTitleCollectionProgress tracks unlocked titles and filterWeaponsByRarity supports ascendable', () => {
+    const start = getTitleCollectionProgress(newGame());
+    assert.equal(start.unlocked, 1);
+    assert.equal(start.total, COMMANDER_TITLES.length);
+    assert.ok(start.nextLocked);
+
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const bag = [
+      { ...base, id: 'r', rarity: 'rare' as const },
+      { ...base, id: 'e', rarity: 'epic' as const },
+      { ...base, id: 'l', rarity: 'legendary' as const },
+    ];
+    assert.deepEqual(filterWeaponsByRarity(bag, 'ascendable').map(w => w.id), ['r', 'e']);
   });
 });

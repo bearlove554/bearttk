@@ -25,6 +25,17 @@ export function getUnlockedTitles(state: TitleStats) {
   return COMMANDER_TITLES.filter(title => title.unlocked(state));
 }
 
+export function getTitleCollectionProgress(state: TitleStats) {
+  const unlocked = getUnlockedTitles(state);
+  const nextLocked = COMMANDER_TITLES.find(title => !title.unlocked(state)) ?? null;
+  return {
+    unlocked: unlocked.length,
+    total: COMMANDER_TITLES.length,
+    percent: Math.round((unlocked.length / COMMANDER_TITLES.length) * 100),
+    nextLocked,
+  };
+}
+
 export function getEquippedTitle(state: Pick<Progress, 'equippedTitleId'>) {
   return COMMANDER_TITLES.find(title => title.id === state.equippedTitleId) ?? COMMANDER_TITLES[0];
 }
