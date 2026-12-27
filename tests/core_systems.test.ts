@@ -3,7 +3,7 @@ import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
-import { computeBuildBreakdown, formatBuildSnapshot } from '../src/data/buildBreakdown';
+import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade } from '../src/data/accountScore';
 import { getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
@@ -6779,5 +6779,19 @@ describe('Z100 v6.0 centennial full-stack endgame lifecycle', () => {
     assert.ok(restored);
     assert.equal(restored!.highestStageIndex, 15);
     assert.equal(restored!.bestEndlessWave, 12);
+  });
+});
+
+describe('Z101 per-hero theoretical DPS contribution breakdown', () => {
+  test('ranks unlocked heroes by DPS descending and sums shares to 100%', () => {
+    setState({ gold: 50_000 });
+    getState().unlockAllAffordableUnits();
+    const shares = computeHeroDpsShare(getState());
+    assert.equal(shares.length, UNIT_DEFS.length);
+    const totalShare = shares.reduce((sum, item) => sum + item.share, 0);
+    assert.closeTo(totalShare, 1, 0.001);
+    for (let i = 1; i < shares.length; i++) {
+      assert.isAtLeast(shares[i - 1].dps, shares[i].dps);
+    }
   });
 });

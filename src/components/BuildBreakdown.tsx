@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { evaluateBuildTips, type AdvisorActionId } from '@/data/buildAdvisor';
-import { computeBuildBreakdown, formatBuildSnapshot } from '@/data/buildBreakdown';
+import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '@/data/buildBreakdown';
 import { evaluatePowerTier } from '@/data/powerTier';
 import { localDateKey } from '@/data/eventsAndAchievements';
 import { formatGemBonus, formatGemLabel } from '@/data/gems';
@@ -22,6 +22,7 @@ const percent = (value: number) => `${Math.round(value * 100)}%`;
 function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; now: number }) {
   const [copied, setCopied] = useState(false);
   const build = computeBuildBreakdown(state, now);
+  const heroShares = computeHeroDpsShare(state, now);
   const sources = build.attackSources;
   const powerTier = evaluatePowerTier(dps);
   const tips = evaluateBuildTips({
@@ -126,6 +127,20 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
     <dl className="build-factors">
       {factors.map(([label, value]) => <div key={label} data-active={value !== 1}><dt>{label}</dt><dd>{mult(value)}</dd></div>)}
     </dl>
+    {heroShares.length > 0 && <div className="my-2.5 rounded-xl border border-white/10 bg-slate-950/65 p-2.5 text-xs">
+      <div className="mb-1.5 font-black text-cyan-200">📊 五雄理论秒伤贡献占比</div>
+      <div className="space-y-1.5">
+        {heroShares.map((entry, idx) => <div key={entry.unitId}>
+          <div className="mb-0.5 flex items-center justify-between gap-2 text-[11px]">
+            <span className="font-bold text-slate-100">{idx === 0 ? '👑 ' : ''}{entry.name} <small className="text-slate-400">Lv.{entry.level}</small></span>
+            <span className="font-mono text-amber-200">{formatNum(entry.dps)} · {Math.round(entry.share * 100)}%</span>
+          </div>
+          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+            <div className="h-full rounded-full" style={{ width: `${Math.max(3, Math.round(entry.share * 100))}%`, background: entry.color }} />
+          </div>
+        </div>)}
+      </div>
+    </div>}
     <details><summary>全队效果与技能冷却</summary>
       {effects.map(effect => <div key={effect}>{effect}</div>)}
       <div>含技能等级：{build.cooldowns.map(skill => `${skill.name} ${skill.seconds.toFixed(1)} 秒`).join(' · ')}</div>

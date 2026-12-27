@@ -11,7 +11,7 @@ import { RELIC_STEP } from './relics';
 import { getActiveResonances } from './resonances';
 import { activeSynergies, synergyBonuses } from './synergies';
 import { chipBonuses } from './tacticalChips';
-import { ACTIVE_SKILLS, applySkillCooldownBonuses, combatStats, comboBonus, goldMultiplier, hasDoubleGold, skillCooldown } from './towerData';
+import { ACTIVE_SKILLS, applySkillCooldownBonuses, combatStats, comboBonus, goldMultiplier, hasDoubleGold, skillCooldown, UNIT_DEFS, unitAttack } from './towerData';
 
 type BuildState = Pick<Progress, 'talentLevels' | 'claimedAchievements' | 'relicLevels' | 'activeChips' | 'units'
   | 'equippedWeapons' | 'claimedMasteryTiers' | 'claimedWeaponCodexTiers' | 'prestigeMedals' | 'heroSpecs' | 'claimedMedals'
@@ -80,4 +80,58 @@ export function formatBuildSnapshot(state: BuildState & { peakDpsRecord?: number
     `🤝 小队羁绊：${build.synergies.length ? build.synergies.map(s => s.name).join('、') : '未激活'}`,
   ];
   return lines.join('\n');
+}
+
+export interface HeroDpsShareEntry {
+  unitId: (typeof UNIT_DEFS)[number]['id'];
+  heroId: (typeof UNIT_DEFS)[number]['heroId'];
+  name: string;
+  color: string;
+  level: number;
+  dps: number;
+  share: number;
+}
+
+export function computeHeroDpsShare(state: BuildState, now = Date.now()): HeroDpsShareEntry[] {
+  const mutator = state.endlessWave && !state.trialActive ? state.dailyMutator ?? null : null;
+  const lastStand = isLastStandActive(state.breachHp ?? 0, state.breachMaxHp ?? 0, state.trialActive);
+  const weather = getStageWeather(state.stageIndex ?? 0, state.endlessWave, state.trialActive);
+  const bossKillsInRun = state.trialActive ? 0 : (state.runBossKills ?? 0);
+  const stats = combatStats(
+    state.talentLevels,
+    state.activeBuffs ?? [],
+    state.claimedAchievements,
+    now,
+    state.relicLevels,
+    state.activeChips,
+    state.units,
+    state.equippedWeapons,
+    mutator,
+    state.claimedMasteryTiers,
+    state.prestigeMedals,
+    state.heroSpecs,
+    state.claimedMedals,
+    state.claimedWeaponCodexTiers,
+    state.equippedGems,
+    state.formationId,
+    lastStand,
+    weather,
+    bossKillsInRun,
+  );
+  const raw: Omit<HeroDpsShareEntry, 'share'>[] = [];
+  for (const def of UNIT_DEFS) {
+    const unit = state.units[def.id];
+    if (!unit?.unlocked) continue;
+    const attack = unitAttack(def, unit, stats);
+    const expected = attack.damage + attack.critChance * (Math.round(attack.damage * attack.critDamage) - attack.damage);
+    const sustainedDamage = expected * attack.corrosion * (1 + attack.burnDamage)
+      / ((0.6 + 0.4 / attack.execute) * (1 - attack.executeThreshold));
+    const coverage = def.splashRadius ? attack.splash / def.splashRadius : 1;
+    const dps = Math.round(sustainedDamage * coverage * (1 + attack.pierce) * attack.pellets * def.fireRate * unit.count * attack.rate);
+    raw.push({ unitId: def.id, heroId: def.heroId, name: def.name, color: def.color, level: unit.level, dps });
+  }
+  const total = raw.reduce((sum, entry) => sum + entry.dps, 0);
+  return raw
+    .map(entry => ({ ...entry, share: total > 0 ? entry.dps / total : 0 }))
+    .sort((a, b) => b.dps - a.dps);
 }
