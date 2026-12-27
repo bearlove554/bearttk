@@ -33,7 +33,7 @@ import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
-import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
+import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
@@ -6928,5 +6928,22 @@ describe('Z108 battle pass remaining resource summary', () => {
     assert.equal(done.remainingGems, 0);
     assert.equal(done.remainingShards, 0);
     assert.equal(done.remainingWeapons, 0);
+  });
+});
+
+describe('Z109 DPS trial reachability forecast', () => {
+  test('estimates 60s damage output, computes damage gap, and flags reachable next tier', () => {
+    const low = estimateTrialTierProgress(50, 2_000, []);
+    assert.equal(low.nextTier?.id, 'trial-10k');
+    assert.equal(low.damageGap, 8_000);
+    assert.equal(low.estimatedDamage, 50 * DPS_TRIAL_DURATION_SEC);
+    assert.isFalse(low.likelyReachable);
+
+    const ready = estimateTrialTierProgress(250, 2_000, []);
+    assert.isTrue(ready.likelyReachable);
+
+    const allDone = estimateTrialTierProgress(500_000, 30_000_000, TRIAL_MILESTONES.map(t => t.id));
+    assert.isNull(allDone.nextTier);
+    assert.isFalse(allDone.likelyReachable);
   });
 });

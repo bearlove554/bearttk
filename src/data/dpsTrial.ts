@@ -32,3 +32,28 @@ export function getTrialRating(totalDamage: number): TrialRating {
 export function getNewlyReachedTrialMilestones(totalDamage: number, claimedIds: readonly string[]) {
   return TRIAL_MILESTONES.filter(tier => totalDamage >= tier.damage && !claimedIds.includes(tier.id));
 }
+
+export interface TrialForecast {
+  nextTier: typeof TRIAL_MILESTONES[number] | null;
+  damageGap: number;
+  estimatedDamage: number;
+  likelyReachable: boolean;
+}
+
+export function estimateTrialTierProgress(
+  currentDps: number,
+  bestTrialDamage: number,
+  claimedIds: readonly string[],
+): TrialForecast {
+  const nextTier = TRIAL_MILESTONES.find(tier => !claimedIds.includes(tier.id)) ?? null;
+  const estimatedDamage = Math.max(0, Math.round((Number.isFinite(currentDps) ? currentDps : 0) * DPS_TRIAL_DURATION_SEC));
+  if (!nextTier) {
+    return { nextTier: null, damageGap: 0, estimatedDamage, likelyReachable: false };
+  }
+  return {
+    nextTier,
+    damageGap: Math.max(0, nextTier.damage - Math.max(0, bestTrialDamage)),
+    estimatedDamage,
+    likelyReachable: estimatedDamage >= nextTier.damage,
+  };
+}

@@ -69,7 +69,7 @@ import { SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/da
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig } from '@/data/stages';
-import { DPS_TRIAL_DURATION_SEC, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
+import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
@@ -405,10 +405,18 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
             (state.claimedTrialMilestones.includes(tier.id) ? 'bg-amber-300' : 'bg-slate-600')} />)}
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="text-xs text-cyan-100">{nextTier ? <>
-            下一档 · {nextTier.name} <b>{formatNum(nextTier.damage)}</b>
-            <div className="mt-1 text-amber-200">+{nextTier.gems} 💎{nextTier.shards > 0 && ` · +${nextTier.shards} 遗物碎片`}</div>
-          </> : '全部奖励已领取'}</div>
+          {(() => {
+            const forecast = estimateTrialTierProgress(state.getTotalDps(), state.bestTrialDamage, state.claimedTrialMilestones);
+            return <div className="text-xs text-cyan-100">{nextTier ? <>
+              下一档 · {nextTier.name} <b>{formatNum(nextTier.damage)}</b>
+              <div className="mt-1 text-amber-200">+{nextTier.gems} 💎{nextTier.shards > 0 && ` · +${nextTier.shards} 遗物碎片`}</div>
+              <div className={'mt-1 text-[11px] font-bold ' + (forecast.likelyReachable ? 'text-teal-200' : 'text-slate-300')}>
+                {forecast.likelyReachable
+                  ? `🔥 当前火力预计 ${formatNum(forecast.estimatedDamage)}，可直接破档领奖！`
+                  : `距下一档还差 ${formatNum(forecast.damageGap)} 伤害`}
+              </div>
+            </> : '全部奖励已领取'}</div>;
+          })()}
           <button className="trial-action" onClick={() => { if (state.startDpsTrial()) dialog.current?.close(); }}>▶ 开始试炼</button>
         </div>
       </article>
