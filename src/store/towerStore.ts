@@ -252,6 +252,8 @@ export interface TowerGameState extends Progress {
   upgradeWall: (automatic?: boolean) => boolean;
   upgradeFacility: (id: FacilityId) => boolean;
   upgradeCheapestFacility: () => boolean;
+  upgradeAllAffordableFacilities: () => number;
+  resetVisualAudioSettings: () => void;
   recordLiveDps: (dps: number) => void;
   upgradeUnit: (unitId: string, automatic?: boolean) => boolean;
   selectHeroSpec: (unitId: UnitId, specId: string) => boolean;
@@ -1911,6 +1913,31 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const next = cheapestFacilityUpgrade(state);
     if (!next) return false;
     return state.upgradeFacility(next.def.id);
+  },
+
+  upgradeAllAffordableFacilities: () => {
+    let count = 0;
+    while (get().upgradeCheapestFacility()) count++;
+    if (count > 0) {
+      set({ toast: supplyToast(`🏗️ 已一键连升城防设施共 +${count} 级！`) });
+      playSfx('wall');
+    }
+    return count;
+  },
+
+  resetVisualAudioSettings: () => {
+    set({
+      graphicsQuality: 'high',
+      lowPowerMode: false,
+      damageNumberMode: 'full',
+      muted: false,
+      volume: 1,
+      bgmEnabled: true,
+      bgmVolume: 0.35,
+      bgmTrackMode: 'auto',
+      hapticsEnabled: true,
+      toast: supplyToast('🔄 已恢复默认视听与震动设置'),
+    });
   },
 
   recordLiveDps: (dps) => {

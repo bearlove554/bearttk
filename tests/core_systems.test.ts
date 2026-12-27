@@ -6374,3 +6374,23 @@ describe('Z73 bulk talent & skill max upgrades', () => {
     assert.isAbove(skills, 5);
   });
 });
+
+describe('Z74 bulk facility upgrade & visual/audio settings reset', () => {
+  test('upgradeAllAffordableFacilities upgrades all affordable facilities and resetVisualAudioSettings restores defaults', () => {
+    setState({ gold: 0, facilityLevels: { teslaGrid: 0, sentryTurret: 0, repairDrone: 0 } });
+    assert.equal(getState().upgradeAllAffordableFacilities(), 0);
+    setState({ gold: 500_000 });
+    const upgraded = getState().upgradeAllAffordableFacilities();
+    assert.isAbove(upgraded, 3);
+
+    setState({ graphicsQuality: 'smooth', lowPowerMode: true, damageNumberMode: 'off', muted: true, volume: 0.2, bgmEnabled: false, hapticsEnabled: false });
+    getState().resetVisualAudioSettings();
+    assert.equal(getState().graphicsQuality, 'high');
+    assert.isFalse(getState().lowPowerMode);
+    assert.equal(getState().damageNumberMode, 'full');
+    assert.isFalse(getState().muted);
+    assert.equal(getState().volume, 1);
+    assert.isTrue(getState().bgmEnabled);
+    assert.isTrue(getState().hapticsEnabled);
+  });
+});

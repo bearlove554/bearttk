@@ -1106,6 +1106,12 @@ function Settings({ state }: { state: TowerGameState }) {
             一键配齐挂机
           </button>
         </div>
+        <div className="mt-3 flex items-center justify-between font-bold">🔄 恢复默认视听设置
+          <button type="button" onClick={state.resetVisualAudioSettings}
+            className="rounded-full border border-slate-500/50 bg-slate-900/70 px-3 py-2 text-xs text-slate-200">
+            一键重置
+          </button>
+        </div>
         <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗
           <button role="switch" aria-label="下次直接进入战斗" aria-checked={state.skipTitleSplash}
             onClick={() => state.setSettings({ skipTitleSplash: !state.skipTitleSplash })}
@@ -1186,11 +1192,16 @@ function FacilityPanel({ state }: { state: TowerGameState }) {
   return <section className="facility-panel" aria-labelledby="facility-title">
     <div className="col-span-full flex items-center justify-between gap-2">
       <h2 id="facility-title">🏗️ 城防改装</h2>
-      <button type="button" className="defense-pill" disabled={!nextFacility}
-        title={nextFacility ? `一键强化 ${nextFacility.def.name}（🪙${formatNum(nextFacility.cost)}）` : '金币不足或设施已满级'}
-        onClick={() => { if (state.upgradeCheapestFacility()) playSfx('wall'); }}>
-        ⚡ 一键改装{nextFacility ? ` 🪙${formatNum(nextFacility.cost)}` : ''}
-      </button>
+      <div className="flex items-center gap-1">
+        <button type="button" className="defense-pill" disabled={!nextFacility}
+          title={nextFacility ? `一键强化 ${nextFacility.def.name}（🪙${formatNum(nextFacility.cost)}）` : '金币不足或设施已满级'}
+          onClick={() => { if (state.upgradeCheapestFacility()) playSfx('wall'); }}>
+          ⚡ 改装{nextFacility ? ` 🪙${formatNum(nextFacility.cost)}` : ''}
+        </button>
+        <button type="button" className="defense-pill" disabled={!nextFacility}
+          title="按最便宜优先一口气连升全部可负担的城防设施"
+          onClick={state.upgradeAllAffordableFacilities}>全升</button>
+      </div>
     </div>
     {FACILITY_DEFS.map(def => {
       const level = state.facilityLevels[def.id];
