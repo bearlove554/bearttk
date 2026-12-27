@@ -69,6 +69,8 @@ import { nextStory } from '@/data/storyComics';
 
 const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
 const shopPages = ['⚔️ 专属武器', '🏺 传奇遗物', '💎 战术补给'] as const;
+const salvageFilters = [['off', '关闭'], ['common', '普通'], ['rare', '稀有及以下']] as const;
+const edition = 'v3.0';
 type Tab = Exclude<typeof tabs[number], '×2狂热'>;
 const icons: Record<Tab, string> = {
   防守: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6L12 2Zm0 5v10M8 11h8',
@@ -103,7 +105,7 @@ function TitleSplash({ state, chapter }: { state: TowerGameState; chapter: numbe
     <header>
       <div className="title-signal" aria-hidden="true">高楼防线 <span>◆</span> {sector}</div>
       <h1 id="game-title"><span>五雄</span>末日高楼</h1>
-      <p>无限大考验 · 竖屏末日塔防 <span className="rounded border border-cyan-200/30 bg-slate-950/60 px-[1.5cqw] py-[.4cqw] align-middle text-[2.8cqw] tracking-normal text-cyan-200">v2.0</span></p>
+      <p>无限大考验 · 竖屏末日塔防 <span className="rounded border border-cyan-200/30 bg-slate-950/60 px-[1.5cqw] py-[.4cqw] align-middle text-[2.8cqw] tracking-normal text-cyan-200">{edition}</span></p>
       <button className="mt-[3cqw] rounded-full border border-amber-300/50 bg-slate-950/85 px-[4cqw] py-[1.6cqw] text-[3.4cqw] font-bold text-amber-200"
         aria-haspopup="dialog" onClick={() => { setShowProfile(true); profile.current?.showModal(); }}>
         🏅 {getCommanderRank(state).rank} · <span className="hud-accent">{title.icon} {title.name}</span> · 战绩档案 ›
@@ -401,6 +403,14 @@ function hasWeaponUpgrade(state: TowerGameState, hero: HeroId) {
   return state.weaponInventory.some(item => item.heroId === hero && weaponPowerDelta(item, current).isUpgrade);
 }
 
+function AutoSalvageSelector({ state }: { state: TowerGameState }) {
+  return <div className="salvage-filter" role="group" aria-label="自动分解过滤">
+    <strong>♻️ 自动分解过滤</strong>
+    <div>{salvageFilters.map(([filter, label]) => <button key={filter} type="button"
+      aria-pressed={state.autoSalvageBelow === filter} onClick={() => state.setAutoSalvageBelow(filter)}>{label}</button>)}</div>
+  </div>;
+}
+
 function WeaponArmory({ state, hero, selectHero }: {
   state: TowerGameState; hero: HeroId | null; selectHero: (hero: HeroId | null) => void;
 }) {
@@ -420,6 +430,7 @@ function WeaponArmory({ state, hero, selectHero }: {
       <strong>✨ 套装共鸣 {active.length}/{RESONANCE_DEFS.length}</strong>
       <span>◆ 碎片 {formatNum(state.relicShards)}　💎 {formatNum(state.gems)}</span>
     </div>
+    <AutoSalvageSelector state={state} />
     <div className="weapon-tools">
       <button className="weapon-auto" disabled={!upgrades.size} onClick={state.autoEquipBestWeapons}>⚡ 一键最强换装</button>
       <button className="weapon-salvage" disabled={!weaponInventory.some(item => !item.locked)}
@@ -662,6 +673,10 @@ function Settings({ state }: { state: TowerGameState }) {
             onClick={() => dialog.current?.close()}>×</button>
         </div>
         {open && <><QuickGuide /><ThemeSelector state={state} /><CareerProfile stats={state} /></>}
+        <div className="mt-3">
+          <AutoSalvageSelector state={state} />
+          <p className="mt-1 text-xs text-slate-300">仅过滤战斗掉落，跳过空槽英雄、史诗和传奇。背包满时仍按评分处理。</p>
+        </div>
         <div className="mt-4 mb-2 flex items-center justify-between font-bold">音效静音
           <button role="switch" aria-label="音效静音" aria-checked={state.muted} onClick={() => state.setSettings({ muted: !state.muted })}
             className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
@@ -722,7 +737,7 @@ function Settings({ state }: { state: TowerGameState }) {
               : <button className="rounded-lg bg-rose-700 py-2 font-bold text-white" onClick={restore}>确认清空</button>}
           </div>
         </div> : <button className="mt-2 w-full py-2 text-xs font-bold text-rose-300" onClick={() => changeAction('reset')}>重置全部存档</button>}
-        <footer className="mt-3 text-center text-[11px] tracking-wide text-slate-400">五雄末日高楼 v2.0</footer>
+        <footer className="mt-3 text-center text-[11px] tracking-wide text-slate-400">五雄末日高楼 {edition}</footer>
       </div>
     </dialog>
   </>;

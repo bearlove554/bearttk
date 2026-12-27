@@ -15,7 +15,7 @@ import { isChipId, type ChipId } from '@/data/tacticalChips';
 import { isThemeUnlocked, type ThemeId } from '@/data/themes';
 import { resolveTutorialDone } from '@/data/tutorial';
 import { clampUltimateEnergy } from '@/data/ultimate';
-import { isWeapon, WEAPON_CAPACITY, type Armory, type EquippedWeapons, type Weapon } from '@/data/weapons';
+import { isWeapon, WEAPON_CAPACITY, type Armory, type AutoSalvageFilter, type EquippedWeapons, type Weapon } from '@/data/weapons';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_DEFS, type BossId, type RelicLevels } from '@/data/relics';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL,
@@ -70,6 +70,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   autoPickChips: boolean;
   tutorialDone: boolean;
   skipTitleSplash: boolean;
+  autoSalvageBelow: AutoSalvageFilter;
   questKills: number;
   questTarget: number;
   autoCast: boolean;
@@ -230,6 +231,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     themeId: typeof saved.themeId === 'string' && isThemeUnlocked(saved.themeId, records) ? saved.themeId : defaultCosmetics.themeId,
     equippedTitleId: getUnlockedTitles(records).find(title => title.id === saved.equippedTitleId)?.id ?? defaultCosmetics.equippedTitleId,
     skipTitleSplash: saved.skipTitleSplash === true,
+    autoSalvageBelow: saved.autoSalvageBelow === 'common' || saved.autoSalvageBelow === 'rare' ? saved.autoSalvageBelow : 'off',
     gold: integer(saved.gold, 160), gems: integer(saved.gems, 36),
     prestigeMedals: integer(saved.prestigeMedals, 0),
     prestigeNeedsClear: saved.prestigeNeedsClear === true, stageIndex,
@@ -284,6 +286,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     activeChips: state.activeChips, chipOptions: state.chipOptions,
     autoPickChips: state.autoPickChips, tutorialDone: state.tutorialDone,
     skipTitleSplash: state.skipTitleSplash,
+    autoSalvageBelow: state.autoSalvageBelow,
     themeId: state.themeId, equippedTitleId: state.equippedTitleId,
     seenStoryIds: state.seenStoryIds, claimedStoryRewards: state.claimedStoryRewards,
     dailyBountyDate: state.dailyBountyDate, dailyBountyProgress: state.dailyBountyProgress,
@@ -318,7 +321,7 @@ export function importGame(json: string): Progress | null {
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
-      passXp: 0, claimedPassTiers: [],
+      passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeBestiary(input), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };

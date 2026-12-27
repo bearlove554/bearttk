@@ -81,12 +81,16 @@ export default function DefensePower({ state, dps, now }: { state: TowerGameStat
     <h2><button className="text-left" aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>
       防守 <span className="font-mono text-slate-300 underline decoration-dotted underline-offset-2">DPS ⓘ<b className="text-amber-200">{formatNum(dps)}</b></span>
     </button></h2>
-    <dialog ref={dialog} className="armory tactical-dialog build-sheet" aria-labelledby="build-title" onClose={() => setOpen(false)}
+    <dialog ref={dialog} className="armory tactical-dialog build-sheet" data-live-combat aria-labelledby="build-title" onClose={() => setOpen(false)}
       onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
       <section>
         <button className="tactical-close" aria-label="关闭战力总览" onClick={() => dialog.current?.close()}>×</button>
         <h2 id="build-title">📈 实时战力乘区总览</h2>
-        <p>防守 DPS {formatNum(dps)} · 以下为全队共享加成</p>
+        <p>{state.battlePaused || state.gameOver || state.chipOptions.length ? '战斗已暂停' : '战斗继续中'} · 实测含技能与设施，不计溢出伤害</p>
+        <dl className="build-metrics build-dps">
+          <div><dt>理论秒伤</dt><dd>{formatNum(dps)}</dd></div>
+          <div><dt>实测近3秒秒伤</dt><dd>{formatNum(state.liveDps)}</dd></div>
+        </dl>
         {open && <BuildSheet state={state} now={now} />}
       </section>
     </dialog>

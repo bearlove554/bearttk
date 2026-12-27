@@ -38,7 +38,7 @@ import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/sp
 import { BESTIARY, BESTIARY_REWARD, type MobId } from '@/data/bestiary';
 import {
   addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_CAPACITY,
-  MAX_WEAPON_ENHANCE, weaponEnhanceCost, weaponLabel,
+  MAX_WEAPON_ENHANCE, weaponEnhanceCost, weaponLabel, salvageValue, shouldAutoSalvageWeapon, type AutoSalvageFilter,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
 import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
@@ -76,6 +76,7 @@ export interface TowerGameState extends Progress {
   comboCount: number;
   comboExpiresAt: number;
   unitDamageLog: Record<string, number>;
+  liveDps: number;
   buyMode: BuyMode;
   offline: ReturnType<typeof offlineReward>;
   waveIndex: number; // 0..4 (4 dots + 1 boss skull)
@@ -104,6 +105,7 @@ export interface TowerGameState extends Progress {
   triggerFieldEvent: (id: FieldEventId) => boolean;
   pauseOverclock: (paused: boolean) => void;
   forgeWeapon: () => boolean;
+  setAutoSalvageBelow: (filter: AutoSalvageFilter) => void;
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem') => boolean;
   enhanceWeapon: (weaponId: string) => boolean;
   equipWeapon: (id: string) => boolean;
@@ -290,6 +292,18 @@ function weaponReward(state: Progress, weapon: Weapon, forged = false) {
   return { weaponInventory, ...(forged && { gems: state.gems - FORGE_COST, toast: supplyToast(forgedName) }), ...rewards };
 }
 
+function grantWeaponDrop(state: TowerGameState, set: (patch: Partial<TowerGameState>) => void, weapon: Weapon, point?: DropPoint) {
+  if (shouldAutoSalvageWeapon(weapon, state.autoSalvageBelow, !!state.equippedWeapons[weapon.heroId])) {
+    const { gold, shards } = salvageValue(weapon);
+    set({ gold: state.gold + gold, relicShards: state.relicShards + shards,
+      toast: supplyToast(`♻️ 自动分解 ${weapon.name}：+${gold}金`) });
+    state.save();
+    return;
+  }
+  set(weaponReward(state, weapon));
+  state.engine.onWeaponDrop?.(weapon, point);
+}
+
 function earnPassXp(state: Progress, source: keyof typeof PASS_XP) {
   return Math.min(MAX_PASS_XP, state.passXp + PASS_XP[source]);
 }
@@ -346,6 +360,7 @@ function battleMaxHp(state: Progress) {
 
 function emptyTrial() {
   return {
+    liveDps: 0,
     trialActive: false, trialTimeLeft: 0, trialDamage: 0, trialDamageLog: {},
     trialPeakDps: 0, trialSecondDamage: 0, trialResult: null, trialCampaign: null,
   };
@@ -582,6 +597,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  setAutoSalvageBelow: autoSalvageBelow => set({ autoSalvageBelow }),
   forgeWeapon: () => {
     const state = get();
     if (state.offline || state.gems < FORGE_COST) return false;
@@ -733,9 +749,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!automatic) {
       set(advanceBounties(get(), { drops: 1 }));
       if (Math.random() < 0.25) {
-        const weapon = rollWeapon(state);
-        set(weaponReward(get(), weapon));
-        state.engine.onWeaponDrop?.(weapon, point);
+        grantWeaponDrop(get(), set, rollWeapon(state), point);
       }
     }
     state.broadcast('crate');
@@ -857,8 +871,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     if (weaponDrop) {
       const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: 'rare' });
-      set(weaponReward(get(), weapon));
-      state.engine.onWeaponDrop?.(weapon, point);
+      grantWeaponDrop(get(), set, weapon, point);
     }
     if (comboCount === 50 || comboCount === 100) state.broadcast(comboCount === 50 ? 'combo50' : 'combo100');
     return earned;
@@ -893,14 +906,12 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const chips = state.autoPickChips && chipOptions.length
       ? applyChip({ ...state, ...progress, breachHp }, pickBestChip(chipOptions), true) : { chipOptions };
     const prestigeNeedsClear = state.prestigeNeedsClear && state.stageIndex < PRESTIGE_RUN_CLEAR_INDEX;
-    set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, ...emptyBoss,
+    set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, liveDps: 0, eliteGemClaimed: false, ...emptyBoss,
       passXp: earnPassXp(state, 'clear'),
       wallAegisUntil: 0, notices: state.notices.filter(notice => notice.event !== 'aegis'),
       activeBuffs: endlessWave ? state.activeBuffs : withoutOverclock(state.activeBuffs) });
     if (!endlessWave && Math.random() < 0.35) {
-      const weapon = rollWeapon(state);
-      set(weaponReward(get(), weapon));
-      state.engine.onWeaponDrop?.(weapon, point);
+      grantWeaponDrop(get(), set, rollWeapon(state), point);
     }
     if (milestone) state.broadcast('clear');
   },
@@ -1201,6 +1212,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       notices: [],
       advisorCooldowns: {},
       unitDamageLog: {},
+      liveDps: 0,
       waveIndex: 0,
       eliteGemClaimed: false,
       ...emptyBoss,
@@ -1238,7 +1250,7 @@ useTowerStore.subscribe((state, prev) => {
       state.passXp !== prev.passXp || state.claimedPassTiers !== prev.claimedPassTiers ||
       (!state.trialCampaign && !prev.trialCampaign && state.ultimateEnergy !== prev.ultimateEnergy) || state.ultimateCasts !== prev.ultimateCasts ||
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
-      state.autoUpgradeEnabled !== prev.autoUpgradeEnabled ||
+      state.autoUpgradeEnabled !== prev.autoUpgradeEnabled || state.autoSalvageBelow !== prev.autoSalvageBelow ||
       state.autoCast !== prev.autoCast || state.gameSpeed !== prev.gameSpeed || state.goldBoostUntil !== prev.goldBoostUntil) {
     state.save();
   }

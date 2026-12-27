@@ -1,6 +1,6 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
-import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress } from '../src/data/battlePass';
+import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
@@ -28,7 +28,7 @@ import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../sr
 import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import {
-  FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue,
+  FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
@@ -1305,6 +1305,162 @@ describe('hero specializations', () => {
   });
 });
 
+describe('weapon auto-salvage', () => {
+  const point = { x: 120, y: 300 };
+  const equipped = { ...rollWeapon({ heroId: 'laosi', rng: () => 0 }), id: 'equipped', locked: true };
+  const spare = { ...equipped, id: 'spare', locked: false };
+
+  test.each([
+    ['off', []], ['common', ['common']], ['rare', ['common', 'rare']],
+  ] as const)('%s applies inclusively only when the receiving hero has a weapon equipped', (filter, salvaged) => {
+    for (const rarity of ['common', 'rare', 'epic', 'legendary'] as const) {
+      const weapon = rollWeapon({ minRarity: rarity, rng: () => 0 });
+      assert.isFalse(shouldAutoSalvageWeapon(weapon, filter, false), rarity);
+      assert.equal(shouldAutoSalvageWeapon(weapon, filter, true), salvaged.some(value => value === rarity), rarity);
+    }
+  });
+
+  const drops = [
+    { source: 'boss', rarity: 'rare', gold: 100, gems: 0, shards: 1,
+      grant: () => getState().addGoldAndKill(100, true, true, point) },
+    { source: 'elite', rarity: 'rare', gold: 20, gems: 1, shards: 0,
+      grant: () => getState().addGoldAndKill(20, true, false, point, true) },
+    { source: 'golden raider', rarity: 'rare', gold: computeGoldenRaiderGold(0, 0), gems: 2, shards: 0,
+      grant: () => getState().addGoldAndKill('golden-raider', true, false, point) },
+    { source: 'campaign clear', rarity: 'common', gold: 260, gems: 10, shards: 0,
+      grant: () => getState().advanceStage(point) },
+    { source: 'manual crate', rarity: 'common', gold: 120, gems: 0, shards: 0,
+      grant: () => getState().openDrop(false, point) },
+  ] as const;
+
+  for (const filter of ['off', 'common', 'rare'] as const) {
+    test.each(drops)(`$source with ${filter}: pays the base reward and either stores or salvages the drop once`,
+      ({ rarity, gold, gems, shards, grant }) => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        const beam = vi.fn();
+        setState({ equippedWeapons: { laosi: equipped }, weaponInventory: [spare], relicShards: 3 });
+        getState().registerEngine({ onWeaponDrop: beam });
+        getState().setAutoSalvageBelow(filter);
+        const before = getState();
+        const drop = rollWeapon({ minRarity: rarity, rng: () => 0 });
+        const filtered = filter === 'rare' || (filter === 'common' && rarity === 'common');
+        const payout = filtered ? salvageValue(drop) : { gold: 0, shards: 0 };
+        grant();
+        for (const state of [getState(), loadGame()]) {
+          assert.equal(state.gold, before.gold + gold + payout.gold);
+          assert.equal(state.gems, before.gems + gems);
+          assert.equal(state.relicShards, before.relicShards + shards + payout.shards);
+          assert.deepEqual(state.equippedWeapons, { laosi: equipped });
+          assert.deepEqual(state.weaponInventory, filtered ? [spare] : [drop, spare]);
+        }
+        assert.deepEqual(beam.mock.calls, filtered ? [] : [[drop, point]]);
+        if (filtered) {
+          const message = getState().toast?.message;
+          assert.include(message, '自动分解');
+          assert.include(message, drop.name);
+          assert.include(message, `+${payout.gold}`);
+        }
+      });
+  }
+
+  test('a spare for the same hero and a different equipped hero do not count as a filled slot', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const beam = vi.fn();
+    const other = rollWeapon({ heroId: 'yanxiong', rng: () => 0.5 });
+    setState({ equippedWeapons: { yanxiong: other }, weaponInventory: [spare] });
+    const actions = getState();
+    actions.registerEngine({ onWeaponDrop: beam });
+    actions.setAutoSalvageBelow('rare');
+    actions.addGoldAndKill(10, true, true, point);
+    const [first] = getState().weaponInventory;
+    assert.deepEqual([first.heroId, first.rarity], ['laosi', 'rare']);
+    assert.deepEqual(beam.mock.calls, [[first, point]]);
+    assert.isTrue(actions.equipWeapon(first.id));
+    actions.addGoldAndKill(10, true, true, point);
+    assert.lengthOf(beam.mock.calls, 1);
+    assert.equal(getState().gold, actions.gold + 20 + salvageValue(first).gold);
+    assert.deepEqual(loadGame().weaponInventory, [spare]);
+    assert.deepEqual(loadGame().equippedWeapons, { laosi: first, yanxiong: other });
+  });
+
+  test.each([[0.9, 'epic'], [0.99, 'legendary']] as const)('boss roll %s keeps and beams %s under rare', (roll, rarity) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0).mockReturnValueOnce(roll);
+    const beam = vi.fn();
+    setState({ equippedWeapons: { laosi: equipped } });
+    getState().registerEngine({ onWeaponDrop: beam });
+    getState().setAutoSalvageBelow('rare');
+    const { gold, addGoldAndKill } = getState();
+    addGoldAndKill(100, true, true, point);
+    const [drop] = getState().weaponInventory;
+    assert.deepEqual([drop.heroId, drop.rarity], ['laosi', rarity]);
+    assert.deepEqual(beam.mock.calls, [[drop, point]]);
+    assert.equal(getState().gold, gold + 100);
+    assert.equal(getState().relicShards, 1);
+  });
+
+  test('filtering precedes overflow so an incoming rare cannot displace a weaker common', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const full = Array.from({ length: WEAPON_CAPACITY }, (_, index) => ({ ...spare, id: `stored-${index}` }));
+    setState({ equippedWeapons: { laosi: equipped }, weaponInventory: full });
+    getState().setAutoSalvageBelow('rare');
+    const { gold, addGoldAndKill } = getState();
+    addGoldAndKill(100, true, true);
+    assert.deepEqual(loadGame().weaponInventory, full);
+    assert.equal(loadGame().gold, gold + 100 + salvageValue(rollWeapon({ minRarity: 'rare', rng: () => 0 })).gold);
+  });
+
+  test('forge, market crate and single and bulk pass claims bypass the combat drop filter', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    setState({ equippedWeapons: { laosi: equipped }, passXp: 1000 });
+    const actions = getState();
+    actions.setAutoSalvageBelow('rare');
+    assert.isTrue(actions.forgeWeapon());
+    assert.isTrue(actions.buyMarketOffer('crate'));
+    assert.equal(getState().gems, actions.gems - FORGE_COST - getDailyMarketOffers(localDateKey())[2].cost);
+    assert.isTrue(actions.claimPassTier(5));
+    assert.equal(getState().gold, actions.gold);
+    assert.deepEqual(getState().weaponInventory.map(item => item.rarity), ['rare', 'epic', 'rare']);
+    assert.isTrue(actions.claimAllPassTiers());
+    assert.deepEqual(loadGame().weaponInventory.map(item => item.rarity), ['epic', 'rare', 'epic', 'rare']);
+    assert.isFalse(actions.claimAllPassTiers());
+  });
+
+  test('legacy saves default to off; invalid filters recover locally but fail strict import', () => {
+    const original = { ...newGame(), gems: 73, equippedWeapons: { laosi: equipped }, weaponInventory: [spare] };
+    assert.equal(original.autoSalvageBelow, 'off');
+    const legacy = JSON.parse(exportGame(original));
+    delete legacy.autoSalvageBelow;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+    assert.deepEqual(loadGame(), { ...original, savedAt: legacy.savedAt });
+    assert.deepEqual(importGame(JSON.stringify(legacy)), original);
+    for (const autoSalvageBelow of ['epic', 'legendary', '', null, true, 1, ['rare']]) {
+      const invalid = JSON.stringify({ ...legacy, autoSalvageBelow });
+      localStorage.setItem(SAVE_KEY, invalid);
+      assert.deepEqual(loadGame(), { ...original, savedAt: legacy.savedAt });
+      assert.isNull(importGame(invalid));
+    }
+  });
+
+  test('filter changes save immediately without touching owned gear and survive prestige and transfer', () => {
+    setState({ stageIndex: 8, highestStageIndex: 8, equippedWeapons: { laosi: equipped }, weaponInventory: [spare] });
+    const actions = getState();
+    for (const filter of ['common', 'off', 'rare'] as const) {
+      actions.setAutoSalvageBelow(filter);
+      assert.equal(getState().autoSalvageBelow, filter);
+      assert.equal(loadGame().autoSalvageBelow, filter);
+      assert.equal(importGame(exportGame(getState()))?.autoSalvageBelow, filter);
+      assert.equal(getState().gold, actions.gold);
+      assert.deepEqual(getState().weaponInventory, [spare]);
+    }
+    assert.isTrue(actions.executePrestige());
+    assert.equal(loadGame().autoSalvageBelow, 'rare');
+    const restored = roundTripProgress();
+    assert.equal(restored.autoSalvageBelow, 'rare');
+    assert.deepEqual(restored.equippedWeapons, { laosi: equipped });
+    assert.deepEqual(restored.weaponInventory, [spare]);
+  });
+});
+
 describe('exclusive weapons', () => {
   const item = (id: string, minRarity: WeaponRarity, heroId: Weapon['heroId'] = 'laosi') =>
     ({ ...rollWeapon({ minRarity, heroId, rng: () => 0 }), id });
@@ -2469,6 +2625,51 @@ describe('Z26 combat scene', () => {
     return { scene, zombies, pending };
   }
 
+  test('Z30 live DPS counts actual damage from all sources and ages out bursts independently', () => {
+    const { scene, zombies } = arena(1, [150, 200, 250]);
+    Object.assign(scene, { removeZombie: vi.fn(), spawnPopup: vi.fn() });
+    Object.assign(zombies[2], { hp: 150, gold: 1, kind: 'walker' });
+    scene['hitZombie'](scene['zombies'][0], 'rifleman', 300, 0, 0, 'normal', true);
+    scene['hitZombie'](scene['zombies'][1], 'skill', 450, 0);
+    scene['hitZombie'](scene['zombies'][2], 'teslaGrid', 900, 0);
+    scene['updateLiveDps'](1);
+    assert.equal(getState().liveDps, 300);
+    assert.notProperty(JSON.parse(exportGame(getState())), 'liveDps');
+    scene['hitZombie'](scene['zombies'][1], 'ultimate', 600, 0);
+    scene['updateLiveDps'](1);
+    assert.equal(getState().liveDps, 500);
+    scene['updateLiveDps'](1);
+    assert.equal(getState().liveDps, 200);
+    scene['updateLiveDps'](1);
+    assert.equal(getState().liveDps, 0);
+  });
+
+  test('Z30 live DPS resets on stage changes, trial entry and exit, and prestige', () => {
+    const { scene } = arena(1, [150]);
+    setState({ highestStageIndex: 8, stageIndex: 7, autoPickChips: true });
+    scene['hitZombie'](scene['zombies'][0], 'skill', 900, 0);
+    scene['updateLiveDps'](0.25);
+    assert.equal(getState().liveDps, 300);
+    getState().advanceStage();
+    assert.equal(getState().liveDps, 0);
+    scene['beginWave'](0);
+    scene['updateLiveDps'](0.25);
+    assert.equal(getState().liveDps, 0);
+    setState({ liveDps: 250 });
+    assert.isTrue(getState().startDpsTrial());
+    assert.equal(getState().liveDps, 0);
+    const trial = new ZombieTowerScene({});
+    Object.assign(trial, { showDamage: vi.fn() });
+    trial['hitZombie']({ ...scene['zombies'][0], hp: Infinity }, 'skill', 450, 0);
+    trial['updateLiveDps'](0.25);
+    assert.equal(getState().liveDps, 150);
+    getState().exitDpsTrial();
+    assert.equal(getState().liveDps, 0);
+    setState({ liveDps: 200 });
+    assert.isTrue(getState().executePrestige());
+    assert.equal(getState().liveDps, 0);
+  });
+
   test('cluster missiles reach the enlarged radius, hit shields three times and burn for three seconds', () => {
     const { scene, zombies, pending } = arena(6, [160, 280, 300]);
     zombies[0].kind = 'shield';
@@ -3512,12 +3713,7 @@ describe('campaign and endless progression', () => {
   });
 });
 
-test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and save restoration', () => {
-  vi.spyOn(Math, 'random').mockReturnValue(0.5);
-  setState({ titleSplashOpen: true });
-  const actions = getState();
-  const progressKeys = Object.keys(newGame()) as (keyof Progress)[];
-
+function roundTripProgress() {
   function assertClean(value: unknown, path: string) {
     assert.exists(value, path);
     if (typeof value === 'number') assert.isTrue(Number.isFinite(value), path);
@@ -3526,22 +3722,27 @@ test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and sav
     }
   }
 
-  function roundTrip() {
-    const state = getState();
-    for (const key of progressKeys) assertClean(state[key], `live.${key}`);
-    state.save();
-    const json = exportGame(state);
-    assert.equal(localStorage.getItem(SAVE_KEY), json);
-    const imported = importGame(json);
-    assert.ok(imported);
-    assertClean(imported, 'imported');
-    for (const key of progressKeys) assert.deepEqual(imported[key], state[key], `saved ${key}`);
-    assert.deepEqual(loadGame(), { ...imported, savedAt: Date.now() });
-    assert.isTrue(actions.restoreProgress(newGame()));
-    assert.isTrue(actions.restoreProgress(imported));
-    assert.deepEqual(JSON.parse(exportGame(getState())), JSON.parse(json));
-    return imported;
-  }
+  const state = getState();
+  const progressKeys = Object.keys(newGame()) as (keyof Progress)[];
+  for (const key of progressKeys) assertClean(state[key], `live.${key}`);
+  state.save();
+  const json = exportGame(state);
+  assert.equal(localStorage.getItem(SAVE_KEY), json);
+  const imported = importGame(json);
+  assert.ok(imported);
+  assertClean(imported, 'imported');
+  for (const key of progressKeys) assert.deepEqual(imported[key], state[key], `saved ${key}`);
+  assert.deepEqual(loadGame(), { ...imported, savedAt: Date.now() });
+  assert.isTrue(state.restoreProgress(newGame()));
+  assert.isTrue(state.restoreProgress(imported));
+  assert.deepEqual(JSON.parse(exportGame(getState())), JSON.parse(json));
+  return imported;
+}
+
+test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and save restoration', () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0.5);
+  setState({ titleSplashOpen: true });
+  const actions = getState();
 
   function readStory(id: typeof STORY_COMICS[number]['id']) {
     assert.isTrue(actions.openStory());
@@ -3588,7 +3789,7 @@ test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and sav
     const story = nextStory(cleared);
     if (stage === lastStage) assert.equal(story?.id, 'ending');
     if (story) readStory(story.id);
-    if (stage === 0) roundTrip();
+    if (stage === 0) roundTripProgress();
     assert.isTrue(actions.pickChip(cleared.chipOptions[0]));
     assert.lengthOf(getState().activeChips, stage + 1);
     return opening.count + 2;
@@ -3647,7 +3848,7 @@ test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and sav
   const stats = combatStats(armed.talentLevels, [], [], Date.now(), armed.relicLevels);
   assert.deepEqual([stats.damage, stats.rate, stats.critChance], [1.2, 1.1, 0.06]);
 
-  const prepared = roundTrip();
+  const prepared = roundTripProgress();
   assert.isBelow(prepared.stageIndex, lastStage);
   assert.deepEqual(activeSynergies(prepared.units), [...SYNERGIES]);
 
@@ -3674,7 +3875,7 @@ test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and sav
     actions.advanceStage();
     if (wave === 3) assert.isTrue(actions.pickChip(getState().chipOptions[0]));
   }
-  const veteran = roundTrip();
+  const veteran = roundTripProgress();
   assert.deepEqual(getState().dailyMutator, getDailyMutator(localDateKey()));
   assert.equal(veteran.gems, startingGems + 10);
   assert.equal(veteran.bestEndlessWave, 6);
@@ -3694,7 +3895,7 @@ test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and sav
   assert.isAbove(medals, 0);
   assert.isTrue(actions.executePrestige());
   const fresh = newGame();
-  const redeployed = roundTrip();
+  const redeployed = roundTripProgress();
   assert.deepEqual(redeployed, {
     ...veteran, prestigeMedals: medals, prestigeCount: 1, prestigeNeedsClear: true,
     stageIndex: 0, endlessWave: 0, gold: 120, wallLevel: 1, units: fresh.units, facilityLevels: fresh.facilityLevels,
@@ -3703,6 +3904,139 @@ test('Z18 lifecycle: full squad and armory before 4-4, endless, prestige and sav
   assert.isFalse(actions.claimSupply());
   assert.isFalse(actions.claimStoryReward('ending'));
   assert.isFalse(actions.claimMasteryTier(20));
+  assert.isFalse(actions.executePrestige());
+});
+
+test('Z19–Z30 lifecycle: build a squad, clear the campaign, transfer endless progress and redeploy', () => {
+  vi.spyOn(Math, 'random').mockReturnValue(0);
+  setState({ titleSplashOpen: true, gold: 1_000_000, gems: 500 });
+  const actions = getState();
+  actions.setSettings({ skipTitleSplash: true, muted: true, bgmTrackMode: 0, autoUpgradeEnabled: true });
+  actions.startDefense();
+  actions.setAutoPickChips(true);
+  assert.isTrue(actions.claimSupply());
+  assert.isTrue(actions.runAutoUpgrade());
+  for (const { id, heroId } of UNIT_DEFS) {
+    for (let level = getState().units[id].level; level < SPEC_UNLOCK_LEVEL; level++) {
+      assert.isTrue(actions.upgradeUnit(id), id);
+    }
+    assert.isTrue(actions.selectHeroSpec(id, SPECIALIZATIONS[heroId][id === 'sniper' ? 1 : 0].id), id);
+  }
+  for (const { id } of FACILITY_DEFS) assert.isTrue(actions.upgradeFacility(id));
+  for (const id of ['lightning', 'laosi'] as const) {
+    for (let level = 1; level < 6; level++) actions.upgradeSkill(id);
+  }
+  const runes = getSkillRuneModifiers(getState().skillLevels, getState().heroBuffLevels);
+  assert.deepEqual([runes.lightning.energy, runes.laosi.rate], [6, 1.2]);
+  assert.isTrue(actions.castSkill('lightning'));
+  assert.isTrue(actions.castHeroBuff('laosi'));
+  assert.isTrue(getState().tutorialDone);
+
+  assert.isTrue(actions.buyMarketOffer('shard'));
+  assert.isTrue(actions.buyMarketOffer('exchange'));
+  assert.isTrue(actions.buyMarketOffer('crate'));
+  const [rifle] = getState().weaponInventory;
+  assert.equal(rifle.rarity, 'epic');
+  assert.isTrue(actions.enhanceWeapon(rifle.id));
+  assert.isTrue(actions.reforgeWeapon(rifle.id, 'gem'));
+  assert.isTrue(actions.toggleWeaponLock(rifle.id));
+  assert.isTrue(actions.equipWeapon(rifle.id));
+  assert.isTrue(actions.upgradeRelic('abacus', 'shards'));
+  assert.isTrue(actions.forgeWeapon());
+  const [spare] = getState().weaponInventory;
+  assert.equal(spare.rarity, 'rare');
+  actions.setAutoSalvageBelow('rare');
+  assert.deepEqual(computeBuildBreakdown(getState()).resonances, [RESONANCE_DEFS[0]]);
+
+  for (const { id } of BESTIARY) {
+    actions.encounterMob(id);
+    assert.isTrue(actions.claimBestiary(id));
+  }
+  for (const { id } of FIELD_EVENTS) assert.isTrue(actions.triggerFieldEvent(id));
+  actions.addGoldAndKill('golden-raider');
+  actions.damageBreach(getState().breachMaxHp - 5);
+  const shieldUntil = getState().wallAegisUntil;
+  assert.isAbove(shieldUntil, Date.now());
+  actions.toggleBattlePause();
+  vi.advanceTimersByTime(5000);
+  assert.equal(actions.addGoldAndKill(100, true, true), 0);
+  actions.toggleBattlePause();
+  assert.equal(getState().wallAegisUntil, shieldUntil + 5000);
+
+  for (let stage = 0; stage <= lastStage; stage++) {
+    const story = nextStory(getState());
+    if (story) {
+      assert.isTrue(actions.openStory());
+      assert.isTrue(actions.claimStoryReward(story.id));
+      actions.closeStory();
+    }
+    for (let elite = 0; elite < 3; elite++) actions.addGoldAndKill(20, true, false, undefined, true);
+    actions.setWaveProgress(4, 1);
+    const { chapter } = battleWave(stage, 4, 0);
+    actions.encounterBoss(chapter);
+    actions.addGoldAndKill(100, true, true);
+    if (!getState().claimedBossCodex.includes(BOSS_DEFS[chapter].id)) {
+      assert.isTrue(actions.claimBossCodex(BOSS_DEFS[chapter].id));
+    }
+    actions.advanceStage();
+  }
+  assert.isTrue(actions.openStory());
+  assert.isTrue(actions.claimStoryReward('ending'));
+  actions.closeStory();
+  assert.deepEqual(getState().claimedStoryRewards, STORY_COMICS.map(story => story.id));
+  assert.deepEqual(getState().claimedBossCodex, BOSS_DEFS.map(boss => boss.id));
+  assert.deepEqual(getState().weaponInventory, [spare]);
+  assert.isTrue(actions.castUltimate());
+  assert.isTrue(actions.claimBounty('drops'));
+  assert.isTrue(actions.claimAchievement('boss-1'));
+  assert.isTrue(actions.claimMasteryTier(20));
+  assert.isTrue(actions.setThemeId('aurora-frost'));
+  assert.isTrue(actions.equipTitle('slayer'));
+  assert.isTrue(actions.startDpsTrial());
+  actions.addTrialDamage(50_000, 'rifleman');
+  actions.tickDpsTrial(DPS_TRIAL_DURATION_SEC);
+  actions.exitDpsTrial();
+  assert.isTrue(actions.claimAllPassTiers());
+  const campaign = roundTripProgress();
+  assert.deepEqual(campaign.claimedTrialMilestones, TRIAL_MILESTONES.slice(0, 2).map(tier => tier.id));
+  assert.equal(campaign.passXp, MAX_PASS_XP);
+  assert.deepEqual(campaign.claimedPassTiers, BATTLE_PASS_TIERS.map(reward => reward.tier));
+  assert.deepEqual(campaign.weaponInventory.map(weapon => weapon.rarity), ['legendary', 'epic', 'rare', 'rare']);
+  assert.include(campaign.equippedWeapons.laosi, { id: rifle.id, locked: true, enhanceLevel: 1 });
+  assert.equal(campaign.fieldEventsTriggered, FIELD_EVENTS.length);
+  assert.equal(campaign.ultimateCasts, 1);
+  assert.equal(campaign.autoSalvageBelow, 'rare');
+
+  actions.enterEndless();
+  for (let wave = 1; wave <= 5; wave++) {
+    actions.addGoldAndKill(10, true, wave === 5);
+    actions.addUnitDamage({ rifleman: 100 });
+    actions.advanceStage();
+  }
+  actions.toggleBattlePause();
+  assert.isTrue(getState().battlePaused);
+  const veteran = roundTripProgress();
+  assert.isFalse(getState().battlePaused);
+  assert.deepEqual(computeBuildBreakdown(getState()).mutator, getDailyMutator(localDateKey()));
+  assert.deepEqual([veteran.bestEndlessWave, veteran.endlessWave, veteran.runKills, veteran.runBossKills], [5, 6, 5, 1]);
+  assert.deepEqual(veteran.runDamageLog, { rifleman: 500 });
+  assert.equal(veteran.aegisKills, 5);
+  assert.lengthOf(veteran.activeChips, 1);
+  assert.deepEqual(veteran.weaponInventory, campaign.weaponInventory);
+  const medals = computePendingPrestigeMedals(veteran);
+  assert.isAbove(medals, 0);
+  assert.isTrue(actions.executePrestige());
+  const fresh = newGame();
+  const redeployed = roundTripProgress();
+  assert.deepEqual(redeployed, {
+    ...veteran, prestigeMedals: medals, prestigeCount: 1, prestigeNeedsClear: true,
+    stageIndex: 0, endlessWave: 0, gold: 120, wallLevel: 1, units: fresh.units, facilityLevels: fresh.facilityLevels,
+    activeChips: [], chipOptions: [], ultimateEnergy: 0, runKills: 0, runBossKills: 0, runDamageLog: {}, aegisKills: 0,
+  });
+  assert.isNull(getState().dailyMutator);
+  assert.isFalse(actions.claimBestiary('golden'));
+  assert.isFalse(actions.buyMarketOffer('crate'));
+  assert.isFalse(actions.claimPassTier(20));
   assert.isFalse(actions.executePrestige());
 });
 

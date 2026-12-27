@@ -37,7 +37,8 @@ export { getProjectileVisualTier, SKILL_CALLOUTS } from './combatVisuals';
 
 const battleOverlayOpen = (state: TowerGameState) => state.titleSplashOpen || !!state.activeStoryId || !!nextStory(state);
 const battlePaused = (state: TowerGameState) => state.battlePaused || !!state.trialResult || state.gameOver || !!state.offline || state.chipOptions.length > 0
-  || document.hidden || !!document.querySelector('dialog[open]');
+  || document.hidden || !!document.querySelector('dialog[open]:not([data-live-combat])');
+const DPS_WINDOW_SECONDS = 3;
 const TRIAL_SCENE = 'DpsTrialArena';
 
 const W = 440;
@@ -275,6 +276,9 @@ export class ZombieTowerScene extends Phaser.Scene {
   private activePopups: CombatPopup[] = [];
   private popupPool: Phaser.GameObjects.Text[] = [];
   private pendingDamage: Record<string, number> | null = null;
+  private dpsTime = 0;
+  private nextDpsSync = 0;
+  private dpsSamples: { time: number; damage: number }[] = [];
   private nextDamageSync = 0;
 
   public constructor(private readonly campaignEngine?: TowerGameState['engine']) {
@@ -359,6 +363,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       onRestart: () => this.resetScene(),
       onResetDamage: () => this.flushDamage(),
       onTrialChange: active => {
+        this.resetLiveDps();
         if (this.campaignEngine) {
           if (active) this.resetScene();
           else this.campaignEngine.onTrialChange?.(false);
@@ -532,6 +537,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
     if (this.coins.length) this.updateCoins(delta / 1000);
     this.updateAutoCast(dt);
+    this.updateLiveDps(dt);
     if (state.trialActive) {
       state.tickDpsTrial(dt);
       return;
@@ -752,6 +758,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private beginWave(waveIndex: number): void {
+    if (waveIndex === 0) this.resetLiveDps();
     const state = useTowerStore.getState();
     this.lastKillPoint = undefined;
     this.wave = battleWave(state.stageIndex, waveIndex, state.endlessWave, state.dailyMutator);
@@ -1622,6 +1629,22 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
   }
 
+  private resetLiveDps(): void {
+    this.dpsTime = this.nextDpsSync = 0;
+    this.dpsSamples.length = 0;
+  }
+
+  private updateLiveDps(dt: number): void {
+    this.dpsTime += dt;
+    if (this.dpsTime < this.nextDpsSync) return;
+    this.nextDpsSync = this.dpsTime + 0.1;
+    const cutoff = this.dpsTime - DPS_WINDOW_SECONDS;
+    while (this.dpsSamples.length && this.dpsSamples[0].time <= cutoff) this.dpsSamples.shift();
+    const damage = this.dpsSamples.reduce((total, sample) => total + sample.damage, 0);
+    const liveDps = Math.round(damage / DPS_WINDOW_SECONDS);
+    if (liveDps !== useTowerStore.getState().liveDps) useTowerStore.setState({ liveDps });
+  }
+
   private flushDamage(): void {
     if (!this.pendingDamage) return;
     const damage = this.pendingDamage;
@@ -1871,13 +1894,17 @@ export class ZombieTowerScene extends Phaser.Scene {
       effect = 'slayer';
     }
     this.showDamage(z, damage, effect, critical);
+    const dealt = Math.min(z.hp, damage);
+    const sample = this.dpsSamples.at(-1);
+    if (sample?.time === this.dpsTime) sample.damage += dealt;
+    else this.dpsSamples.push({ time: this.dpsTime, damage: dealt });
     if (this.campaignEngine) {
       state.addTrialDamage(damage, source, critical);
       return damage;
     }
     if (source !== 'skill') {
       this.pendingDamage ??= {};
-      this.pendingDamage[source] = (this.pendingDamage[source] ?? 0) + Math.min(z.hp, damage);
+      this.pendingDamage[source] = (this.pendingDamage[source] ?? 0) + dealt;
     }
     z.hp -= damage;
     if (knockback > 0) z.x = Math.min(W - 8, z.x + knockback * (z.isBoss ? 0.15 : 0.65));

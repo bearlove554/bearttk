@@ -12,6 +12,7 @@ export const WEAPON_RARITIES = {
   legendary: { label: '传奇', color: '#ffaf38', count: 3, scale: 1.45, gold: 900 },
 } as const;
 export type WeaponRarity = keyof typeof WEAPON_RARITIES;
+export type AutoSalvageFilter = 'off' | 'common' | 'rare';
 const rarities = Object.keys(WEAPON_RARITIES) as WeaponRarity[];
 const names: Record<HeroId, string[]> = {
   laosi: ['制式步枪', '脉冲卡宾', '穿甲魔导枪', '末日苍穹步枪'],
@@ -112,6 +113,11 @@ export function weaponPowerScore(weapon: Weapon) {
 export function weaponPowerDelta(candidate: Weapon, equipped?: Weapon | null) {
   const delta = weaponPowerScore(candidate) - (equipped ? weaponPowerScore(equipped) : 0);
   return { delta, isUpgrade: delta > 0, isNewSlot: !equipped };
+}
+
+export function shouldAutoSalvageWeapon(weapon: Weapon, filter: AutoSalvageFilter, heroHasEquippedWeapon: boolean) {
+  if (!heroHasEquippedWeapon || filter === 'off') return false;
+  return weapon.rarity === 'common' || (filter === 'rare' && weapon.rarity === 'rare');
 }
 
 export function salvageValue(weapon: Weapon) {

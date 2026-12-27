@@ -631,6 +631,28 @@ button:enabled:active { transform: scale(.96); }
   font-size: inherit;
 }
 .weapon-auto { color: #a2fff0; background: #124348; border: 1px solid #328d90; }
+.salvage-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 3px 5px 3px 9px;
+  border: 1px solid #68d8ca38;
+  border-radius: 10px;
+  background: #071725aa;
+  color: #c6e9e6;
+  font-size: clamp(11px, 3vw, 12px);
+}
+.salvage-filter > div { display: grid; grid-template-columns: 1fr 1fr 1.7fr; gap: 3px; flex: 1 0 155px; }
+.salvage-filter button {
+  min-height: 30px;
+  border-radius: 999px;
+  background: #203447;
+  color: #becfe0;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.salvage-filter button[aria-pressed=true] { color: #092d33; background: #80eed8; }
 .weapon-salvage { color: #ffbfac; background: #322838; border: 1px solid #855858; }
 .weapon-armory button:disabled { color: #8594ab; background: #172231; border-color: #344358; }
 .resonance-strip, .resonance-hint {
@@ -1059,6 +1081,9 @@ button:enabled:active { transform: scale(.96); }
 .build-metrics dt { color: #b2c6d9; font-size: 11px; }
 .build-metrics dd { color: #91efdc; font-size: clamp(14px, 4.4vw, 18px); font-weight: 900; overflow-wrap: anywhere; }
 .build-metrics div:first-child dd { color: #ffda80; }
+.build-dps { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+.build-dps div:last-child { border-color: #52dbbb80; background: #0c383d; }
+.build-dps dd { font-size: clamp(20px, 6vw, 26px); line-height: 1.3; }
 .build-factors { margin-bottom: 10px; }
 .build-factors div { display: flex; justify-content: space-between; padding-block: 4px; border-top: 1px solid #ffffff10; color: #98abc1; }
 .build-factors [data-active=true] { color: #f4f8ff; font-weight: 700; }
