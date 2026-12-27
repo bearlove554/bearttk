@@ -21,7 +21,7 @@ import {
   getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, getNextGemResonanceGoal, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
 import { getDailyMarketOffers, getDailyMarketSummary } from '../src/data/blackMarket';
-import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
+import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '../src/data/bestiary';
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
 import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, getBossEnrageProgress, resolveBossShieldHit } from '../src/data/bossAbilities';
@@ -8020,5 +8020,20 @@ describe('Z175 auto-salvage filter policy descriptions', () => {
     assert.include(off, '关闭');
     assert.include(common, '普通');
     assert.include(rare, '稀有');
+  });
+});
+
+describe('Z176 bestiary remaining gem summary', () => {
+  test('counts seen, claimed, claimable mobs and remaining bestiary gems accurately', () => {
+    const fresh = getBestiarySummary([], []);
+    assert.equal(fresh.seenCount, 0);
+    assert.equal(fresh.totalCount, BESTIARY.length);
+    assert.equal(fresh.remainingGems, BESTIARY.length * BESTIARY_REWARD);
+
+    const mid = getBestiarySummary(['walker', 'runner', 'brute'], ['walker']);
+    assert.equal(mid.seenCount, 3);
+    assert.equal(mid.claimedCount, 1);
+    assert.equal(mid.claimableCount, 2);
+    assert.equal(mid.remainingGems, (BESTIARY.length - 1) * BESTIARY_REWARD);
   });
 });

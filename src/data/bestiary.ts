@@ -18,3 +18,29 @@ export const BESTIARY = [
 ] as const;
 
 export type MobId = typeof BESTIARY[number]['id'];
+
+export interface BestiarySummary {
+  seenCount: number;
+  claimedCount: number;
+  claimableCount: number;
+  totalCount: number;
+  remainingGems: number;
+}
+
+export function getBestiarySummary(
+  encounteredMobs: readonly string[],
+  claimedBestiaryIds: readonly string[],
+): BestiarySummary {
+  const seenCount = BESTIARY.filter(m => encounteredMobs.includes(m.id)).length;
+  const claimedCount = BESTIARY.filter(m => claimedBestiaryIds.includes(m.id)).length;
+  const claimableCount = BESTIARY.filter(
+    m => encounteredMobs.includes(m.id) && !claimedBestiaryIds.includes(m.id),
+  ).length;
+  return {
+    seenCount,
+    claimedCount,
+    claimableCount,
+    totalCount: BESTIARY.length,
+    remainingGems: (BESTIARY.length - claimedCount) * BESTIARY_REWARD,
+  };
+}

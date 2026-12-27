@@ -51,7 +51,7 @@ import {
   remainingAchievementGems, sortAchievementsByPriority,
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, flareGold, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
-import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
+import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
@@ -1570,9 +1570,16 @@ function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<
       </article>;
     })}
     <section ref={dossiers} aria-label="末日敌怪图鉴">
-      <h3 className="mb-2 flex items-center justify-between text-sm font-black text-amber-100">
-        🧟 末日敌怪图鉴 <span className="text-xs text-cyan-200">已遭遇 {state.encounteredMobs.length}/{BESTIARY.length}</span>
-      </h3>
+      {(() => {
+        const bs = getBestiarySummary(state.encounteredMobs, state.claimedBestiaryIds);
+        return <h3 className="mb-2 flex flex-wrap items-center justify-between gap-1 text-sm font-black text-amber-100">
+          <span>🧟 末日敌怪图鉴</span>
+          <span className="text-xs text-cyan-200">
+            已遭遇 {bs.seenCount}/{bs.totalCount}
+            {bs.remainingGems > 0 ? ` · 余奖 💎${bs.remainingGems}` : ' · ✓ 全领完'}
+          </span>
+        </h3>;
+      })()}
       <div className="grid grid-cols-2 gap-2">
         {BESTIARY.map(({ id, name, role, sprite, tip }) => {
           const seen = state.encounteredMobs.includes(id);
