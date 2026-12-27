@@ -24,7 +24,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
   const factors: [string, number][] = [
     ['永久成就', sources.achievements], ['传奇遗物', sources.relics], ['小队羁绊', sources.synergies],
     ['战术芯片', sources.chips], ['收藏精通', sources.mastery], ['军功勋章', sources.prestige],
-    ['一路碾压', sources.buff], ['烈焰护盾专精', sources.specialization],
+    ['英雄增益', sources.buff], ['烈焰护盾专精', sources.specialization],
   ];
   if (build.mutator) factors.push([`今日异变 · ${build.mutator.name}`, sources.mutator]);
   const effects = [
@@ -43,7 +43,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
     }),
   ];
   if (state.prestigeMedals) effects.push(`军功勋章 · 金币 ${mult(getPrestigeBonuses(state.prestigeMedals).goldMult)}`);
-  if (build.doubled) effects.push('双倍金币生效中 · 金币卡与一路碾压不叠加');
+  if (build.doubled) effects.push('双倍金币生效中 · 金币卡与冰霜领域不叠加');
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);
   if (build.mutator) effects.push(`${build.mutator.name} · ${build.mutator.description}`);
   return <>

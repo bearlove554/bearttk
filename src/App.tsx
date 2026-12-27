@@ -4,6 +4,7 @@ import { createTowerGame } from '@/game/PhaserTowerGame';
 import { getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
 import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
+import { SKILL_RUNES } from '@/data/skillRunes';
 import {
   ACTIVE_SKILLS,
   buffDuration,
@@ -33,7 +34,7 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBossCodex, chestGold, comboBonus, useTowerStore, type TowerGameState } from '@/store/towerStore';
+import { canClaimBossCodex, chestGold, comboBonus, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
@@ -165,9 +166,9 @@ function SynergyPanel({ state }: { state: TowerGameState }) {
   </>;
 }
 
-function MetaCard({ icon, title, detail, level, cost, gems, disabled, onClick, label }: {
+function MetaCard({ icon, title, detail, level, cost, gems, disabled, onClick, label, children }: {
   icon: ReactNode; title: string; detail: ReactNode; level?: number; cost: number; gems: boolean;
-  disabled: boolean; onClick: () => void; label?: string;
+  disabled: boolean; onClick: () => void; label?: string; children?: ReactNode;
 }) {
   return (
     <div className="meta-card">
@@ -179,8 +180,28 @@ function MetaCard({ icon, title, detail, level, cost, gems, disabled, onClick, l
       <button className="purchase" data-gems={gems} disabled={disabled} onClick={onClick} aria-label={`${title} ${label ?? `${gems ? '钻石' : '金币'} ${cost}`}`}>
         {label ?? `${gems ? '💎' : '🪙'} ${formatNum(cost)}`}
       </button>
+      {children}
     </div>
   );
+}
+
+function RunePills({ skillId, level }: { skillId: typeof SKILL_RUNES[number]['skillId']; level: number }) {
+  const [expanded, setExpanded] = useState<number>();
+  const runes = SKILL_RUNES.filter(rune => rune.skillId === skillId);
+  const selected = runes.find(rune => rune.level === expanded);
+  return <div className="rune-pills" role="group" aria-label="技能符文质变">
+    {runes.map(rune => {
+      const unlocked = level >= rune.level;
+      return <button type="button" key={rune.level} data-level={rune.level} data-unlocked={unlocked}
+        aria-expanded={rune === selected} title={rune.description}
+        onClick={() => setExpanded(rune === selected ? undefined : rune.level)}>
+        <span aria-hidden="true">{unlocked ? '◆' : '◇'}</span>
+        <b>Lv.{rune.level}</b> {rune.name}
+        <span className="sr-only">{unlocked ? '已解锁' : '未解锁'}</span>
+      </button>;
+    })}
+    {selected && <p>{level >= selected.level ? '已激活' : `Lv.${selected.level} 解锁`} · {selected.description}</p>}
+  </div>;
 }
 
 function SkillCards({ state }: { state: TowerGameState }) {
@@ -201,7 +222,9 @@ function SkillCards({ state }: { state: TowerGameState }) {
       detail={hero ? <>{def.description}<br />持续 {buffDuration(def, level)} 秒 · 冷却 {Number(cooldown.toFixed(3))} 秒</>
         : <>{def.id === 'barrage' ? '每次' : ''}伤害 {formatNum(dps * multiplier)} · ×{Number(multiplier.toFixed(2))} DPS<br />冷却 {Number(cooldown.toFixed(3))} 秒</>}
       gems cost={cost} disabled={maxed || state.gems < cost} label={maxed ? '已满级' : undefined}
-      onClick={() => state.upgradeSkill(def.id)} />;
+      onClick={() => state.upgradeSkill(def.id)}>
+      <RunePills skillId={def.id} level={level} />
+    </MetaCard>;
   });
 }
 
@@ -1281,7 +1304,8 @@ export default function App(): ReactElement {
   const supplyBonus = offlineSupplyBonus(state.offline?.seconds ?? 0);
   const notice = state.notices.find(item => item.expiresAt > now);
   const toast = state.toast && state.toast.expiresAt > now ? state.toast : null;
-  const advisor = inTrial ? null : toast ?? (notice && broadcasts[notice.event]);
+  const aegisLeft = inTrial ? 0 : Math.max(0, state.wallAegisUntil - combatNow);
+  const advisor = inTrial ? null : notice?.event === 'aegis' ? broadcasts.aegis : toast ?? (notice && broadcasts[notice.event]);
   const totalDps = state.getTotalDps();
   const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, combatNow, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
   const wallMaxed = state.wallLevel >= MAX_WALL_LEVEL;
@@ -1310,7 +1334,8 @@ export default function App(): ReactElement {
           <div ref={viewportRef} className="h-full w-full [&>canvas]:!h-full [&>canvas]:!w-full" />
           {!titleSplashOpen && <>
           {!inTrial && state.bossCutIn && <BossCutIn key={state.bossCutIn.startedAt} chapter={state.bossCutIn.chapter} />}
-          {!inTrial && state.breachHp <= 6 && <div className="danger-vignette pointer-events-none absolute inset-0" aria-hidden="true" />}
+          {aegisLeft > 0 ? <div className="aegis-callout" role="status">🛡️ 紧急护盾激活！4秒无敌</div>
+            : !inTrial && state.breachHp <= 6 && <div className="danger-vignette pointer-events-none absolute inset-0" aria-hidden="true" />}
           {advisor && (toast || !state.bossCutIn) && <div key={toast?.expiresAt ?? notice?.expiresAt} className="advisor-toast pointer-events-none" role="status"
             style={{ top: bossHud ? 117 : 72 }} data-supply={advisor.portrait.startsWith('whale')}>
             <img src={`${import.meta.env.BASE_URL}assets/ash/advisor/${advisor.portrait}.png`} alt="" />
@@ -1441,7 +1466,6 @@ export default function App(): ReactElement {
 
           {!inTrial && !state.offline && <Armory state={state} today={today} />}
 
-          {/* Active Hero Buff Floating Banner (like 「一路碾压 0:13」!) */}
           {activeBanners.length > 0 && (
             <div className="pointer-events-none absolute top-1/2 left-[56%] z-30 flex w-max -translate-x-1/2 flex-col gap-1">
               {activeBanners.slice(-2).map((b) => {
@@ -1468,13 +1492,14 @@ export default function App(): ReactElement {
 
         {titleSplashOpen ? !state.offline && <TitleSplash state={state} chapter={chapter} /> : <>
         {/* FULL-WIDTH RED BREACH DIVIDER BAR (20 / 20) */}
-        <div className="relative flex h-5 w-full shrink-0 items-center justify-center bg-zinc-900">
+        <div className="relative flex h-5 w-full shrink-0 items-center justify-center bg-zinc-900" data-aegis={aegisLeft > 0}>
           <div
             className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-700 via-rose-500 to-red-500 transition-all duration-300"
-            style={{ width: `${(state.breachHp / state.breachMaxHp) * 100}%` }}
+            style={{ width: `${(aegisLeft > 0 ? aegisLeft / WALL_AEGIS_MS : state.breachHp / state.breachMaxHp) * 100}%` }}
           />
           <span className="relative z-10 font-pixel text-xs text-white drop-shadow">
             🧱 {state.breachHp} / {state.breachMaxHp}
+            {aegisLeft > 0 && `   🛡️ 紧急护盾 ${(Math.ceil(aegisLeft / 100) / 10).toFixed(1)}s`}
           </span>
         </div>
 

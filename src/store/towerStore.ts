@@ -26,6 +26,7 @@ import { getDailyMutator, type DailyMutator } from '@/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked, type StoryId } from '@/data/storyComics';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_STEP, type BossId, type RelicId } from '@/data/relics';
 import { scheduleNotice, type Broadcast, type Notice } from '@/data/advisors';
+import { runeEffects, type BuffRuneEffects } from '@/data/skillRunes';
 import { chipBonuses, chipById, pickBestChip, rollChipOptions, type ChipId } from '@/data/tacticalChips';
 import { advanceTutorial } from '@/data/tutorial';
 import { chargeUltimateEnergy, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
@@ -41,6 +42,7 @@ import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBounty
 import { computePendingPrestigeMedals, PRESTIGE_RUN_CLEAR_INDEX } from '@/data/prestige';
 
 export type UnitState = Progress['units'][string];
+export const WALL_AEGIS_MS = 4000;
 type DropPoint = { x: number; y: number };
 
 export interface ActiveBuffBanner {
@@ -50,6 +52,7 @@ export interface ActiveBuffBanner {
   color: string;
   expiresAt: number;
   pausedMs?: number;
+  runes?: BuffRuneEffects;
 }
 
 export interface TowerGameState extends Progress {
@@ -115,6 +118,7 @@ export interface TowerGameState extends Progress {
   getCombatTime: () => number;
   breachHp: number; // 20 / 20
   breachMaxHp: number;
+  wallAegisUntil: number;
   skillCooldowns: Record<ActiveSkillDef['id'], number>; // expiresAt ms
   heroCooldowns: Record<HeroActiveBuffDef['id'], number>; // expiresAt ms
   activeBuffs: ActiveBuffBanner[];
@@ -123,6 +127,7 @@ export interface TowerGameState extends Progress {
     onWeaponDrop?: (weapon: Weapon, point?: DropPoint) => void;
     onSkill?: (skillId: ActiveSkillDef['id']) => void;
     onHeroBuff?: (buffId: BuffId) => void;
+    onWallAegis?: () => void;
     onUltimate?: () => void;
     onWallUpgraded?: () => void;
     onUnitsChanged?: () => void;
@@ -302,6 +307,7 @@ function initialBattle(progress: Progress) {
     ...emptyBoss,
     breachHp: maxHp,
     breachMaxHp: maxHp,
+    wallAegisUntil: 0,
     ...freshSkills(),
     ...emptyTrial(),
     gameOver: false,
@@ -355,7 +361,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const { advisorEnabled, advisorCooldowns, notices } = get();
     const now = Date.now();
     if (!advisorEnabled || now < (advisorCooldowns[event] ?? 0)) return;
-    const cooldown = event === 'critical' ? 30_000 : event.startsWith('combo') ? 15_000 : 5000;
+    const cooldown = event === 'aegis' ? 0 : event === 'critical' ? 30_000 : event.startsWith('combo') ? 15_000 : 5000;
     set({ notices: scheduleNotice(notices, event, now), advisorCooldowns: { ...advisorCooldowns, [event]: now + cooldown } });
   },
   restoreProgress: (next) => {
@@ -756,6 +762,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       ? applyChip({ ...state, ...progress, breachHp }, pickBestChip(chipOptions), true) : { chipOptions };
     const prestigeNeedsClear = state.prestigeNeedsClear && state.stageIndex < PRESTIGE_RUN_CLEAR_INDEX;
     set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, ...emptyBoss,
+      wallAegisUntil: 0, notices: state.notices.filter(notice => notice.event !== 'aegis'),
       activeBuffs: endlessWave ? state.activeBuffs : withoutOverclock(state.activeBuffs) });
     if (!endlessWave && Math.random() < 0.35) {
       const weapon = rollWeapon(state);
@@ -767,8 +774,15 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   damageBreach: (amount = 1) => {
     const state = get();
-    if (state.gameOver || state.trialCampaign) return;
+    const now = state.getCombatTime();
+    if (state.gameOver || state.trialCampaign || state.wallAegisUntil > now || amount <= 0) return;
     const next = Math.max(0, state.breachHp - amount);
+    if (!state.wallAegisUntil && next <= 5 && (next > 0 || state.breachHp <= 5)) {
+      set({ breachHp: next || state.breachHp, wallAegisUntil: now + WALL_AEGIS_MS });
+      state.broadcast('aegis');
+      state.engine.onWallAegis?.();
+      return;
+    }
     set({ breachHp: next, gameOver: next <= 0 });
     if (state.breachHp > 6 && next <= 6) state.broadcast('critical');
   },
@@ -898,8 +912,9 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const now = s.getCombatTime();
     const def = ACTIVE_SKILLS.find((k) => k.id === skillId);
     if (!def || combatBlocked(s) || s.skillCooldowns[skillId] > now) return false;
+    const energy = skillId === 'lightning' ? runeEffects(skillId, s.skillLevels[skillId]).energy : 0;
     set({
-      ultimateEnergy: chargeUltimateEnergy(s.ultimateEnergy, 'cast'),
+      ultimateEnergy: chargeUltimateEnergy(s.ultimateEnergy + energy, 'cast'),
       ...(!s.trialActive && advanceBounties(s, { casts: 1 })),
       ...(!s.trialActive && tutorialUpdate(s, 'cast')),
       skillCooldowns: {
@@ -921,6 +936,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       heroId: def.heroId,
       title: def.buffTitle,
       color: def.color,
+      runes: runeEffects(heroBuffId, s.heroBuffLevels[heroBuffId]),
       expiresAt: now + buffDuration(def, s.heroBuffLevels[heroBuffId]) * 1000,
     };
     set({
@@ -1052,6 +1068,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       eliteGemClaimed: false,
       ...emptyBoss,
       breachHp: breachMaxHp, breachMaxHp,
+      wallAegisUntil: 0,
       activeBuffs: [],
       gameOver: false,
     });

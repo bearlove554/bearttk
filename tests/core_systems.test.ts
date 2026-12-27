@@ -22,6 +22,7 @@ import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } 
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { SYNERGIES, activeSynergies, applyStatusDamage, synergyBonuses } from '../src/data/synergies';
+import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import {
@@ -36,10 +37,13 @@ import {
 import { calculateOfflineEarnings, exportGame, importGame, loadGame, newGame, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
 import { getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
+import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
 import { computePendingPrestigeMedals, getPrestigeBonuses } from '../src/data/prestige';
 import { comboBonus, useTowerStore } from '../src/store/towerStore';
 
 const { getState, setState, getInitialState } = useTowerStore;
+
+vi.mock('phaser', () => ({ default: { Scene: class {}, GameObjects: { Container: class {} } } }));
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -1824,6 +1828,209 @@ describe('combat visuals', () => {
       getState().castHeroBuff(id);
     }
     assert.deepEqual(events, [...ACTIVE_SKILLS, ...HERO_BUFF_SKILLS].map(skill => skill.id));
+  });
+});
+
+describe('Z26 skill rune evolutions', () => {
+  test('all six skills unlock exactly two permanent, cumulative breakthroughs', () => {
+    const names = {
+      missile: ['集束分裂', '核爆破盾'], lightning: ['超导链式', '雷暴充能'], barrage: ['穿甲齐射', '轨道天罚'],
+      yanxiong: ['震荡余波', '狂熊战吼'], laosi: ['超频弹链', '无限弹匣'], laopeng: ['深度霜冻', '极寒易伤'],
+    };
+    assert.lengthOf(SKILL_RUNES, 12);
+    for (const { id } of [...ACTIVE_SKILLS, ...HERO_BUFF_SKILLS]) {
+      const all = getUnlockedSkillRunes(id, MAX_SKILL_LEVEL);
+      assert.deepEqual(all.map(rune => rune.level), [3, 6]);
+      assert.deepEqual(all.map(rune => rune.name), names[id]);
+      assert.isTrue(all.every(rune => !!rune.description));
+      for (const level of [1, 2, 3, 5, 6, MAX_SKILL_LEVEL]) {
+        assert.deepEqual(getUnlockedSkillRunes(id, level), all.slice(0, level < 3 ? 0 : level < 6 ? 1 : 2), `${id} Lv.${level}`);
+      }
+    }
+  });
+
+  test('rune modifiers evolve the actual missile, chain, barrage and crowd control parameters', () => {
+    const modifiers = (level: number) => getSkillRuneModifiers(
+      { missile: level, lightning: level, barrage: level }, { yanxiong: level, laosi: level, laopeng: level });
+    const base = modifiers(2);
+    const first = modifiers(3);
+    const final = modifiers(6);
+    assert.equal(first.missile.shots, base.missile.shots + 2);
+    assert.equal(first.missile.radius, base.missile.radius * 1.25);
+    assert.deepEqual(final.missile, { ...first.missile, heavyMultiplier: 1.4, burnMs: 3000, burnRatio: 0.6 });
+    assert.deepEqual(first.lightning, { ...base.lightning, targets: base.lightning.targets + 3, slowMs: 1000 });
+    assert.deepEqual(final.lightning, { ...first.lightning, bossHits: 2, energy: 6 });
+    assert.deepEqual(first.barrage, { ...base.barrage, pierceShield: true, critBonus: 0.25 });
+    assert.isAbove(final.barrage.waves, first.barrage.waves);
+    assert.isAbove(final.barrage.knockback, first.barrage.knockback);
+    assert.isAbove(first.yanxiong.push, 0);
+    assert.equal(first.laopeng.freezeMs, 1200);
+  });
+
+  test.each([2, 3, 5, 6])('Lv.%i casts apply only unlocked effects and expire on the combat clock', level => {
+    setState({ heroBuffLevels: { yanxiong: level, laosi: level, laopeng: level } });
+    const stats = () => combatStats(getState().talentLevels, getState().activeBuffs, [], getState().getCombatTime());
+    const base = stats();
+    const baseDps = getState().getTotalDps();
+    for (const def of HERO_BUFF_SKILLS) {
+      assert.isTrue(getState().castHeroBuff(def.id));
+      const buff = getState().activeBuffs.find(item => item.id === def.id)!;
+      assert.equal(buff.expiresAt - Date.now(), (def.durationSec + level - 1 + (level >= 3 ? 2 : 0)) * 1000);
+      if (def.id === 'laopeng') assert.equal(buff.runes?.vulnerability, level >= 6 ? 1.2 : 1);
+    }
+    assert.closeTo(stats().damage, base.damage * 2.2 * (level >= 6 ? 1.2 : 1), 1e-9);
+    assert.closeTo(stats().rate, base.rate * 2 * (level >= 6 ? 1.2 : 1), 1e-9);
+    assert.closeTo(stats().critChance, base.critChance + (level >= 3 ? 0.12 : 0), 1e-9);
+    assert.isAbove(getState().getTotalDps(), baseDps);
+    vi.advanceTimersByTime(30_000);
+    assert.deepEqual(stats(), base);
+    assert.equal(getState().getTotalDps(), baseDps);
+  });
+
+  test('lightning charge is per successful cast, capped, and isolated from other skills', () => {
+    setState({ skillLevels: { missile: 6, lightning: 5, barrage: 6 }, gems: 100 });
+    assert.isTrue(getState().castSkill('lightning'));
+    assert.equal(getState().ultimateEnergy, 10);
+    getState().upgradeSkill('lightning');
+    vi.advanceTimersByTime(21_000);
+    assert.isTrue(getState().castSkill('lightning'));
+    assert.isFalse(getState().castSkill('lightning'));
+    assert.equal(getState().ultimateEnergy, 26);
+    getState().castSkill('missile');
+    assert.equal(getState().ultimateEnergy, 36);
+    vi.advanceTimersByTime(21_000);
+    setState({ ultimateEnergy: 93 });
+    getState().castSkill('lightning');
+    assert.equal(getState().ultimateEnergy, ULTIMATE_MAX_ENERGY);
+  });
+});
+
+describe('Z26 combat scene', () => {
+  function arena(level: number, positions: number[]) {
+    const scene = new ZombieTowerScene();
+    const pending: (() => void)[] = [];
+    const zombies = positions.map(left => ({
+      x: left, y: 381, kind: 'normal', isBoss: false, alive: true, hp: 10000, maxHp: 10000,
+      slowUntil: 0, frozenUntil: 0, burnUntil: 0, chillUntil: 0, sprite: { anims: { pause: vi.fn() } },
+    }));
+    Object.assign(scene, {
+      zombies, time: { now: 0 }, scheduleSkill: (_delay: number, action: () => void) => pending.push(action),
+      showDamage: vi.fn(), showCallout: vi.fn(), playAlongLane: vi.fn(), playSkillFx: vi.fn(), spawnBlast: vi.fn(),
+    });
+    setState({
+      seenStoryIds: ['ch1'], graphicsQuality: 'smooth', getTotalDps: () => 100,
+      skillLevels: { missile: level, lightning: level, barrage: level },
+      heroBuffLevels: { yanxiong: level, laosi: level, laopeng: level },
+      engine: {
+        onSkill: id => scene['executeActiveSkill'](id), onHeroBuff: id => scene['showHeroBuff'](id),
+        onWallAegis: () => scene['activateWallAegis'](),
+      },
+    });
+    return { scene, zombies, pending };
+  }
+
+  test('cluster missiles reach the enlarged radius, hit shields three times and burn for three seconds', () => {
+    const { scene, zombies, pending } = arena(6, [160, 280, 300]);
+    zombies[0].kind = 'shield';
+    getState().castSkill('missile');
+    assert.lengthOf(pending, 2);
+    assert.equal(zombies[1].hp, 10000 - 480);
+    assert.equal(zombies[2].hp, 10000);
+    pending.forEach(action => action());
+    const target = scene['zombies'][0];
+    assert.equal(target.hp, 10000 - 3 * 672);
+    assert.equal(target.burnUntil, 3000);
+    for (let time = 250; time <= 3000; time += 250) scene['tickBurns'](target, time);
+    assert.equal(target.hp, 10000 - 3 * (672 + Math.round(672 * 0.6)));
+  });
+
+  test('chain selects eleven distinct targets, hitting the boss twice with a one-second slow', () => {
+    const { zombies } = arena(6, Array.from({ length: 12 }, (_, index) => 160 + 10 * index));
+    Object.assign(zombies[11], { kind: 'boss', isBoss: true });
+    getState().castSkill('lightning');
+    assert.equal(zombies.filter(target => target.slowUntil === 1000).length, 11);
+    assert.equal(zombies[10].hp, 10000);
+    assert.equal(zombies[11].hp, 10000 - 2 * 360);
+    assert.equal(getState().ultimateEnergy, 16);
+  });
+
+  test('orbital barrage pierces shield armor, crits and pushes harder for fifteen waves', () => {
+    const { zombies, pending } = arena(6, [185]);
+    zombies[0].kind = 'shield';
+    vi.spyOn(Math, 'random').mockReturnValue(0.1);
+    getState().castSkill('barrage');
+    assert.lengthOf(pending, 15);
+    pending[0]();
+    assert.equal(zombies[0].hp, 10000 - 320 * 2);
+    assert.equal(zombies[0].x, 185 + 150 * 0.65);
+  });
+
+  test('frost excludes bosses from freeze but amplifies hits; wall and hero pulses have distinct reach', () => {
+    const { scene, zombies } = arena(6, [274, 275]);
+    Object.assign(zombies[1], { kind: 'boss', isBoss: true });
+    getState().castHeroBuff('laopeng');
+    assert.deepEqual(zombies.map(target => target.frozenUntil), [1200, 0]);
+    const hit = () => scene['hitZombie'](scene['zombies'][1], 'skill', 100, 0, 0);
+    assert.equal(hit(), 120);
+    getState().damageBreach(getState().breachHp - 5);
+    assert.isAbove(zombies[0].x, 274);
+    assert.equal(zombies[1].x, 275);
+    getState().castHeroBuff('yanxiong');
+    assert.isAbove(zombies[1].x, 275);
+    vi.advanceTimersByTime(22_000);
+    assert.equal(hit(), 100);
+  });
+});
+
+describe('Z26 emergency wall aegis', () => {
+  test('protects for exactly four seconds, once across all subwaves, then rearms next stage', () => {
+    const onWallAegis = vi.fn();
+    getState().registerEngine({ onWallAegis });
+    getState().damageBreach(getState().breachMaxHp - 6);
+    assert.equal(onWallAegis.mock.calls.length, 0);
+    getState().damageBreach();
+    assert.equal(getState().breachHp, 5);
+    assert.equal(getState().wallAegisUntil, Date.now() + 4000);
+    assert.equal(getState().notices[0].event, 'aegis');
+    getState().setWaveProgress(2, 20);
+    getState().damageBreach(5);
+    vi.advanceTimersByTime(3999);
+    getState().damageBreach(2);
+    assert.equal(getState().breachHp, 5);
+    vi.advanceTimersByTime(1);
+    getState().damageBreach();
+    assert.equal(getState().breachHp, 4);
+    getState().restoreBreach(2);
+    getState().damageBreach(2);
+    assert.equal(onWallAegis.mock.calls.length, 1);
+    getState().advanceStage();
+    assert.equal(getState().wallAegisUntil, 0);
+    getState().damageBreach(getState().breachHp - 3);
+    assert.equal(onWallAegis.mock.calls.length, 2);
+    assert.equal(getState().breachHp, 3);
+  });
+
+  test('resets active shields on endless waves, retries and prestige, never firing in trials', () => {
+    setState({ stageIndex: lastStage, highestStageIndex: lastStage, endlessUnlocked: true, advisorEnabled: false });
+    getState().enterEndless();
+    getState().damageBreach(getState().breachHp - 2);
+    assert.isAbove(getState().wallAegisUntil, Date.now());
+    assert.isEmpty(getState().notices);
+    getState().advanceStage();
+    assert.equal(getState().endlessWave, 2);
+    assert.equal(getState().wallAegisUntil, 0);
+    getState().damageBreach();
+    assert.isAbove(getState().wallAegisUntil, Date.now());
+    getState().restartGame();
+    assert.equal(getState().wallAegisUntil, 0);
+    assert.isTrue(getState().startDpsTrial());
+    getState().damageBreach(getState().breachHp - 4);
+    assert.equal(getState().wallAegisUntil, 0);
+    getState().exitDpsTrial();
+    getState().damageBreach(getState().breachHp - 4);
+    assert.isAbove(getState().wallAegisUntil, Date.now());
+    assert.isTrue(getState().executePrestige());
+    assert.equal(getState().wallAegisUntil, 0);
   });
 });
 

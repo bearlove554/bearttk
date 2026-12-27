@@ -7,6 +7,7 @@ import { chipBonuses, type ChipId } from '@/data/tacticalChips';
 import { aggregateWeaponBonuses, type EquippedWeapons } from '@/data/weapons';
 import { getPrestigeBonuses } from '@/data/prestige';
 import { activeSpec, SPEC_UNLOCK_LEVEL, type HeroSpecs } from '@/data/specializations';
+import { runeEffects, type BuffRuneEffects } from './skillRunes';
 
 export type HeroId = 'yanxiong' | 'laopeng' | 'laosi' | 'xiaoshuo' | 'wangmengxin';
 export type UnitId = 'rifleman' | 'shotgunner' | 'frostmage' | 'rocket' | 'sniper';
@@ -181,9 +182,9 @@ export interface ActiveSkillDef {
 }
 
 export const ACTIVE_SKILLS: ActiveSkillDef[] = [
-  { id: 'missile', name: '精准高爆弹', icon: '🚀', cooldownSec: 12, color: '#38bdf8', description: '向尸堆中心发射高爆导弹，击退并重创尸山' },
-  { id: 'lightning', name: '高压天雷阵', icon: '⚡', cooldownSec: 20, color: '#818cf8', description: '召唤 8 道天雷劈击全场僵尸并麻痹减速' },
-  { id: 'barrage', name: '三连地毯轰炸', icon: '☄️', cooldownSec: 32, color: '#fb7185', description: '连续轰炸 10 次，覆盖整条道路！' },
+  { id: 'missile', name: '导弹齐射', icon: '🚀', cooldownSec: 12, color: '#38bdf8', description: '向尸堆中心发射高爆导弹，击退并重创尸山' },
+  { id: 'lightning', name: '连锁闪电', icon: '⚡', cooldownSec: 20, color: '#818cf8', description: '召唤天雷连锁劈击，优先打击首领' },
+  { id: 'barrage', name: '火力覆盖', icon: '☄️', cooldownSec: 32, color: '#fb7185', description: '连续轰炸，覆盖整条道路！' },
 ];
 
 export interface HeroActiveBuffDef {
@@ -198,9 +199,9 @@ export interface HeroActiveBuffDef {
 }
 
 export const HERO_BUFF_SKILLS: HeroActiveBuffDef[] = [
-  { id: 'yanxiong', heroId: 'yanxiong', name: '言熊', buffTitle: '钢铁防线', durationSec: 12, cooldownSec: 24, color: '#f59e0b', description: '击退 ×2 · 立即修复 2 点防线' },
-  { id: 'laosi', heroId: 'laosi', name: '老司', buffTitle: '火力全开', durationSec: 14, cooldownSec: 26, color: '#5ef2db', description: '全队射速 ×2' },
-  { id: 'laopeng', heroId: 'laopeng', name: '老彭', buffTitle: '一路碾压', durationSec: 15, cooldownSec: 30, color: '#c084fc', description: '伤害 ×2.2 · 金币掉落 ×2' },
+  { id: 'yanxiong', heroId: 'yanxiong', name: '言熊', buffTitle: '狂熊震撼弹', durationSec: 12, cooldownSec: 24, color: '#f59e0b', description: '击退 ×2 · 立即修复 2 点防线' },
+  { id: 'laosi', heroId: 'laosi', name: '老司', buffTitle: '极速倾泻', durationSec: 14, cooldownSec: 26, color: '#5ef2db', description: '全队射速 ×2' },
+  { id: 'laopeng', heroId: 'laopeng', name: '老彭', buffTitle: '冰霜领域', durationSec: 15, cooldownSec: 30, color: '#c084fc', description: '伤害 ×2.2 · 金币掉落 ×2' },
 ];
 
 export type BuyMode = 1 | 10 | 'max';
@@ -221,7 +222,8 @@ export const applySkillCooldownBonuses = (seconds: number, relics?: RelicLevels,
 export const skillCooldown = (def: ActiveSkillDef, level: number, relics?: RelicLevels, chips: ChipId[] = [],
   units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs) =>
   applySkillCooldownBonuses(Math.round(def.cooldownSec * (1 - (level - 1) * 0.04) * 10) / 10, relics, chips, units, mutator, specs);
-export const buffDuration = (def: HeroActiveBuffDef, level: number) => def.durationSec + level - 1;
+export const buffDuration = (def: HeroActiveBuffDef, level: number) =>
+  def.durationSec + level - 1 + runeEffects(def.id, level).durationBonus;
 
 export const TALENT_DEFS = [
   { id: 'critChance', name: '致命一击', icon: '🎯', effect: '暴击率', step: 4, currency: 'gems' },
@@ -249,17 +251,19 @@ export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equip
 
 export const masteryAttackPercent = (claimed: readonly number[]) => claimed.length * 5;
 
-export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt: number }[] = [],
+export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt: number; runes?: BuffRuneEffects }[] = [],
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
   equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
   prestigeMedals = 0, heroSpecs?: HeroSpecs) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const modifiers = mutator?.modifiers;
-  const active = (id: BuffId | 'overdrive' | 'ammo-overclock') => buffs.some((buff) => buff.id === id && buff.expiresAt > now);
+  const active = (id: BuffId | 'overdrive' | 'ammo-overclock') => buffs.find((buff) => buff.id === id && buff.expiresAt > now);
   const overclock = active('ammo-overclock');
+  const yanxiong = active('yanxiong');
+  const laosi = active('laosi');
   const attackSources = {
-    buff: active('laopeng') ? 2.2 : 1,
+    buff: (active('laopeng') ? 2.2 : 1) * (yanxiong?.runes?.attack ?? 1),
     achievements: achievementMultiplier(claimedAchievements),
     relics: 1 + (relics?.bond ?? 0) * RELIC_STEP.attack / 100,
     chips: 1 + bonus.attack,
@@ -275,11 +279,11 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     resonances: resonanceBonuses(equippedWeapons, relics).perHero,
     attackSources,
     damage: Object.values(attackSources).reduce((total, multiplier) => total * multiplier, 1),
-    rate: (1 + levels.fireRate * 0.08) * (active('laosi') ? 2 : 1) * (active('overdrive') ? 1.6 : 1)
+    rate: (1 + levels.fireRate * 0.08) * (laosi ? 2 * (laosi.runes?.rate ?? 1) : 1) * (active('overdrive') ? 1.6 : 1)
       * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1),
-    knockback: (1 + levels.knockback * 0.12) * (active('yanxiong') ? 2 : 1) * (1 + synergy.knockback),
+    knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback),
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
-      + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0),
+      + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0) + (laosi?.runes?.critBonus ?? 0),
     critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0),
   };
 }

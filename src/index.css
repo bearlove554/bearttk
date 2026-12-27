@@ -36,6 +36,26 @@
 }
 .skill-callouts.compact { --rise: -0.9cqw; }
 .skill-callouts.compact span { padding-block: 0; }
+.aegis-callout {
+  position: absolute;
+  z-index: 36;
+  inset: auto 0 16%;
+  width: fit-content;
+  margin: auto;
+  padding: 1.3cqw 3cqw;
+  border: 1px solid #86f8ff;
+  border-radius: 8px;
+  background: linear-gradient(#125584, #061932f5);
+  color: #ecfeff;
+  font: 900 3.6cqw/1.3 'Microsoft YaHei', sans-serif;
+  text-shadow: 0 2px #08284b;
+  box-shadow: 0 0 16px #22d3ee99, inset 0 0 10px #38bdf855;
+  pointer-events: none;
+  --rise: -2cqw;
+  animation: skill-callout 1.8s ease-out both;
+}
+[data-aegis=true] { background: #072745; }
+[data-aegis=true] > div { background: linear-gradient(90deg, #085bc4, #06b6d4, #94f9ff); transition: width 250ms linear; }
 @keyframes skill-callout {
   from { transform: translateY(0) scale(0.76); opacity: 0; }
   17% { transform: translateY(calc(var(--rise) * 1.35)) scale(1.05); opacity: 1; }
@@ -466,6 +486,44 @@ button:enabled:active { transform: scale(.96); }
   border-radius: 12px;
 }
 .meta-card + .meta-card { margin-top: 7px; }
+.meta-card:has(.rune-pills) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.rune-pills {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.rune-pills button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1cqw;
+  min-height: 29px;
+  border-radius: 99px;
+  border: 1px solid #415269;
+  background: #142033;
+  color: #94a5bc;
+  font: 700 clamp(10px, 3cqw, 12px)/1.2 'Microsoft YaHei', sans-serif;
+}
+.rune-pills b { font-family: Consolas, monospace; }
+.rune-pills [data-unlocked=true] {
+  --glow: #22d3ee;
+  color: #a5f3fc;
+  border-color: var(--glow);
+  background: linear-gradient(#0b4258, #0b2336);
+  box-shadow: inset 0 0 8px color-mix(in srgb, var(--glow) 22%, transparent), 0 0 6px color-mix(in srgb, var(--glow) 32%, transparent);
+}
+.rune-pills [data-unlocked=true][data-level='6'] {
+  --glow: #fbbf24;
+  color: #ffebad;
+  background: linear-gradient(#67401a, #331f13);
+}
+.rune-pills [data-unlocked=true] span:first-child { color: var(--glow); text-shadow: 0 0 6px; }
+.rune-pills [aria-expanded=true] { outline: 1px solid currentColor; outline-offset: 1px; }
+.rune-pills p { grid-column: 1 / -1; color: #dce9fa; font-size: 11px; text-align: center; }
 .daily-market {
   margin-bottom: 8px;
   padding: 9px 10px 3px;

@@ -18,6 +18,7 @@ import { playSfx } from '@/engine/sfx';
 import { BOSS_DEFS, targetDamage } from '@/data/relics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '@/data/bossAbilities';
 import { getFacilityStats } from '@/data/facilities';
+import { getSkillRuneModifiers, runeEffects } from '@/data/skillRunes';
 import { battleWave, isEliteWave, waveSpawnPace } from '@/data/stages';
 import { pickFieldEvent } from '@/data/fieldEvents';
 import type { ThemeId } from '@/data/themes';
@@ -51,7 +52,7 @@ const TURRET_HIT = {
   eliteDamage: 1, shockDamage: 0, burnDamage: 0, slowBonus: 0, freezeChance: 0, slowCritBonus: 0,
   executeThreshold: 0, killEnergy: 0, critKillGold: 0,
 };
-const BURN_SOURCES = ['shotgunner', 'sniper'] as const;
+const BURN_SOURCES = ['shotgunner', 'sniper', 'skill'] as const;
 const BURN_TICKS = 4;
 const BURN_INTERVAL = 250;
 const DEFAULT_DROP_POINT = { x: (WALL_RIGHT + W) / 2, y: GROUND_Y - 18 };
@@ -242,6 +243,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private sniperKills = 0;
   private spotlightGfx!: Phaser.GameObjects.Graphics;
   private energyGfx!: Phaser.GameObjects.Graphics;
+  private aegisGfx!: Phaser.GameObjects.Graphics;
   private nextEnergyFrame = 0;
   private rulerTexts: Phaser.GameObjects.Text[] = [];
   private roofHeroes: RoofHero[] = [];
@@ -314,6 +316,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.spotlightGfx = this.add.graphics().setDepth(12).setBlendMode(Phaser.BlendModes.ADD);
     this.wallGfx = this.add.graphics().setDepth(20);
     this.energyGfx = this.add.graphics().setDepth(28).setBlendMode(Phaser.BlendModes.ADD);
+    this.aegisGfx = this.add.graphics().setDepth(48).setVisible(false);
     this.facilityGfx = this.add.graphics().setDepth(41);
     this.pileHeightText = this.add
       .text(WALL_RIGHT + 14, GROUND_Y - 14, '', {
@@ -339,6 +342,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       },
       onSkill: (skillId) => this.executeActiveSkill(skillId),
       onHeroBuff: (buffId) => this.showHeroBuff(buffId),
+      onWallAegis: () => this.activateWallAegis(),
       onUltimate: () => this.executeUltimate(),
       onWeaponDrop: (weapon, point = DEFAULT_DROP_POINT) => this.weaponDrops.push({ weapon, point }),
       onRestart: () => this.resetScene(),
@@ -428,6 +432,8 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.nextWeatherFrame = 0;
     }
     const paused = battlePaused(state);
+    if (!this.campaignEngine && state.wallAegisUntil > Date.now()) this.drawWallAegis(time, smooth);
+    else if (this.aegisGfx.visible) this.aegisGfx.setVisible(false);
     if (!this.campaignEngine) state.pauseOverclock(paused || overlayOpen);
     if (!state.advisorEnabled || state.gameOver) this.banter.clear();
     if (this.pendingDamage && (paused || overlayOpen)) this.flushDamage();
@@ -497,6 +503,43 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.nextDamageSync = time + 250;
     }
     if (this.boss && time >= this.nextBossSync) this.syncBossHud();
+  }
+
+  private activateWallAegis(): void {
+    for (const zombie of this.zombies) {
+      if (!zombie.alive || zombie.x > WALL_RIGHT + 140) continue;
+      if (zombie.isBoss) this.interruptCharge();
+      zombie.x = Math.min(W - 8, zombie.x + 112);
+    }
+    const center = (GROUND_Y + this.getRoofY()) / 2;
+    this.playSkillFx('shockwave', WALL_RIGHT + 24, center, 296)?.setTint(0x62efff);
+    this.impact(0.004);
+    playSfx('block');
+  }
+
+  private drawWallAegis(time: number, smooth: boolean): void {
+    const dome = this.aegisGfx.setVisible(true).clear();
+    const center = TOWER_LEFT + TOWER_W / 2;
+    const height = GROUND_Y - this.getRoofY() + 58;
+    const pulse = 0.5 + 0.5 * Math.sin(time / 140);
+    const radius = 85 + 3 * pulse;
+    dome.beginPath();
+    for (let step = 0; step <= 40; step++) {
+      const angle = step * Math.PI / 40;
+      const left = center + radius * Math.cos(angle);
+      const top = GROUND_Y - height * Math.sin(angle);
+      if (step === 0) dome.moveTo(left, top);
+      else dome.lineTo(left, top);
+    }
+    dome.fillStyle(0x008bff, 0.14 + pulse * 0.07).fillPath();
+    dome.lineStyle(8, 0x19cfff, 0.25).strokePath();
+    dome.lineStyle(2, 0x9fffff, 0.85 + pulse * 0.15).strokePath();
+    if (smooth) return;
+    for (let offset = (time / 16) % 24; offset < height; offset += 24) {
+      const halfWidth = radius * Math.sqrt(1 - (offset / height) ** 2);
+      dome.lineStyle(1, 0x60eeff, 0.28).lineBetween(center - halfWidth, GROUND_Y - offset, center + halfWidth, GROUND_Y - offset);
+      dome.fillStyle(0xe0ffff, 0.9).fillCircle(center + halfWidth, GROUND_Y - offset, 1.8);
+    }
   }
 
   private drawEnergyWall(time: number, smooth: boolean): void {
@@ -1153,6 +1196,8 @@ export class ZombieTowerScene extends Phaser.Scene {
       useTowerStore.setState({ gold: state.gold + gold, ultimateEnergy: clampUltimateEnergy(state.ultimateEnergy + energy) });
       this.spawnPopup(x, y, `击碎！🪙 +${gold}  ⚡ +${energy}`, '#ffdf75', 16);
       playSfx('coin');
+    } else if (state.wallAegisUntil > Date.now()) {
+      this.spawnPopup(x, y, '🛡️ 陨石抵挡', '#7dfaff', 16);
     } else {
       state.damageBreach(breachDamage);
       this.spawnPopup(x, y, `🔥 陨石命中 -${breachDamage}`, '#ff815f', 16);
@@ -1573,7 +1618,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       if (!burn.ticks) burn.next = now + BURN_INTERVAL;
       burn.damage += Math.round(baseDamage * attack.burnDamage);
       burn.ticks = BURN_TICKS;
-      target.burnUntil = now + BURN_INTERVAL * BURN_TICKS;
+      target.burnUntil = Math.max(target.burnUntil, now + BURN_INTERVAL * BURN_TICKS);
     } else if (source === 'rocket' || (source === 'shotgunner' && attack.splash > 24 && !attack.shockDamage)) {
       target.burnUntil = Math.max(target.burnUntil, now + 460);
     }
@@ -1660,9 +1705,15 @@ export class ZombieTowerScene extends Phaser.Scene {
       }
 
       if (!z.treasureTag && z.y <= roofY + 8 && z.x <= WALL_RIGHT + 26) {
+        const state = useTowerStore.getState();
+        if (state.wallAegisUntil > Date.now()) {
+          z.x = WALL_RIGHT + 112;
+          this.playSkillFx('shockwave', WALL_RIGHT + 22, roofY, 92)?.setTint(0x62efff);
+          continue;
+        }
         const loss = z.isBoss ? 5 : 1;
         this.removeZombie(z);
-        useTowerStore.getState().damageBreach(loss);
+        state.damageBreach(loss);
         this.impact(z.isBoss ? 0.005 : 0.002);
         this.spawnPopup(WALL_RIGHT + 12, roofY, `⚠️ 突破防线 -${loss}`, '#fb7185', 13);
         if (useTowerStore.getState().gameOver) break;
@@ -1745,7 +1796,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     const state = useTowerStore.getState();
     const bonus = chipBonuses(state.activeChips);
     const now = this.statusTime;
-    const adjusted = applyStatusDamage(amount, z, now, synergyBonuses(state.units).statusDamage);
+    const vulnerability = state.activeBuffs.find(buff => buff.id === 'laopeng' && buff.expiresAt > state.getCombatTime())?.runes?.vulnerability ?? 1;
+    const adjusted = applyStatusDamage(Math.round(amount * vulnerability), z, now, synergyBonuses(state.units).statusDamage);
     let damage = targetDamage(adjusted, z.kind, state.relicLevels, bonus.bossDamage);
     if (z === this.boss) {
       const boss = this.boss;
@@ -1941,13 +1993,27 @@ export class ZombieTowerScene extends Phaser.Scene {
     const front = this.zombies.filter(zombie => zombie.alive && zombie.x <= W).sort((first, second) => first.x - second.x);
     if (id === 'yanxiong') {
       this.interruptCharge();
+      const { push } = runeEffects(id, state.heroBuffLevels[id]);
+      if (push && !this.campaignEngine) {
+        for (const target of front) target.x = Math.min(W - 8, target.x + push);
+        this.playSkillFx('shockwave', (WALL_RIGHT + W) / 2, GROUND_Y - 36, 320);
+      }
       this.playSkillFx('shockwave', (this.getPlatformLeft() + WALL_RIGHT) / 2, this.getRoofY() - 10, 172);
       this.playSkillFx('shockwave', front[0]?.x ?? WALL_RIGHT + 46, front[0]?.y ?? GROUND_Y - 24, 216, 90);
       this.spawnBlast(WALL_RIGHT, this.getRoofY() - 8, high ? 62 : 44, 0xffb22e, true);
       this.impact(0.003);
       return;
     }
-    const chilled = front.filter(zombie => Math.max(zombie.slowUntil, zombie.chillUntil) > this.statusTime);
+    const { freezeMs } = runeEffects(id, state.heroBuffLevels[id]);
+    const now = this.statusTime;
+    if (freezeMs) {
+      for (const target of front) {
+        if (target.isBoss) continue;
+        target.frozenUntil = Math.max(target.frozenUntil, now + freezeMs);
+        target.sprite.anims.pause();
+      }
+    }
+    const chilled = front.filter(zombie => Math.max(zombie.slowUntil, zombie.chillUntil, zombie.frozenUntil) > now);
     const targets = chilled.length ? chilled : front;
     this.playSkillFx('frost', WALL_RIGHT - 26, this.getRoofY() - 4, 136);
     this.playAlongLane('frost', targets, high ? 7 : 4);
@@ -2033,37 +2099,65 @@ export class ZombieTowerScene extends Phaser.Scene {
     const high = state.graphicsQuality === 'high';
     const alive = this.zombies.filter((z) => z.alive);
     const damage = Math.round(state.getTotalDps() * skillMultiplier(skillId, state.skillLevels[skillId]));
-    const { knockback } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, state.getCombatTime(),
+    const { missile, lightning, barrage } = getSkillRuneModifiers(state.skillLevels, state.heroBuffLevels);
+    const { knockback, critChance, critDamage } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, state.getCombatTime(),
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
     playSfx(skillId);
 
     if (skillId === 'missile') {
       this.resolveMeteor(true);
       this.impact(0.004);
-      const target = alive[0];
-      const bx = target ? target.x : WALL_RIGHT + 70;
-      const by = target ? target.y : GROUND_Y - 24;
-      this.playSkillFx('missile', bx, by, 158);
-      if (high) {
-        this.playSkillFx('missile', bx - 48, by - 8, 94, 65);
-        this.playSkillFx('missile', bx + 48, by + 4, 108, 120);
-      }
-      for (const z of alive) {
-        if (Math.hypot(z.x - bx, z.y - by) <= 105) this.hitZombie(z, 'skill', damage, 75 * knockback);
-      }
+      const strike = () => {
+        const target = alive.find(zombie => zombie.alive);
+        const bx = target?.x ?? WALL_RIGHT + 70;
+        const by = target?.y ?? GROUND_Y - 24;
+        this.playSkillFx('missile', bx, by, missile.radius * 1.5);
+        if (high && missile.shots === 1) {
+          this.playSkillFx('missile', bx - 48, by - 8, 94, 65);
+          this.playSkillFx('missile', bx + 48, by + 4, 108, 120);
+        }
+        for (const zombie of alive) {
+          if (!zombie.alive || Math.hypot(zombie.x - bx, zombie.y - by) > missile.radius) continue;
+          const heavy = zombie.isBoss || zombie.kind === 'shield';
+          const amount = Math.round(damage * (heavy ? missile.heavyMultiplier : 1));
+          this.hitZombie(zombie, 'skill', amount, 75 * knockback);
+          if (!missile.burnMs || !zombie.alive) continue;
+          const now = this.statusTime;
+          zombie.burns ??= {};
+          const burn = zombie.burns.skill ??= { damage: 0, ticks: 0, next: 0, healEvery: 0 };
+          burn.damage += Math.round(amount * missile.burnRatio);
+          burn.ticks = missile.burnMs / BURN_INTERVAL;
+          burn.next = now + BURN_INTERVAL;
+          zombie.burnUntil = Math.max(zombie.burnUntil, now + missile.burnMs);
+        }
+      };
+      strike();
+      for (let shot = 1; shot < missile.shots; shot++) this.scheduleSkill(shot * 120, strike);
     } else if (skillId === 'lightning') {
       this.interruptCharge();
-      const chain = alive.filter(zombie => zombie.x <= W).sort((first, second) => first.x - second.x);
-      this.playAlongLane('lightning', chain, high ? 8 : 5);
-      for (const z of alive) this.hitZombie(z, 'skill', damage, 30 * knockback);
+      const chain = alive.filter(zombie => zombie.x <= W)
+        .sort((first, second) => Number(second.isBoss) - Number(first.isBoss) || first.x - second.x)
+        .slice(0, lightning.targets);
+      this.playAlongLane('lightning', chain, high ? lightning.targets : 5);
+      for (const target of chain) {
+        const hits = target.isBoss ? lightning.bossHits : 1;
+        for (let hit = 0; hit < hits && target.alive; hit++) {
+          if (hit) this.playSkillFx('lightning', target.x, target.y, 186, 110);
+          this.hitZombie(target, 'skill', damage, 30 * knockback, lightning.slowMs, 'zap');
+        }
+      }
     } else {
-      for (let i = 0; i < 10; i += 1) {
-        this.scheduleSkill(i * 55, () => {
+      for (let wave = 0; wave < barrage.waves; wave++) {
+        this.scheduleSkill(wave * 55, () => {
           const bx = state.trialActive ? alive[0].x + (Math.random() - 0.5) * 92 : WALL_RIGHT + 24 + Math.random() * (W - WALL_RIGHT - 40);
           const by = GROUND_Y - 20 - Math.random() * 50;
           this.playSkillFx('barrage', bx, by, 146);
-          for (const z of this.zombies) {
-            if (z.alive && Math.hypot(z.x - bx, z.y - by) <= 75) this.hitZombie(z, 'skill', damage, 50 * knockback);
+          for (const target of this.zombies) {
+            if (!target.alive || Math.hypot(target.x - bx, target.y - by) > 75) continue;
+            const armor = target.kind === 'shield' && !barrage.pierceShield ? 0.6 : 1;
+            const critical = Math.random() < critChance + barrage.critBonus;
+            const amount = Math.round(damage * armor * (critical ? critDamage : 1));
+            this.hitZombie(target, 'skill', amount, barrage.knockback * knockback, 2200, 'normal', critical);
           }
         });
       }

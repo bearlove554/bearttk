@@ -13,7 +13,7 @@ export const BOSS_ABILITIES = [
   {
     id: 'ch1', name: '钢铁冲锋', icon: '⚠️', cooldownMs: 9000,
     description: '每 9 秒蓄力 1.6 秒，随后加速冲向防线。',
-    counterplay: '蓄力时用高压天雷阵、言熊冲击波或重击退打断，使其眩晕 1.5 秒，3 秒内受到的伤害增加 35%。',
+    counterplay: '蓄力时用连锁闪电、狂熊震撼弹或重击退打断，使其眩晕 1.5 秒，3 秒内受到的伤害增加 35%。',
     chargeMs: 1600, surgeMs: 900, speedMultiplier: 3, heavyKnockback: 60,
     stunMs: 1500, vulnerableMs: 3000, damageMultiplier: 1.35,
   },
@@ -26,7 +26,7 @@ export const BOSS_ABILITIES = [
   {
     id: 'ch3', name: '熔岩陨石', icon: '🔥', cooldownMs: 8500,
     description: '每 8.5 秒抛出陨石，2.8 秒后命中高楼，扣除 2 点防线耐久。',
-    counterplay: '点击空中陨石，或施放精准高爆弹、终极技将其击碎，获得 25 金币和 6 点终极能量。',
+    counterplay: '点击空中陨石，或施放导弹齐射、终极技将其击碎，获得 25 金币和 6 点终极能量。',
     flightMs: 2800, breachDamage: 2, gold: 25, energy: 6,
   },
   {
