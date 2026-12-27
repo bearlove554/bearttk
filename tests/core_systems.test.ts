@@ -4,6 +4,7 @@ import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, formatBuildSnapshot } from '../src/data/buildBreakdown';
+import { computeAccountScore } from '../src/data/accountScore';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
@@ -6517,5 +6518,23 @@ describe('Z83 runDailyRoutine one-tap free daily routine', () => {
     // Running a second time on the same day is a safe no-op
     const second = getState().runDailyRoutine();
     assert.deepEqual(second, { activities: 0, spunFreeWheel: false, marketBought: 0 });
+  });
+});
+
+describe('Z84 commander account score & recommended specs', () => {
+  test('computeAccountScore increases with progression and applyRecommendedSpecs fills only unassigned Lv.15+ heroes', () => {
+    const baseScore = computeAccountScore(newGame());
+    assert.isAbove(baseScore, 0);
+
+    setState({
+      highestStageIndex: 12,
+      bestEndlessWave: 15,
+      prestigeMedals: 10,
+      units: Object.fromEntries(UNIT_DEFS.map(def => [def.id, unitAtLevel(def.id, 15)])),
+    });
+    assert.isAbove(computeAccountScore(getState()), baseScore);
+
+    assert.equal(getState().applyRecommendedSpecs(), 5);
+    assert.equal(getState().applyRecommendedSpecs(), 0);
   });
 });

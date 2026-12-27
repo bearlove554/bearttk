@@ -52,7 +52,7 @@ import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
 import { TARGET_PRIORITIES, type TargetPriority } from '@/data/targeting';
 import { synergyBonuses } from '@/data/synergies';
 import { resonanceBonuses } from '@/data/resonances';
-import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/specializations';
+import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, SPECIALIZATIONS, validSpec } from '@/data/specializations';
 import { applyLoadoutWeapons, LOADOUT_NAMES, SMART_BUILD_PRESETS, type ArchetypeId, type LoadoutSlot } from '@/data/loadouts';
 import { BESTIARY, BESTIARY_REWARD, type MobId } from '@/data/bestiary';
 import {
@@ -131,6 +131,7 @@ export interface TowerGameState extends Progress {
   upgradeAllAffordableUnits: (maxSteps?: number) => number;
   upgradeWallMax: () => number;
   unlockAllAffordableUnits: () => number;
+  applyRecommendedSpecs: () => number;
   runFullOptimization: () => { activities: number; unlockedUnits: number; gemsCombined: number; weaponsEnhanced: number };
   notices: Notice[];
   toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
@@ -1524,6 +1525,27 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       playSfx('level');
     }
     return unlockedCount;
+  },
+
+  applyRecommendedSpecs: () => {
+    const state = get();
+    if (state.offline) return 0;
+    const nextSpecs = { ...state.heroSpecs };
+    let applied = 0;
+    for (const def of UNIT_DEFS) {
+      const unit = state.units[def.id];
+      if (!unit?.unlocked || unit.level < SPEC_UNLOCK_LEVEL || nextSpecs[def.id]) continue;
+      const first = SPECIALIZATIONS[def.heroId][0];
+      if (first) {
+        nextSpecs[def.id] = first.id;
+        applied++;
+      }
+    }
+    if (applied > 0) {
+      set({ heroSpecs: nextSpecs, toast: supplyToast(`✨ 已为 ${applied} 位觉醒干员自动装配推荐专精`) });
+      playSfx('level');
+    }
+    return applied;
   },
 
   runFullOptimization: () => {

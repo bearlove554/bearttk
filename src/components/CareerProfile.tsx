@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getUnlockedTitles } from '@/data/careerProfile';
+import { computeAccountScore } from '@/data/accountScore';
 import { CHRONICLE_ICONS, deriveCareerChronicle } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
@@ -54,7 +55,9 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const summary = careerSummary(stats);
   const collectionPct = getCollectionMastery(stats).percent;
   const chronicle = deriveCareerChronicle(stats);
+  const accountScore = computeAccountScore(stats);
   const entries = [
+    ['指挥官综合评分', `${accountScore.toLocaleString()} 分`],
     ['最高防区', summary.stage], ['无尽纪录', `${stats.bestEndlessWave} 波`],
     ['累计击杀', stats.totalKills.toLocaleString()], ['首领击杀', stats.bossKills.toLocaleString()],
     ['精英击杀', stats.eliteKills.toLocaleString()], ['图鉴收藏', `${collectionPct}%`],
