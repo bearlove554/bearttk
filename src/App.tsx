@@ -5,7 +5,7 @@ import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '
 import { useHoldRepeat } from '@/hooks/useHoldRepeat';
 import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
-import { getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
+import { getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
 import { recommendTargetPriority, TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef, recommendFormation } from '@/data/formations';
@@ -612,9 +612,15 @@ function BuildLoadoutBar({ state }: { state: TowerGameState }) {
       <span>智能专精 · Lv.{SPEC_UNLOCK_LEVEL}+ {ready.length}/{UNIT_DEFS.length}</span>
     </div>
     <div className="loadout-presets">
-      {SMART_BUILD_PRESETS.map(preset => <button key={preset.id} data-build={preset.id}
-        aria-pressed={!!ready.length && ready.every(({ id }) => state.heroSpecs[id] === preset.heroSpecs[id])}
-        onClick={() => state.applySmartArchetype(preset.id)}>{preset.name}</button>)}
+      {SMART_BUILD_PRESETS.map(preset => {
+        const match = getArchetypeMatchCount(state.units, state.heroSpecs, preset.id, SPEC_UNLOCK_LEVEL);
+        return <button key={preset.id} data-build={preset.id}
+          aria-pressed={match.fullyMatched}
+          title={match.eligible > 0 ? `当前匹配度 ${match.matched}/${match.eligible} 名 Lv.${SPEC_UNLOCK_LEVEL}+ 干员` : `有干员达到 Lv.${SPEC_UNLOCK_LEVEL} 后可一键套用`}
+          onClick={() => state.applySmartArchetype(preset.id)}>
+          {preset.name}{match.eligible > 0 && <small className="ml-1 opacity-80">{match.fullyMatched ? '✓' : `${match.matched}/${match.eligible}`}</small>}
+        </button>;
+      })}
     </div>
     <div className="loadout-slots">
       {LOADOUT_NAMES.map((defaultName, index) => {

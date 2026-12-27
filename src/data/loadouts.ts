@@ -56,3 +56,28 @@ export function getLoadoutSlotsSummary(slots: readonly (BuildLoadout | null | un
     emptyCount: Math.max(0, LOADOUT_SLOTS - savedCount),
   };
 }
+
+export interface ArchetypeMatchSummary {
+  matched: number;
+  eligible: number;
+  fullyMatched: boolean;
+}
+
+export function getArchetypeMatchCount(
+  units: Readonly<Record<string, { unlocked: boolean; level: number }>>,
+  heroSpecs: HeroSpecs,
+  presetId: ArchetypeId,
+  unlockLevel = 15,
+): ArchetypeMatchSummary {
+  const preset = SMART_BUILD_PRESETS.find(p => p.id === presetId);
+  if (!preset) return { matched: 0, eligible: 0, fullyMatched: false };
+  let eligible = 0;
+  let matched = 0;
+  for (const [unitId, specId] of Object.entries(preset.heroSpecs) as [UnitId, string][]) {
+    const u = units[unitId];
+    if (!u?.unlocked || u.level < unlockLevel) continue;
+    eligible += 1;
+    if (heroSpecs[unitId] === specId) matched += 1;
+  }
+  return { matched, eligible, fullyMatched: eligible > 0 && matched === eligible };
+}

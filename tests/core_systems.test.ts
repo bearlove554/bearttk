@@ -43,7 +43,7 @@ import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, 
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
-import { applyLoadoutWeapons, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
+import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
@@ -7987,6 +7987,26 @@ describe('Z173 supply wheel daily spin status helper', () => {
       paidRemaining: 0,
       totalRemaining: 0,
       nextCost: null,
+    });
+  });
+});
+
+describe('Z174 smart build archetype match counter', () => {
+  test('counts matched Lv.15+ specs against boss-slayer and gold-farm presets', () => {
+    const lv15Units = Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 15)]));
+    assert.deepEqual(getArchetypeMatchCount(lv15Units, {}, 'boss-slayer'), { matched: 0, eligible: 5, fullyMatched: false });
+
+    setState({ units: lv15Units, heroSpecs: {} });
+    getState().applySmartArchetype('boss-slayer');
+    assert.deepEqual(getArchetypeMatchCount(getState().units, getState().heroSpecs, 'boss-slayer'), {
+      matched: 5,
+      eligible: 5,
+      fullyMatched: true,
+    });
+    assert.deepEqual(getArchetypeMatchCount(getState().units, getState().heroSpecs, 'gold-farm'), {
+      matched: 0,
+      eligible: 5,
+      fullyMatched: false,
     });
   });
 });
