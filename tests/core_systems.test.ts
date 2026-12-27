@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getEquippedGearSummary, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -7097,5 +7097,23 @@ describe('Z118 Lv.15 hero specialization completion summary', () => {
       assignedCount: 2,
       pendingCount: 0,
     });
+  });
+});
+
+describe('Z119 equipped gear summary telemetry', () => {
+  test('aggregates equipped slot count, total power, average enhancement and roll quality', () => {
+    const empty = getEquippedGearSummary({});
+    assert.equal(empty.equippedCount, 0);
+    assert.equal(empty.totalSlots, 5);
+    assert.equal(empty.totalPower, 0);
+
+    const w1 = { ...rollWeapon({ heroId: 'laosi', minRarity: 'legendary', rng: () => 0.99 }), rarity: 'legendary' as const, enhanceLevel: 6 };
+    const w2 = { ...rollWeapon({ heroId: 'yanxiong', minRarity: 'epic', rng: () => 0.5 }), rarity: 'epic' as const, enhanceLevel: 4 };
+    const s = getEquippedGearSummary({ laosi: w1, yanxiong: w2 });
+    assert.equal(s.equippedCount, 2);
+    assert.equal(s.totalPower, weaponPowerScore(w1) + weaponPowerScore(w2));
+    assert.equal(s.avgEnhance, 5);
+    assert.equal(s.legendaryCount, 1);
+    assert.isAbove(s.avgQualityPct, 0);
   });
 });

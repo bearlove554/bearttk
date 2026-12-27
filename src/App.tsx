@@ -51,7 +51,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getEquippedGearSummary, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -747,6 +747,13 @@ function WeaponArmory({ state, hero, selectHero }: {
         onClick={() => { state.forgeWeaponBatch(5); selectHero(null); }}>🎲 五连锻造 ({FORGE_COST * 5} 💎)</button>
     </div>
     {weaponInventory.length >= WEAPON_CAPACITY && <p className="text-center text-[11px] text-amber-200">背包已满 · 自动分解评分最低的未锁定武器（含新武器）</p>}
+    {(() => {
+      const gs = getEquippedGearSummary(equippedWeapons);
+      return gs.equippedCount > 0 && <div className="flex flex-wrap items-center justify-between gap-1 rounded-lg border border-amber-300/20 bg-slate-950/60 px-2.5 py-1.5 text-[11px] text-slate-300">
+        <span>⚔️ 已武装 <b className="text-amber-200">{gs.equippedCount}/{gs.totalSlots}</b> · 总评 <b className="text-cyan-200">{gs.totalPower}</b></span>
+        <span>均强化 <b className="text-teal-200">+{gs.avgEnhance}</b> · 均完美 <b className="text-amber-200">{gs.avgQualityPct}%</b>{gs.legendaryCount > 0 ? ` · 传奇×${gs.legendaryCount}` : ''}</span>
+      </div>;
+    })()}
     <div className="weapon-slots" role="group" aria-label="按英雄筛选武器">
       <button aria-pressed={!hero} onClick={() => selectHero(null)}>
         <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">

@@ -270,6 +270,34 @@ export function previewBestEquipChanges(equippedWeapons: EquippedWeapons, weapon
   return { count, totalDelta };
 }
 
+export interface EquippedGearSummary {
+  equippedCount: number;
+  totalSlots: number;
+  totalPower: number;
+  avgEnhance: number;
+  avgQualityPct: number;
+  legendaryCount: number;
+}
+
+export function getEquippedGearSummary(equippedWeapons: EquippedWeapons): EquippedGearSummary {
+  const list = heroes.map(h => equippedWeapons[h]).filter((w): w is Weapon => Boolean(w));
+  if (list.length === 0) {
+    return { equippedCount: 0, totalSlots: heroes.length, totalPower: 0, avgEnhance: 0, avgQualityPct: 0, legendaryCount: 0 };
+  }
+  const totalPower = list.reduce((sum, w) => sum + weaponPowerScore(w), 0);
+  const avgEnhance = Math.round((list.reduce((sum, w) => sum + (w.enhanceLevel ?? 0), 0) / list.length) * 10) / 10;
+  const avgQualityPct = Math.round(list.reduce((sum, w) => sum + weaponRollQuality(w).percent, 0) / list.length);
+  const legendaryCount = list.filter(w => w.rarity === 'legendary').length;
+  return {
+    equippedCount: list.length,
+    totalSlots: heroes.length,
+    totalPower,
+    avgEnhance,
+    avgQualityPct,
+    legendaryCount,
+  };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;
