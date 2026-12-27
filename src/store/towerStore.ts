@@ -1555,6 +1555,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     }
     const activities = get().claimAllActivityRewards().claimedCount;
     const unlockedUnits = get().unlockAllAffordableUnits();
+    get().applyRecommendedSpecs();
     const gemsCombined = get().optimizeAllGems('dps').combined;
     get().autoEquipBestWeapons();
     const ascended = get().ascendAllEquippedWeapons();

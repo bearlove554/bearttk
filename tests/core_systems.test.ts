@@ -6538,3 +6538,16 @@ describe('Z84 commander account score & recommended specs', () => {
     assert.equal(getState().applyRecommendedSpecs(), 0);
   });
 });
+
+describe('Z85 battle report account score & full optimization spec fill', () => {
+  test('formatBattleReport includes commander account score and runFullOptimization auto-applies recommended specs', () => {
+    setState({
+      units: Object.fromEntries(UNIT_DEFS.map(def => [def.id, unitAtLevel(def.id, 15)])),
+      heroSpecs: {},
+    });
+    const report = formatBattleReport(getState());
+    assert.include(report, '综合评分');
+    getState().runFullOptimization();
+    assert.equal(Object.keys(getState().heroSpecs).length, 5);
+  });
+});
