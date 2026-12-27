@@ -90,6 +90,7 @@ export interface TowerGameState extends Progress {
   startDefense: () => void;
   refreshBounties: () => void;
   buyMarketOffer: (id: MarketOfferId) => boolean;
+  buyAllGoldMarketOffers: () => number;
   spinSupplyWheel: (rng?: () => number) => (SupplyWheelPrize & { result: string }) | null;
   claimAllActivityRewards: () => ActivitySummary;
   claimBounty: (id: BountyId) => boolean;
@@ -862,6 +863,17 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     }
     playSfx(offer.id === 'crate' ? 'level' : 'coin');
     return true;
+  },
+  buyAllGoldMarketOffers: () => {
+    get().refreshBounties();
+    const state = get();
+    const offers = getDailyMarketOffers(state.dailyMarketDate, state.highestStageIndex)
+      .filter(offer => offer.currency === 'gold' && !state.claimedMarketIds.includes(offer.id));
+    let bought = 0;
+    for (const offer of offers) {
+      if (get().buyMarketOffer(offer.id)) bought++;
+    }
+    return bought;
   },
   claimBounty: (id) => {
     get().refreshBounties();

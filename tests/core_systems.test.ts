@@ -6470,3 +6470,17 @@ describe('Z80 full 8-step optimization & unlockAllWeapons lifecycle', () => {
     assert.isTrue(UNIT_DEFS.every(def => getState().units[def.id].unlocked));
   });
 });
+
+describe('Z81 black market gold quick-sweep', () => {
+  test('buyAllGoldMarketOffers buys gold-priced daily offers without spending gems', () => {
+    setState({ gold: 0, gems: 100 });
+    assert.equal(getState().buyAllGoldMarketOffers(), 0);
+    assert.equal(getState().gems, 100);
+
+    setState({ gold: 500_000, gems: 100 });
+    const bought = getState().buyAllGoldMarketOffers();
+    assert.equal(bought, 1);
+    assert.isAbove(getState().gems, 100);
+    assert.equal(getState().buyAllGoldMarketOffers(), 0);
+  });
+});

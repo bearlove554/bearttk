@@ -867,7 +867,16 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
     <section className="daily-market" aria-labelledby="market-title">
       <header className="flex flex-wrap items-center justify-between gap-1">
         <h3 id="market-title" className="text-sm font-black text-amber-100">🕶️ 今日黑市特惠</h3>
-        <small className="text-[11px] text-amber-200/80">每日限购 1 次 · 0 点刷新</small>
+        <div className="flex items-center gap-1.5">
+          <small className="text-[11px] text-amber-200/80">每日限购 1 次</small>
+          {(() => {
+            const canSweep = getDailyMarketOffers(state.dailyMarketDate, state.highestStageIndex)
+              .some(o => o.currency === 'gold' && !state.claimedMarketIds.includes(o.id) && state.gold >= o.cost);
+            return <button type="button" className="defense-pill" disabled={!canSweep || !!state.offline || !!state.trialCampaign}
+              title="一键购买今日黑市所有金币特惠项（不消耗钻石）"
+              onClick={state.buyAllGoldMarketOffers}>⚡ 扫金币货</button>;
+          })()}
+        </div>
       </header>
       {getDailyMarketOffers(state.dailyMarketDate, state.highestStageIndex).map(offer => {
         const claimed = state.claimedMarketIds.includes(offer.id);
