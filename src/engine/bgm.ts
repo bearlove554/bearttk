@@ -1,4 +1,13 @@
 const chapters = ['oldtown', 'harbor', 'refinery', 'dam'];
+export const BGM_MODES = [
+  ['auto', '跟随章节'], [0, '老城夜幕'], [1, '港口暴雨'], [2, '熔炉重工'], [3, '极寒水坝'],
+] as const;
+export type BgmTrackMode = typeof BGM_MODES[number][0];
+
+export function resolveBgmTrack(chapter: number, mode: BgmTrackMode = 'auto') {
+  return chapters[mode === 'auto' ? chapter - 1 : mode];
+}
+
 const gestures = ['pointerdown', 'touchend', 'keydown'];
 let current: { track: string; player: HTMLAudioElement; volume: number } | undefined;
 let outgoing: HTMLAudioElement | undefined;
@@ -67,8 +76,8 @@ export function stopBgm(): void {
   current = undefined;
 }
 
-export function syncBgm(chapter: number, enabled: boolean, volume: number): void {
-  const track = chapters[chapter - 1];
+export function syncBgm(chapter: number, enabled: boolean, volume: number, mode: BgmTrackMode = 'auto'): void {
+  const track = resolveBgmTrack(chapter, mode);
   if (!enabled || !track || typeof Audio === 'undefined' || typeof document === 'undefined') {
     stopBgm();
     return;

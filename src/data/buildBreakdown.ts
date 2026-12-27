@@ -1,0 +1,45 @@
+import type { Progress } from '@/engine/save';
+import type { DailyMutator } from './mutators';
+import { RELIC_STEP } from './relics';
+import { getActiveResonances } from './resonances';
+import { activeSynergies, synergyBonuses } from './synergies';
+import { chipBonuses } from './tacticalChips';
+import { ACTIVE_SKILLS, applySkillCooldownBonuses, combatStats, comboBonus, goldMultiplier, hasDoubleGold, skillCooldown } from './towerData';
+
+type BuildState = Pick<Progress, 'talentLevels' | 'claimedAchievements' | 'relicLevels' | 'activeChips' | 'units'
+  | 'equippedWeapons' | 'claimedMasteryTiers' | 'prestigeMedals' | 'heroSpecs' | 'endlessWave' | 'skillLevels' | 'goldBoostUntil'> & {
+  activeBuffs?: { id: string; expiresAt: number }[];
+  dailyMutator?: DailyMutator | null;
+  comboCount?: number;
+  comboExpiresAt?: number;
+  trialActive?: boolean;
+};
+
+export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
+  const { talentLevels, activeBuffs = [], claimedAchievements, relicLevels, activeChips, units, equippedWeapons,
+    claimedMasteryTiers, prestigeMedals, heroSpecs, skillLevels } = state;
+  const mutator = state.endlessWave && !state.trialActive ? state.dailyMutator ?? null : null;
+  const stats = combatStats(talentLevels, activeBuffs, claimedAchievements, now, relicLevels, activeChips, units,
+    equippedWeapons, mutator, claimedMasteryTiers, prestigeMedals, heroSpecs);
+  const chips = chipBonuses(activeChips);
+  const combo = !state.trialActive && (state.comboExpiresAt ?? 0) > now ? comboBonus(state.comboCount ?? 0) : 0;
+  const doubled = hasDoubleGold(state.trialActive ? 0 : state.goldBoostUntil, activeBuffs, now);
+  const goldDropMultiplier = goldMultiplier(talentLevels, relicLevels, equippedWeapons, prestigeMedals)
+    * (1 + chips.gold) * (1 + synergyBonuses(units).gold) * (mutator?.modifiers.goldMultiplier ?? 1)
+    * (doubled ? 2 : 1) * (1 + combo / 100);
+  const resonances = getActiveResonances(equippedWeapons, relicLevels);
+  const synergies = activeSynergies(units);
+  return {
+    attackSources: stats.attackSources,
+    attackMultiplier: stats.damage,
+    fireRateMultiplier: stats.rate,
+    critChance: Math.min(1, stats.critChance),
+    critDamage: stats.critDamage,
+    skillCooldownReduction: 1 - applySkillCooldownBonuses(1, relicLevels, activeChips, units, mutator, heroSpecs),
+    cooldowns: ACTIVE_SKILLS.map(skill => ({ name: skill.name,
+      seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs) })),
+    goldDropMultiplier, combo, doubled,
+    bossDamageBonus: (1 + relicLevels.star * RELIC_STEP.eliteDamage / 100) * (1 + chips.bossDamage) - 1,
+    resonances, synergies, mutator,
+  };
+}

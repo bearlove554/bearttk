@@ -1,5 +1,8 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
+import { computeBuildBreakdown } from '../src/data/buildBreakdown';
+import { getDailyMarketOffers } from '../src/data/blackMarket';
+import { resolveBgmTrack, stopBgm, syncBgm } from '../src/engine/bgm';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
@@ -55,6 +58,142 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('live build breakdown', () => {
+  test('all attack factors stack with shared rate, crit, cooldown, kill gold and boss bonuses', () => {
+    const now = Date.now();
+    const weapon = rollWeapon({ heroId: 'laosi', minRarity: 'epic', rng: () => 0 });
+    const state = newGame();
+    setState({
+      units: Object.fromEntries(UNIT_DEFS.map(({ id }) => [id, unitAtLevel(id, 25)])),
+      heroSpecs: { sniper: 'flame-aegis', rocket: 'bounty-hunter' },
+      activeChips: ['incendiary', 'incendiary', 'loot', 'precision', 'headshot', 'reload', 'slayer', 'magazine'],
+      talentLevels: { ...state.talentLevels, fireRate: 2, critChance: 2, critDamage: 1, goldBonus: 1 },
+      relicLevels: { ...state.relicLevels, bond: 2, horn: 1, abacus: 2, tome: 2, star: 2 },
+      equippedWeapons: { laosi: { ...weapon, affixes: [{ type: 'goldPct', value: 10 }] } },
+      claimedAchievements: ['kills-100', 'kills-500'], claimedMasteryTiers: [25, 50], prestigeMedals: 3,
+      activeBuffs: ['laopeng', 'laosi', 'ammo-overclock'].map(id => ({ id, expiresAt: now + 5, title: id, color: '', heroId: '' })),
+      endlessWave: 1, dailyMutator: DAILY_MUTATORS.find(item => item.id === 'forge-fury'),
+      goldBoostUntil: now + 10, comboCount: 50, comboExpiresAt: now + 5,
+    });
+    const build = computeBuildBreakdown(getState(), now);
+    assert.closeTo(build.attackMultiplier, 1.06 * 1.2 * 1.18 * 1.3 * 1.1 * 1.24 * 2.2 * 1.1 * 1.22, 1e-10);
+    assert.closeTo(build.fireRateMultiplier, 1.16 * 2 * 1.05 * 1.16 * 1.08 * 1.35, 1e-10);
+    assert.closeTo(build.critChance, 0.08 + 0.06 + 0.05 + 0.06 + 0.15, 1e-10);
+    assert.closeTo(build.critDamage, 2.65, 1e-10);
+    assert.closeTo(build.skillCooldownReduction, 1 - 0.92 * 0.9 * 0.88 * 0.9, 1e-10);
+    assert.closeTo(build.goldDropMultiplier, 1.15 * 1.24 * 1.1 * 1.18 * 1.18 * 1.22 * 1.2 * 2 * 1.25, 1e-10);
+    assert.closeTo(build.bossDamageBonus, 1.3 * 1.25 - 1, 1e-10);
+    assert.lengthOf(build.resonances, 1);
+    assert.lengthOf(build.synergies, 4);
+    const expired = computeBuildBreakdown({ ...getState(), endlessWave: 0 }, now + 10);
+    assert.equal(expired.attackSources.buff, 1);
+    assert.isNull(expired.mutator);
+    assert.closeTo(expired.attackMultiplier, build.attackMultiplier / 2.2 / 1.22, 1e-10);
+    assert.closeTo(expired.goldDropMultiplier, build.goldDropMultiplier / 2.5, 1e-10);
+  });
+
+  test('only applies the endless mutator in combat and caps the displayed crit chance', () => {
+    const state = { ...newGame(), dailyMutator: DAILY_MUTATORS[0], endlessWave: 1 };
+    assert.equal(computeBuildBreakdown(state).goldDropMultiplier, 1.25);
+    assert.equal(computeBuildBreakdown({ ...state, trialActive: true }).critDamage, 2);
+    assert.equal(computeBuildBreakdown({ ...state, activeChips: Array(22).fill('precision') }).critChance, 1);
+  });
+});
+
+describe('battlefield jukebox and save compatibility', () => {
+  test('chapter changes respect a lock and switching back to auto immediately selects the chapter', () => {
+    assert.deepEqual([1, 2, 3, 4].map(chapter => resolveBgmTrack(chapter)), ['oldtown', 'harbor', 'refinery', 'dam']);
+    const tracks: string[] = [];
+    vi.stubGlobal('document', new EventTarget());
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    vi.stubGlobal('Audio', class {
+      constructor(url: string) { tracks.push(url.split('/').pop()!); }
+      play() { return Promise.resolve(); }
+      pause() {}
+    });
+    try {
+      syncBgm(2, true, 0.3, 0);
+      syncBgm(3, true, 0.4, 0);
+      syncBgm(3, true, 0.4, 3);
+      syncBgm(3, true, 0.4, 'auto');
+      syncBgm(1, false, 0.4, 1);
+      assert.deepEqual(tracks, ['bgm_oldtown.mp3', 'bgm_dam.mp3', 'bgm_refinery.mp3']);
+    } finally {
+      stopBgm();
+    }
+  });
+
+  test('legacy and malformed local saves default to auto; numeric zero and all locks survive transfer and prestige', () => {
+    const legacy = JSON.parse(exportGame(newGame()));
+    for (const key of ['bgmTrackMode', 'claimedMarketIds', 'dailyMarketDate']) delete legacy[key];
+    localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+    assert.equal(loadGame().bgmTrackMode, 'auto');
+    assert.deepEqual(importGame(JSON.stringify(legacy)), newGame());
+    localStorage.setItem(SAVE_KEY, JSON.stringify({ ...legacy, bgmTrackMode: 4 }));
+    assert.equal(loadGame().bgmTrackMode, 'auto');
+    for (const bgmTrackMode of [0, 1, 2, 3, 'auto', 0] as const) {
+      getState().setSettings({ bgmTrackMode });
+      assert.equal(loadGame().bgmTrackMode, bgmTrackMode);
+      assert.equal(importGame(exportGame(getState()))?.bgmTrackMode, bgmTrackMode);
+    }
+    setState({ highestStageIndex: 8, stageIndex: 8 });
+    assert.isTrue(getState().executePrestige());
+    assert.equal(getState().bgmTrackMode, 0);
+  });
+});
+
+describe('daily black market', () => {
+  test('three deterministic deals rotate the exchange price by local day and scale with progress', () => {
+    const today = localDateKey();
+    const offers = getDailyMarketOffers(today);
+    assert.deepEqual(offers, getDailyMarketOffers(today));
+    assert.deepEqual(offers.map(offer => offer.id), ['shard', 'exchange', 'crate']);
+    assert.isAtLeast(offers[1].cost, 800);
+    assert.isAbove(getDailyMarketOffers(today, lastStage)[1].cost, offers[1].cost);
+    assert.notDeepEqual(offers, getDailyMarketOffers('2026-01-02'));
+  });
+
+  test('all three deals pay exactly once, persist through prestige and refresh at local midnight', () => {
+    const { buyMarketOffer } = getState();
+    const price = getDailyMarketOffers(localDateKey(), 8)[1].cost;
+    setState({ highestStageIndex: 8, stageIndex: 8, gold: price, gems: 30 });
+    assert.isTrue(buyMarketOffer('shard'));
+    assert.equal(getState().gems, 21);
+    assert.equal(getState().relicShards, 1);
+    assert.isTrue(buyMarketOffer('exchange'));
+    assert.equal(getState().gold, 0);
+    assert.equal(getState().gems, 27);
+    assert.isTrue(buyMarketOffer('crate'));
+    assert.equal(getState().gems, 9);
+    assert.lengthOf(getState().weaponInventory, 1);
+    assert.include(['epic', 'legendary'], getState().weaponInventory[0].rarity);
+    assert.deepEqual(loadGame().claimedMarketIds, ['shard', 'exchange', 'crate']);
+    assert.isTrue(getState().executePrestige());
+    setState({ gems: 50, gold: price });
+    const transfer = exportGame(getState());
+    for (const offer of getDailyMarketOffers(localDateKey())) assert.isFalse(buyMarketOffer(offer.id));
+    assert.equal(exportGame(getState()), transfer);
+    assert.deepEqual(importGame(transfer)?.claimedMarketIds, getState().claimedMarketIds);
+    vi.setSystemTime(new Date(2026, 0, 2, 0, 0));
+    assert.deepEqual(importGame(transfer)?.claimedMarketIds, []);
+    assert.deepEqual(loadGame().claimedMarketIds, []);
+    assert.isTrue(buyMarketOffer('shard'));
+    assert.equal(getState().dailyMarketDate, '2026-01-02');
+    assert.deepEqual(loadGame().claimedMarketIds, ['shard']);
+    assert.equal(getState().relicShards, 2);
+  });
+
+  test('insufficient funds and full inventory never spend a claim or charge for a lost weapon', () => {
+    setState({ gold: 799, gems: 8 });
+    for (const offer of getDailyMarketOffers(localDateKey())) assert.isFalse(getState().buyMarketOffer(offer.id));
+    setState({ gems: 18, weaponInventory: Array.from({ length: WEAPON_CAPACITY }, () => rollWeapon()) });
+    assert.isFalse(getState().buyMarketOffer('crate'));
+    assert.equal(getState().gems, 18);
+    assert.deepEqual(getState().claimedMarketIds, []);
+  });
 });
 
 describe('battlefield encounters and rooftop banter', () => {
@@ -2394,7 +2533,7 @@ describe('daily bounties', () => {
     assert.deepEqual(getState().claimedBounties, ['kills']);
     assert.isTrue(canClaimBounty(getState(), 'upgrades'));
     vi.advanceTimersByTime(1000);
-    const today = { ...saved, ...freshBounties('2026-01-02') };
+    const today = { ...saved, ...freshBounties('2026-01-02'), dailyMarketDate: '2026-01-02' };
     assert.isFalse(canClaimBounty(getState(), 'upgrades'));
     assert.deepEqual(importGame(json), today);
     assert.deepEqual(loadGame(), { ...today, savedAt: Date.now() - 1000 });

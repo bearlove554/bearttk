@@ -214,10 +214,13 @@ const cooldownScale = (units?: SynergyUnits, mutator?: DailyMutator | null, spec
   (mutator?.modifiers.cooldownMultiplier ?? 1) * (activeSpec(units, specs, 'rocket') === 'bounty-hunter' ? 0.9 : 1);
 export const heroBuffCooldown = (def: HeroActiveBuffDef, units?: SynergyUnits, mutator?: DailyMutator | null, specs?: HeroSpecs) =>
   def.cooldownSec * cooldownScale(units, mutator, specs);
+export const applySkillCooldownBonuses = (seconds: number, relics?: RelicLevels, chips: ChipId[] = [],
+  units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs) =>
+  seconds * (100 - (relics?.tome ?? 0) * RELIC_STEP.cooldown) / 100
+  * (1 - chipBonuses(chips).cooldown) * (1 - synergyBonuses(units).cooldown) * cooldownScale(units, mutator, specs);
 export const skillCooldown = (def: ActiveSkillDef, level: number, relics?: RelicLevels, chips: ChipId[] = [],
   units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs) =>
-  Math.round(def.cooldownSec * (1 - (level - 1) * 0.04) * 10) / 10 * (100 - (relics?.tome ?? 0) * RELIC_STEP.cooldown) / 100
-  * (1 - chipBonuses(chips).cooldown) * (1 - synergyBonuses(units).cooldown) * cooldownScale(units, mutator, specs);
+  applySkillCooldownBonuses(Math.round(def.cooldownSec * (1 - (level - 1) * 0.04) * 10) / 10, relics, chips, units, mutator, specs);
 export const buffDuration = (def: HeroActiveBuffDef, level: number) => def.durationSec + level - 1;
 
 export const TALENT_DEFS = [
@@ -236,6 +239,9 @@ export const talentUpgradeCost = (def: TalentDef, level: number) =>
   def.currency === 'gold' ? Math.round(200 * 1.7 ** level) : 5 + level * 3;
 export const maxBreach = (levels: TalentLevels, relics?: RelicLevels) =>
   20 + levels.wallArmor * 2 + (relics?.bowl ?? 0) * RELIC_STEP.wall;
+export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 25 : kills >= 20 ? 10 : 0;
+export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
+  boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,
   resonance = resonanceBonuses(equippedWeapons, relics)) =>
   (1 + levels.goldBonus * 0.15) * (1 + (relics?.abacus ?? 0) * RELIC_STEP.gold / 100)
@@ -252,14 +258,23 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   const modifiers = mutator?.modifiers;
   const active = (id: BuffId | 'overdrive' | 'ammo-overclock') => buffs.some((buff) => buff.id === id && buff.expiresAt > now);
   const overclock = active('ammo-overclock');
+  const attackSources = {
+    buff: active('laopeng') ? 2.2 : 1,
+    achievements: achievementMultiplier(claimedAchievements),
+    relics: 1 + (relics?.bond ?? 0) * RELIC_STEP.attack / 100,
+    chips: 1 + bonus.attack,
+    synergies: 1 + synergy.attack,
+    mastery: 1 + masteryAttackPercent(claimedMasteryTiers) / 100,
+    prestige: getPrestigeBonuses(prestigeMedals).atkMult,
+    mutator: modifiers?.damageMultiplier ?? 1,
+    specialization: activeSpec(units, heroSpecs, 'sniper') === 'flame-aegis' ? 1.1 : 1,
+  };
   return {
     heroSpecs,
     weapons: aggregateWeaponBonuses(equippedWeapons).perHero,
     resonances: resonanceBonuses(equippedWeapons, relics).perHero,
-    damage: (active('laopeng') ? 2.2 : 1) * achievementMultiplier(claimedAchievements)
-      * (1 + (relics?.bond ?? 0) * RELIC_STEP.attack / 100) * (1 + bonus.attack) * (1 + synergy.attack)
-      * (1 + masteryAttackPercent(claimedMasteryTiers) / 100) * getPrestigeBonuses(prestigeMedals).atkMult * (modifiers?.damageMultiplier ?? 1)
-      * (activeSpec(units, heroSpecs, 'sniper') === 'flame-aegis' ? 1.1 : 1),
+    attackSources,
+    damage: Object.values(attackSources).reduce((total, multiplier) => total * multiplier, 1),
     rate: (1 + levels.fireRate * 0.08) * (active('laosi') ? 2 : 1) * (active('overdrive') ? 1.6 : 1)
       * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1),
     knockback: (1 + levels.knockback * 0.12) * (active('yanxiong') ? 2 : 1) * (1 + synergy.knockback),

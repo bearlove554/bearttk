@@ -1,0 +1,94 @@
+import { useRef, useState } from 'react';
+import { computeBuildBreakdown } from '@/data/buildBreakdown';
+import { getPrestigeBonuses } from '@/data/prestige';
+import { RELIC_DEFS } from '@/data/relics';
+import { RESONANCE_DEFS } from '@/data/resonances';
+import { activeSpec, SPECIALIZATIONS } from '@/data/specializations';
+import { SYNERGIES } from '@/data/synergies';
+import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
+import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
+import { formatAffix } from '@/data/weapons';
+import type { TowerGameState } from '@/store/towerStore';
+
+const mult = (value: number) => `×${value.toFixed(2)}`;
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+
+function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
+  const build = computeBuildBreakdown(state, now);
+  const sources = build.attackSources;
+  const metrics = [
+    ['总攻击', mult(build.attackMultiplier)], ['射速', mult(build.fireRateMultiplier)], ['暴击率', percent(build.critChance)],
+    ['暴击伤害', percent(build.critDamage)], ['技能冷却', `-${percent(build.skillCooldownReduction)}`], ['金币掉落', mult(build.goldDropMultiplier)],
+    ['首领增伤', `+${percent(build.bossDamageBonus)}`], ['武器共鸣', `${build.resonances.length}/${RESONANCE_DEFS.length}`], ['小队羁绊', `${build.synergies.length}/${SYNERGIES.length}`],
+  ];
+  const factors: [string, number][] = [
+    ['永久成就', sources.achievements], ['传奇遗物', sources.relics], ['小队羁绊', sources.synergies],
+    ['战术芯片', sources.chips], ['收藏精通', sources.mastery], ['军功勋章', sources.prestige],
+    ['一路碾压', sources.buff], ['烈焰护盾专精', sources.specialization],
+  ];
+  if (build.mutator) factors.push([`今日异变 · ${build.mutator.name}`, sources.mutator]);
+  const effects = [
+    ...TALENT_DEFS.filter(def => state.talentLevels[def.id] && def.id !== 'wallArmor')
+      .map(def => `${def.name} · ${def.effect} +${def.step * state.talentLevels[def.id]}%`),
+    ...RELIC_DEFS.filter(def => state.relicLevels[def.id]).map(def => `${def.name} · ${def.summary(state.relicLevels[def.id])}`),
+    ...TACTICAL_CHIPS.flatMap(chip => {
+      const count = state.activeChips.filter(id => id === chip.id).length;
+      return count ? [`${chip.name} ×${count} · ${chipSummary(chip.id, count)}`] : [];
+    }),
+    ...build.synergies.map(item => `${item.name} · ${item.description}`),
+    ...build.resonances.map(item => `${item.name} · ${item.description}`),
+    ...state.activeBuffs.filter(buff => buff.expiresAt > now).map(buff => {
+      const hero = HERO_BUFF_SKILLS.find(skill => skill.id === buff.id);
+      return `${buff.title} · ${hero?.description ?? (buff.id === 'overdrive' ? '射速 ×1.6' : '射速 ×1.35 · 暴击率 +15%')}`;
+    }),
+  ];
+  if (state.prestigeMedals) effects.push(`军功勋章 · 金币 ${mult(getPrestigeBonuses(state.prestigeMedals).goldMult)}`);
+  if (build.doubled) effects.push('双倍金币生效中 · 金币卡与一路碾压不叠加');
+  if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);
+  if (build.mutator) effects.push(`${build.mutator.name} · ${build.mutator.description}`);
+  return <>
+    <dl className="build-metrics">
+      {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+    </dl>
+    <h3 className="mb-1 text-xs font-black text-amber-200">全队攻击乘区 · 各项相乘</h3>
+    <dl className="build-factors">
+      {factors.map(([label, value]) => <div key={label} data-active={value !== 1}><dt>{label}</dt><dd>{mult(value)}</dd></div>)}
+    </dl>
+    <details><summary>全队效果与技能冷却</summary>
+      {effects.map(effect => <div key={effect}>{effect}</div>)}
+      <div>含技能等级：{build.cooldowns.map(skill => `${skill.name} ${skill.seconds.toFixed(1)} 秒`).join(' · ')}</div>
+    </details>
+    <details><summary>个人武器、专精与特性</summary>
+      {UNIT_DEFS.filter(def => state.units[def.id].unlocked).map(({ id, heroId, name }) => {
+        const weapon = state.equippedWeapons[heroId];
+        const spec = SPECIALIZATIONS[heroId].find(item => item.id === activeSpec(state.units, state.heroSpecs, id));
+        return <div key={id}>
+          <b className="text-teal-200">{name} · Lv.{state.units[id].level}</b>
+          <div>{weapon ? `${weapon.name} · ${weapon.affixes.map(formatAffix).join(' / ')}` : '未装备专属武器'}</div>
+          {spec && <div>{spec.name} · {spec.description}</div>}
+          {UNIT_TRAITS[id].filter(trait => trait.level <= state.units[id].level).map(trait =>
+            <div key={trait.level}>{trait.name} · {trait.description}</div>)}
+        </div>;
+      })}
+    </details>
+  </>;
+}
+
+export default function DefensePower({ state, dps, now }: { state: TowerGameState; dps: number; now: number }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  return <>
+    <h2><button className="text-left" aria-haspopup="dialog" onClick={() => { setOpen(true); dialog.current?.showModal(); }}>
+      防守 <span className="font-mono text-slate-300 underline decoration-dotted underline-offset-2">DPS ⓘ<b className="text-amber-200">{formatNum(dps)}</b></span>
+    </button></h2>
+    <dialog ref={dialog} className="armory tactical-dialog build-sheet" aria-labelledby="build-title" onClose={() => setOpen(false)}
+      onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
+      <section>
+        <button className="tactical-close" aria-label="关闭战力总览" onClick={() => dialog.current?.close()}>×</button>
+        <h2 id="build-title">📈 实时战力乘区总览</h2>
+        <p>防守 DPS {formatNum(dps)} · 以下为全队共享加成</p>
+        {open && <BuildSheet state={state} now={now} />}
+      </section>
+    </dialog>
+  </>;
+}

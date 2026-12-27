@@ -1,4 +1,6 @@
 import { BOUNTIES, freshBounties } from '@/data/bounties';
+import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
+import { BGM_MODES, type BgmTrackMode } from '@/engine/bgm';
 import { getUnlockedTitles, type CommanderTitleId } from '@/data/careerProfile';
 import { MASTERY_TIERS } from '@/data/collectionMastery';
 import { TRIAL_MILESTONES } from '@/data/dpsTrial';
@@ -76,6 +78,9 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   volume: number;
   bgmEnabled: boolean;
   bgmVolume: number;
+  bgmTrackMode: BgmTrackMode;
+  dailyMarketDate: string;
+  claimedMarketIds: MarketOfferId[];
   goldBoostUntil: number;
   claimedSupplyDays: number;
   lastSupplyDate: string;
@@ -98,7 +103,7 @@ function levels<Id extends string>(defs: readonly { id: Id }[], saved: Record<Id
 
 type SaveData = Progress & { savedAt: number };
 
-const defaultMusic = { bgmEnabled: true, bgmVolume: 0.35 };
+const defaultMusic = { bgmEnabled: true, bgmVolume: 0.35, bgmTrackMode: 'auto' } as const;
 const defaultCosmetics = { themeId: 'cyber-night', equippedTitleId: 'rookie' } as const;
 const defaultTactics = { advisorEnabled: true, endlessUnlocked: false, endlessWave: 0, bestEndlessWave: 0 };
 const damageSources = [...UNIT_DEFS, ...FACILITY_DEFS.filter(def => def.id !== 'repairDrone'), { id: 'ultimate' }];
@@ -173,7 +178,7 @@ export function loadGame(): SaveData {
   }
 }
 
-function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveData {
+function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), marketDate = bountyDate): SaveData {
   const stageIndex = integer(saved.stageIndex, 0, 0, STAGE_NAMES.length - 1);
   const highestStageIndex = integer(saved.highestStageIndex, stageIndex, stageIndex, FINAL_STAGE);
   const endlessUnlocked = highestStageIndex === FINAL_STAGE && saved.endlessUnlocked === true;
@@ -201,7 +206,10 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
     heroSpecs,
     ...normalizeArmory(saved),
     ...normalizeRun(saved),
-    ...normalizeBounties(saved, today),
+    ...normalizeBounties(saved, bountyDate),
+    dailyMarketDate: marketDate,
+    claimedMarketIds: saved.dailyMarketDate === marketDate && Array.isArray(saved.claimedMarketIds)
+      ? getDailyMarketOffers(marketDate).map(offer => offer.id).filter(id => saved.claimedMarketIds!.includes(id)) : [],
     ...records,
     themeId: typeof saved.themeId === 'string' && isThemeUnlocked(saved.themeId, records) ? saved.themeId : defaultCosmetics.themeId,
     equippedTitleId: getUnlockedTitles(records).find(title => title.id === saved.equippedTitleId)?.id ?? defaultCosmetics.equippedTitleId,
@@ -231,6 +239,7 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
     muted: saved.muted === true,
     volume: typeof saved.volume === 'number' && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 1,
     bgmEnabled: typeof saved.bgmEnabled === 'boolean' ? saved.bgmEnabled : defaultMusic.bgmEnabled,
+    bgmTrackMode: BGM_MODES.find(([mode]) => mode === saved.bgmTrackMode)?.[0] ?? defaultMusic.bgmTrackMode,
     bgmVolume: typeof saved.bgmVolume === 'number' && saved.bgmVolume >= 0 && saved.bgmVolume <= 1
       ? saved.bgmVolume : defaultMusic.bgmVolume,
     claimedSupplyDays: integer(saved.claimedSupplyDays, 0, 0, DAILY_SUPPLY_DAYS.length),
@@ -270,6 +279,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     prestigeMedals, prestigeCount, prestigeNeedsClear: state.prestigeNeedsClear,
     gold, gems, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
+    bgmTrackMode: state.bgmTrackMode, dailyMarketDate: state.dailyMarketDate, claimedMarketIds: state.claimedMarketIds,
     claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume, savedAt,
   } satisfies SaveData);
 }
@@ -286,13 +296,15 @@ export function importGame(json: string): Progress | null {
     const daily = freshBounties();
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
-      bestTrialDamage: 0, claimedTrialMilestones: [],
+      bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
     const dailyBountyDate = supplyDate(saved.dailyBountyDate);
     if (!dailyBountyDate || Object.keys(saved.dailyBountyProgress ?? {}).length !== BOUNTIES.length) return null;
-    const { savedAt, ...progress } = normalizeSave(saved, dailyBountyDate);
+    const marketDate = supplyDate(saved.dailyMarketDate);
+    if (!marketDate) return null;
+    const { savedAt, ...progress } = normalizeSave(saved, dailyBountyDate, marketDate);
     if (!('seenStoryIds' in saved) && !('claimedStoryRewards' in saved)) {
       saved.seenStoryIds = progress.seenStoryIds;
       saved.claimedStoryRewards = progress.claimedStoryRewards;
@@ -314,6 +326,10 @@ export function importGame(json: string): Progress | null {
         if (key === 'facilityLevels' && Object.keys(saved.facilityLevels ?? {}).length !== FACILITY_DEFS.length) return null;
         if (Object.entries(value).some(([id, level]) => saved[key]?.[id] !== level)) return null;
       } else if (saved[key] !== value) return null;
+    }
+    if (marketDate !== daily.dailyBountyDate) {
+      progress.dailyMarketDate = daily.dailyBountyDate;
+      progress.claimedMarketIds = [];
     }
     return dailyBountyDate === daily.dailyBountyDate ? progress : { ...progress, ...daily };
   } catch {

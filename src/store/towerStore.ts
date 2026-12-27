@@ -7,12 +7,13 @@ import {
   SHOP_COSTS, TALENT_DEFS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, buffDuration, combatStats,
   computeBulkUnitUpgrade, computeBulkWallUpgrade, goldMultiplier, maxBreach, skillCooldown, skillUpgradeCost,
   talentUpgradeCost, unitAtLevel, type BuyMode, type ShopItem, type TalentId, type SkillId, type BuffId,
-  heroBuffCooldown, type UnitId, type ActiveSkillDef,
+  comboBonus, hasDoubleGold, heroBuffCooldown, type UnitId, type ActiveSkillDef,
   type HeroActiveBuffDef,
 } from '@/data/towerData';
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
 import { AMMO_OVERCLOCK, computeGoldenRaiderGold, type FieldEventId } from '@/data/fieldEvents';
 import { getUnlockedTitles } from '@/data/careerProfile';
 import { isThemeUnlocked } from '@/data/themes';
@@ -33,7 +34,7 @@ import { synergyBonuses } from '@/data/synergies';
 import { resonanceBonuses } from '@/data/resonances';
 import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/specializations';
 import {
-  addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons,
+  addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_CAPACITY,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
 import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
@@ -61,6 +62,7 @@ export interface TowerGameState extends Progress {
   claimStoryReward: (id: StoryId) => boolean;
   startDefense: () => void;
   refreshBounties: () => void;
+  buyMarketOffer: (id: MarketOfferId) => boolean;
   claimBounty: (id: BountyId) => boolean;
   claimBountyChest: () => boolean;
   comboCount: number;
@@ -132,7 +134,7 @@ export interface TowerGameState extends Progress {
   registerEngine: (engine: TowerGameState['engine']) => void;
   setThemeId: (id: Progress['themeId']) => boolean;
   equipTitle: (id: Progress['equippedTitleId']) => boolean;
-  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
+  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
   restoreProgress: (progress: Progress) => boolean;
   addUnitDamage: (damage: Record<string, number>) => void;
   resetDamageLog: () => void;
@@ -215,7 +217,7 @@ export function chestGold(state: TowerGameState) {
   return rewardGold(state, defenseGold(300, state.getTotalDps(), state.stageIndex));
 }
 
-export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 25 : kills >= 20 ? 10 : 0;
+export { comboBonus };
 const COMBO_WINDOW = 4500;
 const emptyCombo = { comboCount: 0, comboExpiresAt: 0 };
 const emptyBoss = { bossHud: undefined, bossCutIn: undefined };
@@ -426,6 +428,29 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const dailyMutator = get().endlessWave && !get().trialCampaign ? getDailyMutator(today) : null;
     if (get().dailyMutator !== dailyMutator) set({ dailyMutator });
     if (get().dailyBountyDate !== today) set(freshBounties(today));
+    if (get().dailyMarketDate !== today) set({ dailyMarketDate: today, claimedMarketIds: [] });
+  },
+  buyMarketOffer: (id) => {
+    get().refreshBounties();
+    const state = get();
+    const offer = getDailyMarketOffers(state.dailyMarketDate, state.highestStageIndex).find(item => item.id === id);
+    if (!offer || state.offline || state.trialCampaign || state.claimedMarketIds.includes(id)
+      || state[offer.currency] < offer.cost) return false;
+    const claimedMarketIds = [...state.claimedMarketIds, id];
+    if (offer.id === 'exchange') {
+      set({ claimedMarketIds, gold: state.gold - offer.cost, gems: state.gems + offer.gems,
+        toast: supplyToast(`黑市兑换 · +${offer.gems} 💎`) });
+    } else if (offer.id === 'shard') {
+      set({ claimedMarketIds, gems: state.gems - offer.cost, relicShards: state.relicShards + 1,
+        toast: supplyToast('黑市特惠 · 遗物碎片 +1') });
+    } else {
+      if (state.weaponInventory.length >= WEAPON_CAPACITY) return false;
+      const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: 'epic' });
+      set({ ...weaponReward(state, weapon), claimedMarketIds, gems: state.gems - offer.cost,
+        toast: supplyToast(`黑市开箱 · ${WEAPON_RARITIES[weapon.rarity].label}·${weapon.name}`) });
+    }
+    playSfx(offer.id === 'crate' ? 'level' : 'coin');
+    return true;
   },
   claimBounty: (id) => {
     get().refreshBounties();
@@ -653,7 +678,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const state = get();
     if (state.trialCampaign) return 0;
     const now = Date.now();
-    const doubled = state.goldBoostUntil > now || state.activeBuffs.some((buff) => buff.id === 'laopeng' && buff.expiresAt > now);
+    const doubled = hasDoubleGold(state.goldBoostUntil, state.activeBuffs, now);
     const comboCount = countKill ? (state.comboExpiresAt > now ? state.comboCount + 1 : 1) : 0;
     const bonus = chipBonuses(state.activeChips);
     const resonance = resonanceBonuses(state.equippedWeapons, state.relicLevels);
@@ -1044,7 +1069,8 @@ useTowerStore.subscribe((state, prev) => {
       state.skipTitleSplash !== prev.skipTitleSplash || state.seenStoryIds !== prev.seenStoryIds || state.dailyBountyDate !== prev.dailyBountyDate ||
       state.dailyBountyProgress.casts !== prev.dailyBountyProgress.casts ||
       state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||
-      state.bgmEnabled !== prev.bgmEnabled || state.bgmVolume !== prev.bgmVolume ||
+      state.bgmEnabled !== prev.bgmEnabled || state.bgmVolume !== prev.bgmVolume || state.bgmTrackMode !== prev.bgmTrackMode ||
+      state.dailyMarketDate !== prev.dailyMarketDate || state.claimedMarketIds !== prev.claimedMarketIds ||
       state.fieldEventsTriggered !== prev.fieldEventsTriggered || state.eliteKills !== prev.eliteKills ||
       state.gems !== prev.gems || state.bossKills !== prev.bossKills ||
       state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.heroSpecs !== prev.heroSpecs || state.wallLevel !== prev.wallLevel ||

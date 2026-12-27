@@ -42,7 +42,8 @@ import {
   formatAffix, salvageValue, weaponPowerScore, type Weapon,
 } from '@/data/weapons';
 import { exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
-import { syncBgm, stopBgm } from '@/engine/bgm';
+import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
+import { getDailyMarketOffers } from '@/data/blackMarket';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig } from '@/data/stages';
@@ -58,6 +59,7 @@ import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import CareerProfile from '@/components/CareerProfile';
+import DefensePower from '@/components/BuildBreakdown';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
 import { getDailyMutator } from '@/data/mutators';
 import { nextStory } from '@/data/storyComics';
@@ -90,7 +92,7 @@ function TitleSplash({ state, chapter }: { state: TowerGameState; chapter: numbe
     state.claimedSupplyDays > 0 || UNIT_DEFS.some(({ id }) => state.units[id].level > (id === 'rifleman' ? 1 : 0));
   const sector = STAGE_NAMES[state.stageIndex].split(' ')[1];
   const start = () => {
-    syncBgm(chapter, state.bgmEnabled, state.bgmVolume);
+    syncBgm(chapter, state.bgmEnabled, state.bgmVolume, state.bgmTrackMode);
     playSfx('level');
     state.startDefense();
   };
@@ -468,6 +470,28 @@ function RelicArmory({ state }: { state: TowerGameState }) {
 function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => void }) {
   const full = state.breachHp >= state.breachMaxHp;
   return <>
+    <section className="daily-market" aria-labelledby="market-title">
+      <header className="flex flex-wrap items-center justify-between gap-1">
+        <h3 id="market-title" className="text-sm font-black text-amber-100">🕶️ 今日黑市特惠</h3>
+        <small className="text-[11px] text-amber-200/80">每日限购 1 次 · 0 点刷新</small>
+      </header>
+      {getDailyMarketOffers(state.dailyMarketDate, state.highestStageIndex).map(offer => {
+        const claimed = state.claimedMarketIds.includes(offer.id);
+        const bagFull = offer.id === 'crate' && state.weaponInventory.length >= WEAPON_CAPACITY;
+        const price = `${offer.cost} ${offer.currency === 'gems' ? '💎' : '🪙'}`;
+        const label = claimed ? '已购 ✓' : bagFull ? '背包已满' : price;
+        return <div className="market-offer" key={offer.id} data-claimed={claimed}>
+          <span aria-hidden="true" className="text-xl">{offer.icon}</span>
+          <div className="min-w-0 text-xs font-bold">{offer.name}
+            <small className="block text-[11px] font-medium text-slate-300">
+              {offer.id === 'shard' ? <><s>原价 15 💎</s> · 省 40%</> : offer.id === 'exchange' ? `立即获得 +${offer.gems} 💎` : '必出史诗+ · 立即开箱'}
+            </small>
+          </div>
+          <button aria-label={`${offer.name} · ${label}`} disabled={claimed || bagFull || !!state.offline || !!state.trialCampaign || state[offer.currency] < offer.cost}
+            onClick={() => state.buyMarketOffer(offer.id)}>{label}</button>
+        </div>;
+      })}
+    </section>
     <MetaCard icon="🧰" title="紧急城墙维修包" detail={`立即修复至 ${state.breachMaxHp} 点防线`} gems cost={SHOP_COSTS.repair}
       disabled={state.trialActive || full || state.gems < SHOP_COSTS.repair} label={full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />
     <MetaCard icon="🪙" title="战地金币箱" detail={`5 分钟驻守收益 · +${formatNum(chestGold(state))} 金币`} gems cost={SHOP_COSTS.chest}
@@ -605,6 +629,13 @@ function Settings({ state }: { state: TowerGameState }) {
           </button>
         </div>
         <VolumeControls state={state} />
+        <div className="mt-3 text-xs font-bold" role="group" aria-label="战地曲目点唱机">
+          🎵 战地曲目点唱机
+          <div className="jukebox">
+            {BGM_MODES.map(([mode, name]) => <button key={mode} aria-pressed={state.bgmTrackMode === mode}
+              onClick={() => state.setSettings({ bgmTrackMode: mode })}>{name}</button>)}
+          </div>
+        </div>
         <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗
           <button role="switch" aria-label="下次直接进入战斗" aria-checked={state.skipTitleSplash}
             onClick={() => state.setSettings({ skipTitleSplash: !state.skipTitleSplash })}
@@ -1159,8 +1190,8 @@ export default function App(): ReactElement {
   }, [chapter]);
 
   useEffect(() => {
-    if (!titleSplashOpen) syncBgm(chapter, state.bgmEnabled, state.bgmVolume);
-  }, [chapter, state.bgmEnabled, state.bgmVolume, titleSplashOpen]);
+    if (!titleSplashOpen) syncBgm(chapter, state.bgmEnabled, state.bgmVolume, state.bgmTrackMode);
+  }, [chapter, state.bgmEnabled, state.bgmVolume, state.bgmTrackMode, titleSplashOpen]);
 
   useEffect(() => { refreshBounties(); }, [today, refreshBounties]);
 
@@ -1450,7 +1481,8 @@ export default function App(): ReactElement {
         {/* LOWER MANAGEMENT & UPGRADE PANEL */}
         <div className="flex min-h-0 flex-1 flex-col px-2.5 pt-2">
           <div className="flex min-h-7 shrink-0 flex-wrap items-center justify-between gap-1" data-defense={tab === '防守'}>
-            {tab !== '商店' && <h2 className="text-base font-black">{tab} <span className="ml-1 font-mono text-xs text-slate-400" title="密集尸潮持续输出估算，含暴击、穿透、溅射增幅与处决">DPS <b className="text-amber-200">{formatNum(totalDps)}</b></span></h2>}
+            {tab === '防守' ? <DefensePower state={state} dps={totalDps} now={combatNow} /> : tab !== '商店' &&
+              <h2 className="text-base font-black">{tab} <span className="ml-1 font-mono text-xs text-slate-400" title="密集尸潮持续输出估算，含暴击、穿透、溅射增幅与处决">DPS <b className="text-amber-200">{formatNum(totalDps)}</b></span></h2>}
             {tab === '防守' && <>
               <button aria-label="伤害占比" aria-expanded={showDamage} aria-controls="damage-meter" onClick={() => setShowDamage(!showDamage)}
                 title="伤害占比" className="defense-pill">📊</button>
