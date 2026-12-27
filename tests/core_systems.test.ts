@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -7319,5 +7319,23 @@ describe('Z131 hero next trait unlock tracker', () => {
     assert.equal(n3!.levelsRemaining, 1);
 
     assert.isNull(getNextUnitTrait('rifleman', 50));
+  });
+});
+
+describe('Z132 squad maturity summary telemetry', () => {
+  test('aggregates unlocked count, total levels, total stars and awakened traits across all 5 heroes', () => {
+    const start = getSquadMaturitySummary(newGame().units);
+    assert.equal(start.unlockedCount, 1);
+    assert.equal(start.totalUnits, 5);
+    assert.equal(start.totalLevels, 1);
+    assert.equal(start.awakenedTraits, 0);
+    assert.equal(start.maxTraits, 15);
+
+    const endgame = Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 50)]));
+    const full = getSquadMaturitySummary(endgame);
+    assert.equal(full.unlockedCount, 5);
+    assert.equal(full.totalLevels, 250);
+    assert.equal(full.awakenedTraits, 15);
+    assert.isAbove(full.totalStars, 0);
   });
 });

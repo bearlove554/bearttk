@@ -7,6 +7,7 @@ import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
 import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent, sortMedalsByPriority } from '@/data/medals';
 import { getPerfectStreakProgress } from '@/data/perfectStreak';
+import { getSquadMaturitySummary } from '@/data/towerData';
 import { downloadBattlePoster } from '@/engine/battlePoster';
 import { playSfx } from '@/engine/sfx';
 import type { TowerGameState } from '@/store/towerStore';
@@ -70,8 +71,10 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const accountGrade = evaluateAccountGrade(accountScore);
   const completion = getOverallCompletion(stats);
   const perfectStreak = getPerfectStreakProgress(stats.perfectClearStreak);
+  const squadMaturity = getSquadMaturitySummary(stats.units);
   const entries = [
     ['指挥官综合评分', `${accountScore.toLocaleString()} 分 (${accountGrade.grade} · ${accountGrade.label})`],
+    ['五雄战备', `${squadMaturity.unlockedCount}/${squadMaturity.totalUnits}人 · Lv.${squadMaturity.totalLevels} · 特性 ${squadMaturity.awakenedTraits}/${squadMaturity.maxTraits}`],
     ['无伤连胜', `${perfectStreak.streak} 场 (+${perfectStreak.goldBonusPct}%金 · 差${perfectStreak.clearsUntilGem}场掉宝石)`],
     ['最高防区', summary.stage], ['无尽纪录', `${stats.bestEndlessWave} 波`],
     ['累计击杀', stats.totalKills.toLocaleString()], ['首领击杀', stats.bossKills.toLocaleString()],

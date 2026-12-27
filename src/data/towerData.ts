@@ -374,6 +374,43 @@ export function getNextUnitTrait(unitId: UnitId, level: number): NextUnitTrait |
   if (!next) return null;
   return { trait: next, levelsRemaining: next.level - lv };
 }
+
+export interface SquadMaturitySummary {
+  unlockedCount: number;
+  totalUnits: number;
+  totalLevels: number;
+  totalStars: number;
+  awakenedTraits: number;
+  maxTraits: number;
+}
+
+export function getSquadMaturitySummary(
+  units: Readonly<Record<string, { unlocked: boolean; level: number; stars?: number }>>,
+): SquadMaturitySummary {
+  let unlockedCount = 0;
+  let totalLevels = 0;
+  let totalStars = 0;
+  let awakenedTraits = 0;
+  let maxTraits = 0;
+  for (const def of UNIT_DEFS) {
+    const traits = UNIT_TRAITS[def.id] ?? [];
+    maxTraits += traits.length;
+    const u = units[def.id];
+    if (!u?.unlocked) continue;
+    unlockedCount += 1;
+    totalLevels += Math.max(0, Math.floor(u.level) || 0);
+    totalStars += Math.max(0, Math.floor(u.stars ?? 0) || 0);
+    awakenedTraits += traits.filter(t => u.level >= t.level).length;
+  }
+  return {
+    unlockedCount,
+    totalUnits: UNIT_DEFS.length,
+    totalLevels,
+    totalStars,
+    awakenedTraits,
+    maxTraits,
+  };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,
