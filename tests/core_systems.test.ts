@@ -14,7 +14,7 @@ import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../s
 import { bossMomentumBonusPct, bossMomentumMultiplier } from '../src/data/bossMomentum';
 import { getNextStageWeather, getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
-import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
+import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId, recommendFormation } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
@@ -7694,6 +7694,25 @@ describe('Z154 offline vault fill progress bar helper', () => {
       percent: 100,
       capped: true,
       remainingToCapSec: 0,
+    });
+  });
+});
+
+describe('Z155 chronicle milestone category counters', () => {
+  test('tallies milestone counts accurately across all 6 chronicle kinds', () => {
+    const entries = [
+      { id: 'c1', kind: 'chapter' as const, title: 'Ch1', detail: '', date: '2026-01-01' },
+      { id: 'c2', kind: 'chapter' as const, title: 'Ch2', detail: '', date: '2026-01-02' },
+      { id: 'g1', kind: 'gem' as const, title: 'T4 Gem', detail: '', date: '2026-01-03' },
+      { id: 'e1', kind: 'endless' as const, title: 'W10', detail: '', date: '2026-01-04' },
+    ];
+    assert.deepEqual(getChronicleKindCounts(entries), {
+      chapter: 2,
+      legendary: 0,
+      endless: 1,
+      prestige: 0,
+      gem: 1,
+      trial: 0,
     });
   });
 });

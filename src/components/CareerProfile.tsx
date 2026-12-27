@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
 import { computeAccountScore, evaluateAccountGrade } from '@/data/accountScore';
 import { getOverallCompletion } from '@/data/completion';
-import { CHRONICLE_ICONS, deriveCareerChronicle } from '@/data/chronicle';
+import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
 import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent, sortMedalsByPriority } from '@/data/medals';
@@ -172,6 +172,14 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     </dl>
     <details className="mt-3 rounded-xl border border-cyan-300/20 bg-slate-950/75 px-3 py-2">
       <summary className="cursor-pointer text-xs font-black text-cyan-200">📜 战地编年史 ({chronicle.length})</summary>
+      {chronicle.length > 0 && (() => {
+        const kc = getChronicleKindCounts(chronicle);
+        return <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold text-slate-300">
+          {CHRONICLE_KINDS.filter(k => kc[k] > 0).map(k => (
+            <span key={k} className="rounded bg-slate-900/90 px-1.5 py-0.5">{CHRONICLE_ICONS[k]} ×{kc[k]}</span>
+          ))}
+        </div>;
+      })()}
       {chronicle.length > 0 ? <ol className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
         {chronicle.map(item => <li key={item.id} className="flex items-start justify-between gap-2 rounded-lg border border-white/5 bg-slate-900/80 px-2.5 py-1.5">
           <div className="min-w-0">

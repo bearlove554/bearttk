@@ -84,3 +84,18 @@ export function deriveCareerChronicle(state: CareerChronicleSnapshot): Chronicle
   }
   return [...state.chronicle, ...derived].slice(0, CHRONICLE_MAX_ENTRIES);
 }
+
+export function getChronicleKindCounts(entries: readonly ChronicleEntry[]): Record<ChronicleKind, number> {
+  const counts: Record<ChronicleKind, number> = {
+    chapter: 0,
+    legendary: 0,
+    endless: 0,
+    prestige: 0,
+    gem: 0,
+    trial: 0,
+  };
+  for (const entry of entries) {
+    counts[entry.kind] += 1;
+  }
+  return counts;
+}
