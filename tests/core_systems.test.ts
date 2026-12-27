@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -8058,5 +8058,22 @@ describe('Z178 double-gold boost remaining timer formatter', () => {
     assert.deepEqual(getGoldBoostRemaining(1000, 2000), { active: false, secondsLeft: 0, label: '未激活' });
     assert.deepEqual(getGoldBoostRemaining(46_000, 1000), { active: true, secondsLeft: 45, label: '45秒' });
     assert.deepEqual(getGoldBoostRemaining(126_000, 1000), { active: true, secondsLeft: 125, label: '2分05秒' });
+  });
+});
+
+describe('Z179 emergency wall repair need preview', () => {
+  test('reports exact missing HP, health percentage, and full status', () => {
+    assert.deepEqual(getWallRepairNeed(20, 20), {
+      missingHp: 0,
+      hpPct: 100,
+      full: true,
+      label: '防线满血 (20/20) · 无需维修',
+    });
+    assert.deepEqual(getWallRepairNeed(9, 20), {
+      missingHp: 11,
+      hpPct: 45,
+      full: false,
+      label: '当前 9/20 (45%) · 立即修复 +11 点',
+    });
   });
 });

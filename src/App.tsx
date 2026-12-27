@@ -37,6 +37,7 @@ import {
   getQuestProgress,
   getSkillSummary,
   getTalentSummary,
+  getWallRepairNeed,
   getWallUpgradeSummary,
   nextGameSpeed,
   talentUpgradeCost,
@@ -1023,8 +1024,11 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
       })}
     </section>
     <SupplyWheel key={state.wheelDate} state={state} />
-    <MetaCard icon="🧰" title="紧急城墙维修包" detail={`立即修复至 ${state.breachMaxHp} 点防线`} gems cost={SHOP_COSTS.repair}
-      disabled={state.trialActive || full || state.gems < SHOP_COSTS.repair} label={full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />
+    {(() => {
+      const repair = getWallRepairNeed(state.breachHp, state.breachMaxHp);
+      return <MetaCard icon="🧰" title="紧急城墙维修包" detail={repair.label} gems cost={SHOP_COSTS.repair}
+        disabled={state.trialActive || repair.full || state.gems < SHOP_COSTS.repair} label={repair.full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />;
+    })()}
     <MetaCard icon="🪙" title="战地金币箱" detail={`5 分钟驻守收益 · +${formatNum(chestGold(state))} 金币`} gems cost={SHOP_COSTS.chest}
       disabled={state.gems < SHOP_COSTS.chest} onClick={() => state.buyItem('chest')} />
     {(() => {

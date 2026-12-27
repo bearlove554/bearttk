@@ -459,6 +459,29 @@ export function getGoldBoostRemaining(goldBoostUntil: number, now = Date.now()):
     label: mins > 0 ? `${mins}分${String(secs).padStart(2, '0')}秒` : `${secs}秒`,
   };
 }
+
+export interface WallRepairNeed {
+  missingHp: number;
+  hpPct: number;
+  full: boolean;
+  label: string;
+}
+
+export function getWallRepairNeed(breachHp: number, breachMaxHp: number): WallRepairNeed {
+  const safeMax = Math.max(1, Math.round(breachMaxHp));
+  const safeHp = Math.max(0, Math.min(safeMax, Math.round(breachHp)));
+  const missingHp = safeMax - safeHp;
+  const hpPct = Math.round((safeHp / safeMax) * 100);
+  const full = missingHp <= 0;
+  return {
+    missingHp,
+    hpPct,
+    full,
+    label: full
+      ? `防线满血 (${safeMax}/${safeMax}) · 无需维修`
+      : `当前 ${safeHp}/${safeMax} (${hpPct}%) · 立即修复 +${missingHp} 点`,
+  };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,
