@@ -75,7 +75,7 @@ import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWa
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
 import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, previewPrestigeGain } from '../src/data/prestige';
-import { comboBonus, computeTabAwayGold, getActivityPlan, useTowerStore } from '../src/store/towerStore';
+import { comboBonus, computeTabAwayGold, flareGold, getActivityPlan, useTowerStore } from '../src/store/towerStore';
 
 const { getState, setState, getInitialState } = useTowerStore;
 
@@ -7841,5 +7841,19 @@ describe('Z163 weapon bag capacity threshold tracker', () => {
     assert.equal(full.freeSlots, 0);
     assert.isTrue(full.nearFull);
     assert.isTrue(full.full);
+  });
+});
+
+describe('Z164 tactical supply flare live gold yield helper', () => {
+  test('scales supply flare gold yield smoothly with DPS and stage index', () => {
+    const low = getState().gold;
+    setState({ gems: 50, stageIndex: 0 });
+    const g0 = flareGold(getState());
+    getState().buyItem('flare');
+    assert.equal(getState().gold, low + g0);
+
+    setState({ stageIndex: 12 });
+    const g12 = flareGold(getState());
+    assert.isAbove(g12, g0);
   });
 });

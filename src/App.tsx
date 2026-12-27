@@ -48,7 +48,7 @@ import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, formatRewardBadge, getSevenDaySupplySummary, localDateKey,
   remainingAchievementGems, sortAchievementsByPriority,
 } from '@/data/eventsAndAchievements';
-import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, flareGold, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
@@ -1014,7 +1014,7 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
       disabled={state.gems < SHOP_COSTS.chest} onClick={() => state.buyItem('chest')} />
     <MetaCard icon="⚡" title="极速双倍金币卡" detail="双倍掉落 +5 分钟 · 可叠加时长" gems cost={SHOP_COSTS.boost}
       disabled={state.gems < SHOP_COSTS.boost} onClick={() => state.buyItem('boost')} />
-    <MetaCard icon="🎇" title="紧急空投信号弹" detail="金币 + 3点防线 + 25合击能量 + 随机T1元素宝石" gems cost={SHOP_COSTS.flare}
+    <MetaCard icon="🎇" title="紧急空投信号弹" detail={`🪙 +${formatNum(flareGold(state))} · +3防线 · +25合击 · 随机T1元素宝石`} gems cost={SHOP_COSTS.flare}
       disabled={state.trialActive || state.gems < SHOP_COSTS.flare} onClick={() => state.buyItem('flare')} />
     {(() => {
       const dps = state.getTotalDps();

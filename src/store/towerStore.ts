@@ -342,6 +342,10 @@ export function chestGold(state: TowerGameState) {
   return rewardGold(state, defenseGold(300, state.getTotalDps(), state.stageIndex));
 }
 
+export function flareGold(state: TowerGameState) {
+  return Math.max(1, Math.round(chestGold(state) * 0.6));
+}
+
 export { comboBonus };
 const COMBO_WINDOW = 4500;
 const emptyCombo = { comboCount: 0, comboExpiresAt: 0 };
@@ -2336,7 +2340,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     } else if (item === 'flare' && !state.trialCampaign && !state.offline) {
       const gemType = rollRandomGemType();
       const key = getGemKey(gemType, 1);
-      const bonusGold = Math.max(1, Math.round(chestGold(state) * 0.6));
+      const bonusGold = flareGold(state);
       set({
         gems,
         gold: state.gold + bonusGold,
