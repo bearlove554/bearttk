@@ -5,7 +5,7 @@ import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '
 import { useHoldRepeat } from '@/hooks/useHoldRepeat';
 import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
-import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
+import { getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef } from '@/data/formations';
@@ -573,9 +573,10 @@ function AutoSalvageSelector({ state }: { state: TowerGameState }) {
 
 function BuildLoadoutBar({ state }: { state: TowerGameState }) {
   const ready = UNIT_DEFS.filter(({ id }) => state.units[id].unlocked && state.units[id].level >= SPEC_UNLOCK_LEVEL);
+  const loadoutSummary = getLoadoutSlotsSummary(state.buildLoadouts);
   return <section className="loadout-bar" aria-label="流派预设">
     <div className="loadout-heading">
-      <strong>📋 流派预设</strong>
+      <strong>📋 流派预设 <small className="font-mono text-[11px] font-normal text-slate-300">({loadoutSummary.savedCount}/{loadoutSummary.totalSlots})</small></strong>
       <span>智能专精 · Lv.{SPEC_UNLOCK_LEVEL}+ {ready.length}/{UNIT_DEFS.length}</span>
     </div>
     <div className="loadout-presets">

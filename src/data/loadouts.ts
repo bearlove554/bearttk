@@ -41,3 +41,18 @@ export function applyLoadoutWeapons(equippedWeapons: EquippedWeapons, weaponInve
   }
   return { equippedWeapons: equipped, weaponInventory: remaining };
 }
+
+export interface LoadoutSlotsSummary {
+  savedCount: number;
+  totalSlots: number;
+  emptyCount: number;
+}
+
+export function getLoadoutSlotsSummary(slots: readonly (BuildLoadout | null | undefined)[]): LoadoutSlotsSummary {
+  const savedCount = slots.slice(0, LOADOUT_SLOTS).filter(Boolean).length;
+  return {
+    savedCount,
+    totalSlots: LOADOUT_SLOTS,
+    emptyCount: Math.max(0, LOADOUT_SLOTS - savedCount),
+  };
+}

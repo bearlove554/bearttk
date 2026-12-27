@@ -43,7 +43,7 @@ import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, 
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
-import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
+import { applyLoadoutWeapons, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
@@ -7436,5 +7436,14 @@ describe('Z137 elemental gem resonance next-tier goal tracker', () => {
       wangmengxin: { type: 'topaz', tier: 3 },
     });
     assert.isNull(g2);
+  });
+});
+
+describe('Z138 build loadout slots summary', () => {
+  test('counts saved and empty loadout slots cleanly up to LOADOUT_SLOTS', () => {
+    assert.deepEqual(getLoadoutSlotsSummary([null, null, null]), { savedCount: 0, totalSlots: LOADOUT_SLOTS, emptyCount: 3 });
+    const sample = { name: '推图', heroSpecs: {}, weaponIds: {}, savedAt: 100 };
+    assert.deepEqual(getLoadoutSlotsSummary([sample, null, sample]), { savedCount: 2, totalSlots: LOADOUT_SLOTS, emptyCount: 1 });
+    assert.deepEqual(getLoadoutSlotsSummary([sample, sample, sample]), { savedCount: 3, totalSlots: LOADOUT_SLOTS, emptyCount: 0 });
   });
 });
