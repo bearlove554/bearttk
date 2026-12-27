@@ -2,6 +2,8 @@ import type { HeroId } from './towerData';
 
 export const WEAPON_CAPACITY = 24;
 export const FORGE_COST = 12;
+export const REFORGE_SHARD_COST = 1;
+export const REFORGE_GEM_COST = 8;
 export const WEAPON_RARITIES = {
   common: { label: '普通', color: '#d4dce5', count: 1, scale: 0.55, gold: 100 },
   rare: { label: '稀有', color: '#55baff', count: 2, scale: 0.8, gold: 240 },
@@ -35,6 +37,7 @@ export interface Weapon {
   heroId: HeroId;
   name: string;
   rarity: WeaponRarity;
+  rollProgress?: number;
   affixes: WeaponAffix[];
 }
 export type EquippedWeapons = Partial<Record<HeroId, Weapon>>;
@@ -61,15 +64,27 @@ export function rollWeapon({ stageIndex = 0, endlessWave = 0, heroId, minRarity 
     : chance < 0.98 - progress * 0.2 ? 2 : 3;
   const rarity = rarities[Math.max(rank, rarities.indexOf(minRarity))];
   const owner = heroId ?? heroes[Math.floor(rng() * heroes.length)];
+  const affixes = rollAffixes(rarity, progress, rng);
+  const id = Math.floor(rng() * Number.MAX_SAFE_INTEGER).toString(36);
+  return { id, heroId: owner, rarity, name: names[owner][rarities.indexOf(rarity)], rollProgress: progress, affixes };
+}
+
+function rollAffixes(rarity: WeaponRarity, progress: number, rng: () => number, floor = 0.7): WeaponAffix[] {
   const { count, scale } = WEAPON_RARITIES[rarity];
   const pool = Object.keys(affixDefs) as AffixKey[];
-  const affixes = Array.from({ length: count }, () => {
-    const [type] = pool.splice(Math.floor(rng() * pool.length), 1);
-    const value = Math.round(affixDefs[type].base * scale * (0.7 + rng() * 0.3) * (1 + progress));
+  return Array.from({ length: count }, () => {
+    const [type] = pool.splice(Math.min(pool.length - 1, Math.floor(rng() * pool.length)), 1);
+    const value = Math.round(affixDefs[type].base * scale * (floor + rng() * (1 - floor)) * (1 + progress));
     return { type, value };
   });
-  const id = Math.floor(rng() * Number.MAX_SAFE_INTEGER).toString(36);
-  return { id, heroId: owner, rarity, name: names[owner][rarities.indexOf(rarity)], affixes };
+}
+
+export function reforgeWeaponAffixes(weapon: Weapon, rng = Math.random): Weapon {
+  if (weapon.rarity === 'common') return weapon;
+  const { scale } = WEAPON_RARITIES[weapon.rarity];
+  const rollProgress = weapon.rollProgress ?? Math.min(1, Math.max(0, ...weapon.affixes.map(({ type, value }) =>
+    (value - 0.5) / (affixDefs[type].base * scale) - 1)));
+  return { ...weapon, rollProgress, affixes: rollAffixes(weapon.rarity, rollProgress, rng, 0.775) };
 }
 
 export function weaponPowerScore(weapon: Weapon) {
@@ -131,8 +146,9 @@ export function salvageUnusedWeapons(weapons: Weapon[]) {
 
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
-  const { id, heroId, name, rarity, affixes } = item as Weapon;
+  const { id, heroId, name, rarity, rollProgress, affixes } = item as Weapon;
   return typeof id === 'string' && id.length > 0 && heroes.includes(heroId) && rarities.includes(rarity)
+    && (rollProgress === undefined || (Number.isFinite(rollProgress) && rollProgress >= 0 && rollProgress <= 1))
     && name === names[heroId][rarities.indexOf(rarity)] && Array.isArray(affixes)
     && affixes.length === WEAPON_RARITIES[rarity].count
     && affixes.every(affix => affix && Object.hasOwn(affixDefs, affix.type) && Number.isInteger(affix.value)

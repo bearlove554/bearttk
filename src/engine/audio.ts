@@ -1,6 +1,11 @@
 type Tone = [wave: OscillatorType, fromHz: number, toHz: number, duration: number, peak: number, delay?: number];
 type Cue = { cooldown: number; tones: Tone[]; sample?: [name: string, gain: number] };
 
+const anvil: Cue = { cooldown: 0.15, sample: ['anvil', 0.55], tones: [
+  ['triangle', 310, 110, 0.09, 0.12],
+  ['sine', 840, 1280, 0.25, 0.09, 0.05],
+] };
+
 const cues = {
   rifle: { cooldown: 0.095, sample: ['blade_rapid', 0.16], tones: [
     ['square', 1250, 240, 0.025, 0.035],
@@ -24,10 +29,8 @@ const cues = {
   hit: { cooldown: 0.055, tones: [['square', 190, 75, 0.055, 0.04]] },
   death: { cooldown: 0.22, sample: ['body_fall_big', 0.24], tones: [['triangle', 155, 38, 0.18, 0.08]] },
   block: { cooldown: 0.14, sample: ['block', 0.38], tones: [['square', 220, 70, 0.18, 0.08]] },
-  wall: { cooldown: 0.15, sample: ['anvil', 0.55], tones: [
-    ['triangle', 310, 110, 0.09, 0.12],
-    ['sine', 840, 1280, 0.25, 0.09, 0.05],
-  ] },
+  wall: anvil,
+  anvil,
   boom: { cooldown: 0.12, tones: [
     ['sawtooth', 160, 40, 0.16, 0.07],
     ['sine', 95, 32, 0.32, 0.12],

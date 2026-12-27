@@ -35,9 +35,11 @@ import {
 } from '@/data/eventsAndAchievements';
 import { canClaimBossCodex, chestGold, comboBonus, useTowerStore, type TowerGameState } from '@/store/towerStore';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
+import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
-  FORGE_COST, WEAPON_CAPACITY, WEAPON_RARITIES, formatAffix, salvageValue, weaponPowerScore, type Weapon,
+  FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
+  formatAffix, salvageValue, weaponPowerScore, type Weapon,
 } from '@/data/weapons';
 import { exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
 import { syncBgm, stopBgm } from '@/engine/bgm';
@@ -292,6 +294,8 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
   const score = weaponPowerScore(weapon);
   const difference = current ? score - weaponPowerScore(current) : 0;
   const { gold, shards } = salvageValue(weapon);
+  const useShard = state.relicShards >= REFORGE_SHARD_COST;
+  const price = useShard ? `${REFORGE_SHARD_COST}碎片` : `${REFORGE_GEM_COST}💎`;
   return <article className="weapon-card" style={{ borderLeftColor: rarity.color }}>
     {equipped && <img className="size-10 rounded-lg object-cover" src={heroPortrait(weapon.heroId)} alt="" />}
     <div className="min-w-0 flex-1">
@@ -317,6 +321,11 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
         分解 <span>🪙{gold}{shards > 0 && ` ◆${shards}`}</span>
       </button>
     </div>}
+    {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < REFORGE_GEM_COST}
+      aria-label={`重铸 ${weapon.name} · ${price}`} title="重铸随机刷新词缀，评分可能升降"
+      onClick={() => state.reforgeWeapon(weapon.id, useShard ? 'shard' : 'gem')}>
+      重铸 <span>🔄 {price}</span>
+    </button>}
   </article>;
 }
 
@@ -332,11 +341,18 @@ function WeaponArmory({ state, hero, selectHero }: {
   const inventory = hero ? weaponInventory.filter(item => item.heroId === hero) : weaponInventory;
   const upgrades = new Set(UNIT_DEFS.filter(unit => hasWeaponUpgrade(state, unit.heroId)).map(unit => unit.heroId));
   const current = hero && equippedWeapons[hero];
+  const active = getActiveResonances(equippedWeapons, state.relicLevels);
+  const selected = RESONANCE_DEFS.find(def => def.heroId === hero);
+  const relic = RELIC_DEFS.find(item => item.id === selected?.relicId);
   const details = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (current) details.current?.scrollIntoView({ block: 'nearest' });
-  }, [current]);
+    details.current?.scrollIntoView({ block: 'nearest' });
+  }, [hero, current]);
   return <section className="weapon-armory" aria-label="英雄武器库">
+    <div className="resonance-strip">
+      <strong>✨ 套装共鸣 {active.length}/{RESONANCE_DEFS.length}</strong>
+      <span>◆ 碎片 {formatNum(state.relicShards)}　💎 {formatNum(state.gems)}</span>
+    </div>
     <div className="weapon-tools">
       <button className="weapon-auto" disabled={!upgrades.size} onClick={state.autoEquipBestWeapons}>⚡ 一键最强换装</button>
       <button className="weapon-salvage" disabled={!weaponInventory.length}
@@ -351,20 +367,34 @@ function WeaponArmory({ state, hero, selectHero }: {
           <path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z" />
         </svg>全部
       </button>
-      {UNIT_DEFS.map(({ heroId }) => {
+      {RESONANCE_DEFS.map(def => {
+        const { heroId, relicId, name } = def;
+        const relicName = RELIC_DEFS.find(item => item.id === relicId)?.name;
+        const enabled = active.includes(def);
         const weapon = equippedWeapons[heroId];
         const rarity = weapon && WEAPON_RARITIES[weapon.rarity];
         return <button key={heroId} aria-pressed={hero === heroId} onClick={() => selectHero(heroId)}
-          aria-label={`${heroNames[heroId]} · ${weapon?.name ?? '未装备'}${upgrades.has(heroId) ? ' · 可提升' : ''}`}>
-          <img src={heroPortrait(heroId)} alt="" style={{ outline: rarity && `1px solid ${rarity.color}` }} />
+          aria-label={`${heroNames[heroId]} · ${weapon?.name ?? '未装备'}${upgrades.has(heroId) ? ' · 可提升' : ''} · ${relicName} · ${name}${enabled ? '已激活' : '未激活'}`}>
+          <span className="flex items-center gap-0.5">
+            <img src={heroPortrait(heroId)} alt="" style={{ outline: rarity && `1px solid ${rarity.color}` }} />
+            <img src={`${import.meta.env.BASE_URL}assets/ash/relics/relic_${relicId}.png`} alt={relicName} />
+          </span>
           <span>{heroNames[heroId]}</span>
+          <span className="resonance-pill" data-active={enabled} title={`${relicName} · ${def.description}`}>{name}</span>
           <small style={{ color: rarity?.color }}>{weapon ? weapon.name : '未装备武器'}</small>
           {weapon && <small style={{ color: rarity?.color }}>评分 {weaponPowerScore(weapon)}</small>}
           {upgrades.has(heroId) && <b>↑</b>}
         </button>;
       })}
     </div>
-    {current && <div ref={details}><WeaponCard state={state} weapon={current} equipped /></div>}
+    {selected && relic && <div ref={details} className="weapon-detail">
+      {current && <WeaponCard state={state} weapon={current} equipped />}
+      <div className="resonance-hint" data-active={active.includes(selected)}>
+        <img src={`${import.meta.env.BASE_URL}assets/ash/relics/relic_${relic.id}.png`} alt="" />
+        {active.includes(selected) ? <div><strong>✨ {selected.name} · {relic.name}</strong><p>{selected.description}</p></div>
+          : <span>装备史诗+武器且解锁{relic.name}激活【{selected.name}】</span>}
+      </div>
+    </div>}
     <h2 className="flex justify-between font-bold text-slate-300">
       <span>背包 {weaponInventory.length}/{WEAPON_CAPACITY}{hero && ` · ${heroNames[hero]}`}</span>
       <span className="text-slate-400">{hero ? '点击全部查看所有武器' : '点击头像查看词缀与备用武器'}</span>

@@ -26,10 +26,11 @@ import { advanceTutorial } from '@/data/tutorial';
 import { chargeUltimateEnergy, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
 import { synergyBonuses } from '@/data/synergies';
+import { resonanceBonuses } from '@/data/resonances';
 import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/specializations';
 import {
   addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons,
-  WEAPON_RARITIES, type Weapon,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
 import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
 import { computePendingPrestigeMedals, PRESTIGE_RUN_CLEAR_INDEX } from '@/data/prestige';
@@ -84,6 +85,7 @@ export interface TowerGameState extends Progress {
   broadcast: (event: Broadcast) => void;
   openDrop: (automatic: boolean, point?: DropPoint) => string;
   forgeWeapon: () => boolean;
+  reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem') => boolean;
   equipWeapon: (id: string) => boolean;
   salvageWeapon: (id: string) => boolean;
   autoEquipBestWeapons: () => boolean;
@@ -420,6 +422,27 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  reforgeWeapon: (weaponId, currency) => {
+    const state = get();
+    const balance = currency === 'shard' ? 'relicShards' : 'gems';
+    const cost = currency === 'shard' ? REFORGE_SHARD_COST : REFORGE_GEM_COST;
+    if (state.offline || state[balance] < cost) return false;
+    const equipped = Object.values(state.equippedWeapons).find(item => item?.id === weaponId);
+    const weapon = equipped ?? state.weaponInventory.find(item => item.id === weaponId);
+    if (!weapon || weapon.rarity === 'common') return false;
+    const reforged = reforgeWeaponAffixes(weapon);
+    const score = weaponPowerScore(reforged);
+    const delta = score - weaponPowerScore(weapon);
+    set({
+      [balance]: state[balance] - cost,
+      ...(equipped ? { equippedWeapons: { ...state.equippedWeapons, [weapon.heroId]: reforged } }
+        : { weaponInventory: state.weaponInventory.map(item => item === weapon ? reforged : item) }),
+      toast: supplyToast(`重铸 ${weapon.name} · 战力 ${score} (${delta > 0 ? '+' : ''}${delta})`),
+    });
+    playSfx('anvil');
+    return true;
+  },
+
   equipWeapon: id => {
     const state = get();
     const item = state.weaponInventory.find(weapon => weapon.id === id);
@@ -558,8 +581,9 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const doubled = state.goldBoostUntil > now || state.activeBuffs.some((buff) => buff.id === 'laopeng' && buff.expiresAt > now);
     const comboCount = countKill ? (state.comboExpiresAt > now ? state.comboCount + 1 : 1) : 0;
     const bonus = chipBonuses(state.activeChips);
+    const resonance = resonanceBonuses(state.equippedWeapons, state.relicLevels);
     const comboWindow = COMBO_WINDOW + state.relicLevels.horn * RELIC_STEP.comboMs + bonus.frenzySeconds * 1000
-      + (state.dailyMutator?.modifiers.comboBonusMs ?? 0);
+      + (state.dailyMutator?.modifiers.comboBonusMs ?? 0) + resonance.comboMs;
     if (countKill) {
       clearTimeout(comboTimer);
       comboTimer = setTimeout(() => set(emptyCombo), comboWindow);
@@ -571,7 +595,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const aegisKills = state.aegisKills + Number(aegis);
     const bounty = countKill && critical ? attack?.critKillGold ?? 0 : 0;
     const earned = Math.round(goldGain * (doubled ? 2 : 1) * (1 + comboBonus(comboCount) / 100)
-      * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals) * (1 + bonus.gold)
+      * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals, resonance) * (1 + bonus.gold)
       * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1) * (1 + bounty));
     set({
       ...(countKill && advanceBounties(state, { kills: 1, drops: Number(isBoss) })),

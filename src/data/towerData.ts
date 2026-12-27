@@ -1,6 +1,7 @@
 import { achievementMultiplier } from '@/data/eventsAndAchievements';
 import type { DailyMutator } from '@/data/mutators';
 import { RELIC_STEP, type RelicLevels } from '@/data/relics';
+import { resonanceBonuses } from '@/data/resonances';
 import { synergyBonuses, type SynergyUnits } from '@/data/synergies';
 import { chipBonuses, type ChipId } from '@/data/tacticalChips';
 import { aggregateWeaponBonuses, type EquippedWeapons } from '@/data/weapons';
@@ -235,9 +236,10 @@ export const talentUpgradeCost = (def: TalentDef, level: number) =>
   def.currency === 'gold' ? Math.round(200 * 1.7 ** level) : 5 + level * 3;
 export const maxBreach = (levels: TalentLevels, relics?: RelicLevels) =>
   20 + levels.wallArmor * 2 + (relics?.bowl ?? 0) * RELIC_STEP.wall;
-export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0) =>
+export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,
+  resonance = resonanceBonuses(equippedWeapons, relics)) =>
   (1 + levels.goldBonus * 0.15) * (1 + (relics?.abacus ?? 0) * RELIC_STEP.gold / 100)
-  * (1 + aggregateWeaponBonuses(equippedWeapons).goldPct / 100) * getPrestigeBonuses(prestigeMedals).goldMult;
+  * (1 + aggregateWeaponBonuses(equippedWeapons).goldPct / 100) * (1 + resonance.gold) * getPrestigeBonuses(prestigeMedals).goldMult;
 
 export const masteryAttackPercent = (claimed: readonly number[]) => claimed.length * 5;
 
@@ -252,6 +254,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   return {
     heroSpecs,
     weapons: aggregateWeaponBonuses(equippedWeapons).perHero,
+    resonances: resonanceBonuses(equippedWeapons, relics).perHero,
     damage: (active('laopeng') ? 2.2 : 1) * achievementMultiplier(claimedAchievements)
       * (1 + (relics?.bond ?? 0) * RELIC_STEP.attack / 100) * (1 + bonus.attack) * (1 + synergy.attack)
       * (1 + masteryAttackPercent(claimedMasteryTiers) / 100) * getPrestigeBonuses(prestigeMedals).atkMult * (modifiers?.damageMultiplier ?? 1)
@@ -317,25 +320,29 @@ export const unitDamage = (def: UnitDef, level: number, stars: number): number =
 
 export function unitAttack(def: UnitDef, unit: ReturnType<typeof unitAtLevel>, stats: ReturnType<typeof combatStats>) {
   const weapon = stats.weapons[def.heroId];
+  const resonance = stats.resonances[def.heroId];
+  const bossEliteMultiplier = 1 + (resonance?.bossEliteDamage ?? 0);
   const spec = unit.unlocked && unit.level >= SPEC_UNLOCK_LEVEL ? stats.heroSpecs?.[def.id] : undefined;
   const splashScale = spec === 'aurora-shatter' ? 1.25 : spec === 'inferno' ? 1.2 : 1;
-  const burnMultiplier = spec === 'dragonbreath' ? 2.4 : spec === 'inferno' ? 1.4 : 0;
+  const burnMultiplier = (spec === 'dragonbreath' ? 2.4 : spec === 'inferno' ? 1.4 : 0) * (1 + (resonance?.burnDamage ?? 0));
   const effects: TraitEffects = {};
   for (const trait of UNIT_TRAITS[def.id]) {
     if (unit.level >= trait.level) Object.assign(effects, trait.effect);
   }
   return {
     damage: Math.round(unitDamage(def, Math.max(1, unit.level), unit.stars) * stats.damage * (effects.damageScale ?? 1)
-      * (1 + (weapon?.atkPct ?? 0) / 100)),
-    rate: stats.rate * (1 + (weapon?.fireRatePct ?? 0) / 100) * (spec === 'barrage' ? 1.22 : 1),
+      * (1 + (weapon?.atkPct ?? 0) / 100) * (1 + (resonance?.attack ?? 0))),
+    rate: stats.rate * (1 + (weapon?.fireRatePct ?? 0) / 100) * (spec === 'barrage' ? 1.22 : 1) * (1 + (resonance?.rate ?? 0)),
     critDamage: stats.critDamage + (weapon?.critDmgPct ?? 0) / 100,
-    bossDamage: (1 + (weapon?.bossDmgPct ?? 0) / 100) * (spec === 'executioner' ? 1.28 : spec === 'dragonbreath' ? 1.2 : 1),
-    eliteDamage: spec === 'dragonbreath' ? 1.2 : 1,
+    bossDamage: (1 + (weapon?.bossDmgPct ?? 0) / 100) * (spec === 'executioner' ? 1.28 : spec === 'dragonbreath' ? 1.2 : 1)
+      * bossEliteMultiplier,
+    eliteDamage: (spec === 'dragonbreath' ? 1.2 : 1) * bossEliteMultiplier,
     pellets: def.pellets + (effects.extraPellets ?? 0),
     pierce: (effects.pierce ?? 0) + Number(spec === 'pierce'),
-    critChance: Math.min(1, stats.critChance + (effects.critBonus ?? 0) + (weapon?.critChance ?? 0) / 100 + (spec === 'pierce' ? 0.08 : 0)),
+    critChance: Math.min(1, stats.critChance + (effects.critBonus ?? 0) + (weapon?.critChance ?? 0) / 100
+      + (spec === 'pierce' ? 0.08 : 0) + (resonance?.critChance ?? 0)),
     knockback: def.knockback * stats.knockback * (effects.knockbackScale ?? 1) * (1 + (weapon?.knockbackPct ?? 0) / 100)
-      * (spec === 'quake' ? 1.3 : 1),
+      * (spec === 'quake' ? 1.3 : 1) * (1 + (resonance?.knockback ?? 0)),
     splash: def.splashRadius * (effects.splashScale ?? 1) * splashScale + (spec === 'quake' ? 16 : 0),
     shockDamage: spec === 'quake' ? 0.25 : 0,
     burnMultiplier,
@@ -346,7 +353,7 @@ export function unitAttack(def: UnitDef, unit: ReturnType<typeof unitAtLevel>, s
     executeThreshold: spec === 'executioner' ? 0.06 : 0,
     killEnergy: spec === 'barrage' ? 1 : 0,
     critKillGold: spec === 'bounty-hunter' ? 0.25 : 0,
-    slowMs: def.slowAmount ? effects.slowMs ?? 2200 : 0,
+    slowMs: def.slowAmount ? (effects.slowMs ?? 2200) + (resonance?.slowMs ?? 0) : 0,
     corrosion: effects.corrosion ?? 1,
     execute: effects.execute ?? 1,
     healEvery: effects.healEvery ?? 0,

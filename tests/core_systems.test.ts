@@ -9,6 +9,7 @@ import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
+import { aggregateResonanceBonuses, getActiveResonances, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
@@ -18,7 +19,7 @@ import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../s
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue,
-  weaponPowerScore, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, UNIT_DEFS,
@@ -26,6 +27,7 @@ import {
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { calculateOfflineEarnings, exportGame, importGame, loadGame, newGame, SAVE_KEY, type Progress } from '../src/engine/save';
+import * as sfx from '../src/engine/sfx';
 import { getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { computePendingPrestigeMedals, getPrestigeBonuses } from '../src/data/prestige';
 import { comboBonus, useTowerStore } from '../src/store/towerStore';
@@ -525,6 +527,112 @@ describe('exclusive weapons', () => {
     const score = (stageIndex: number, endlessWave = 0) => weaponPowerScore(rollWeapon({ stageIndex, endlessWave, rng, minRarity: 'legendary' }));
     assert.isAbove(score(lastStage), score(0));
     assert.isAbove(score(lastStage, 100), score(lastStage));
+  });
+
+  test.each(['rare', 'epic', 'legendary'] as const)('reforging %s retains identity, roll depth and a higher floor', rarity => {
+    const original = rollWeapon({ heroId: 'laosi', minRarity: rarity, stageIndex: 24, rng: () => 0 });
+    const before = structuredClone(original);
+    const forged = reforgeWeaponAffixes(original, () => 0);
+    assert.deepEqual(original, before);
+    assert.deepEqual(forged, { ...original, affixes: forged.affixes });
+    assert.isAbove(weaponPowerScore(forged), weaponPowerScore(original));
+    const scale = { rare: 0.8, epic: 1.15, legendary: 1.45 }[rarity];
+    assert.equal(forged.affixes[0].value, Math.round(20 * scale * 1.5 * 0.775));
+    const rerolled = reforgeWeaponAffixes(forged, () => 0.999);
+    assert.equal(rerolled.affixes.length, original.affixes.length);
+    assert.equal(new Set(rerolled.affixes.map(affix => affix.type)).size, original.affixes.length);
+    assert.deepEqual(rerolled.affixes[0], { type: 'goldPct', value: Math.round(14 * scale * 1.5) });
+  });
+
+  test.each(['shard', 'gem'] as const)('reforges equipped and backpack weapons in place, saving each %s payment', currency => {
+    const equipped = item('equipped', 'epic');
+    const spare = item('spare', 'legendary');
+    const other = item('other', 'rare', 'laopeng');
+    setState({ equippedWeapons: { laosi: equipped }, weaponInventory: [other, spare], gems: 16, relicShards: 2 });
+    vi.spyOn(Math, 'random').mockReturnValue(0.8);
+    const sound = vi.spyOn(sfx, 'playSfx');
+    assert.equal(REFORGE_SHARD_COST, 1);
+    assert.equal(REFORGE_GEM_COST, 8);
+    for (const [index, weapon] of [equipped, spare].entries()) {
+      assert.isTrue(getState().reforgeWeapon(weapon.id, currency));
+      const saved = loadGame();
+      const result = reforgeWeaponAffixes(weapon, () => 0.8);
+      assert.deepEqual(saved.equippedWeapons.laosi, reforgeWeaponAffixes(equipped, () => 0.8));
+      assert.deepEqual(saved.weaponInventory, [other, index ? result : spare]);
+      assert.equal(saved.relicShards, currency === 'shard' ? 1 - index : 2);
+      assert.equal(saved.gems, currency === 'gem' ? 8 - 8 * index : 16);
+      assert.include(getState().toast?.message, weapon.name);
+      assert.include(getState().toast?.message, `+${weaponPowerScore(result) - weaponPowerScore(weapon)}`);
+    }
+    assert.deepEqual(sound.mock.calls, [['anvil'], ['anvil']]);
+  });
+
+  test('invalid reforges do not change gear, spend another currency or play a sound', () => {
+    const common = item('common', 'common');
+    const rare = item('rare', 'rare');
+    setState({ equippedWeapons: { laosi: common }, weaponInventory: [rare], gems: 8, relicShards: 0 });
+    const sound = vi.spyOn(sfx, 'playSfx');
+    const before = getState();
+    assert.strictEqual(reforgeWeaponAffixes(common), common);
+    assert.isFalse(before.reforgeWeapon(common.id, 'gem'));
+    assert.isFalse(before.reforgeWeapon('missing', 'gem'));
+    assert.isFalse(before.reforgeWeapon(rare.id, 'shard'));
+    assert.strictEqual(getState(), before);
+    setState({ gems: 7, relicShards: 1 });
+    const short = getState();
+    assert.isFalse(short.reforgeWeapon(rare.id, 'gem'));
+    assert.strictEqual(getState(), short);
+    assert.isEmpty(sound.mock.calls);
+  });
+
+  test.each([
+    ['laosi', 'abacus', '黄金弹幕'], ['yanxiong', 'bond', '狂熊霸体'], ['laopeng', 'tome', '冰封秘典'],
+    ['wangmengxin', 'star', '星陨猎杀'], ['xiaoshuo', 'horn', '号角烈焰'],
+  ] as const)('%s requires its own epic+ slot and unlocked %s for %s', (heroId, relicId, name) => {
+    const levels = { ...getState().relicLevels, [relicId]: 1 };
+    assert.isEmpty(getActiveResonances({}, levels));
+    for (const rarity of ['common', 'rare', 'epic', 'legendary'] as const) {
+      const equipped = { [heroId]: item('weapon', rarity, heroId) };
+      assert.isEmpty(getActiveResonances(equipped, { bowl: 1, [relicId]: 0 }));
+      const active = getActiveResonances(equipped, levels);
+      assert.deepEqual(active.map(def => def.name), rarity === 'epic' || rarity === 'legendary' ? [name] : []);
+    }
+  });
+
+  test('all five sets stack with relics and specs, keeping hero effects local and team rewards global', () => {
+    const equippedWeapons = Object.fromEntries(UNIT_DEFS.map(({ heroId }) => [heroId, {
+      ...item(heroId, 'epic', heroId), affixes: [{ type: 'critDmgPct', value: 35 }, { type: 'bossDmgPct', value: 25 }],
+    } satisfies Weapon]));
+    const relicLevels = { abacus: 1, bond: 1, tome: 1, horn: 1, star: 1, bowl: 0 };
+    const active = getActiveResonances(equippedWeapons, relicLevels);
+    assert.lengthOf(RESONANCE_DEFS, 5);
+    assert.deepEqual(active, RESONANCE_DEFS);
+    const bonuses = aggregateResonanceBonuses(active);
+    assert.include(bonuses, { gold: 0.18, comboMs: 800 });
+    assert.deepEqual(aggregateResonanceBonuses([]), { perHero: {}, gold: 0, comboMs: 0 });
+    const { talentLevels } = getState();
+    const stats = combatStats(talentLevels, [], [], Date.now(), relicLevels, [], undefined, equippedWeapons, null, [], 0,
+      { rocket: 'executioner', sniper: 'inferno' });
+    const [rifle, shotgun, frost, rocket, sniper] = UNIT_DEFS.map(def => unitAttack(def, unitAtLevel(def.id, 15), stats));
+    assert.closeTo(rifle.rate, 1.05 * 1.12, 1e-9);
+    assert.equal(shotgun.rate, 1.05);
+    assert.equal(shotgun.damage, Math.round(unitDamage(UNIT_DEFS[1], 15, 2) * 1.1 * 1.25));
+    assert.closeTo(shotgun.knockback, 38 * 1.2, 1e-9);
+    assert.closeTo(frost.critChance, 0.13, 1e-9);
+    assert.equal(frost.slowMs, 4300);
+    assert.equal(rocket.slowMs, 2200);
+    assert.closeTo(rocket.bossDamage, 1.25 * 1.28 * 1.35, 1e-9);
+    assert.equal(rocket.eliteDamage, 1.35);
+    assert.equal(sniper.eliteDamage, 1);
+    assert.closeTo(sniper.burnDamage, 0.25 * 1.4 * 1.3, 1e-9);
+    assert.equal(shotgun.burnDamage, 0);
+    setState({ equippedWeapons, relicLevels });
+    assert.equal(getState().addGoldAndKill(1000), 1322);
+    assert.equal(getState().comboExpiresAt - Date.now(), 6100);
+    vi.advanceTimersByTime(6099);
+    assert.equal(getState().comboCount, 1);
+    vi.advanceTimersByTime(1);
+    assert.equal(getState().comboCount, 0);
   });
 
   test('autoEquipBestWeapons keeps the best per hero; salvageUnusedWeapons only pays for the rest', () => {
