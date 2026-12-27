@@ -134,6 +134,7 @@ export interface TowerGameState extends Progress {
   setAutoSalvageBelow: (filter: AutoSalvageFilter) => void;
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem', lockedAffixIndex?: number | null) => boolean;
   enhanceWeapon: (weaponId: string) => boolean;
+  enhanceWeaponMax: (weaponId: string) => number;
   ascendWeapon: (weaponId: string) => boolean;
   equipWeapon: (id: string) => boolean;
   toggleWeaponLock: (weaponId: string) => boolean;
@@ -955,6 +956,30 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('anvil');
     return true;
+  },
+
+  enhanceWeaponMax: weaponId => {
+    const state = get();
+    const weapon = findWeapon(state, weaponId);
+    if (state.offline || state.trialCampaign || !weapon) return 0;
+    let level = weapon.enhanceLevel ?? 0;
+    let gold = state.gold;
+    let gained = 0;
+    while (level < MAX_WEAPON_ENHANCE) {
+      const cost = weaponEnhanceCost({ ...weapon, enhanceLevel: level });
+      if (gold < cost) break;
+      gold -= cost;
+      level++;
+      gained++;
+    }
+    if (gained <= 0) return 0;
+    set({
+      ...replaceWeapon(state, { ...weapon, enhanceLevel: level }),
+      gold,
+      toast: supplyToast(`⚒️ 武器一键连升 +${gained} 级 → 现为 +${level}！`),
+    });
+    playSfx('anvil');
+    return gained;
   },
 
   ascendWeapon: weaponId => {

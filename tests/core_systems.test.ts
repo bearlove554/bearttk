@@ -6058,3 +6058,17 @@ describe('Z57 cheapest unit quick upgrade', () => {
     assert.equal(getState().units.rifleman.level, levelBefore + 1);
   });
 });
+
+describe('Z58 enhanceWeaponMax bulk weapon enhancement', () => {
+  test('enhances weapon all the way up to affordable cap (+10 max) in one action', () => {
+    const weapon = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }), enhanceLevel: 0 };
+    setState({ equippedWeapons: { [weapon.heroId]: weapon }, gold: 0 });
+    assert.equal(getState().enhanceWeaponMax(weapon.id), 0);
+
+    setState({ gold: 10_000_000 });
+    const gained = getState().enhanceWeaponMax(weapon.id);
+    assert.equal(gained, 10);
+    assert.equal(getState().equippedWeapons[weapon.heroId]?.enhanceLevel, 10);
+    assert.equal(getState().enhanceWeaponMax(weapon.id), 0);
+  });
+});

@@ -479,6 +479,10 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
         title="每级提升原始词缀的 10%，分解返还一半强化金币" onClick={() => state.enhanceWeapon(weapon.id)}>
         <span>🔨 {maxed ? '强化已满' : '强化'}</span>{!maxed && <span> ({cost}金)</span>}
       </button>}
+      {equipped && !maxed && <button className="weapon-enhance" disabled={state.gold < cost}
+        title="一口气将武器强化至当前金币可负担的最高等级（上限 +10）" onClick={() => state.enhanceWeaponMax(weapon.id)}>
+        <span>⚡ 连升MAX</span>
+      </button>}
       {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < reforgeCost.gems}
         aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title="保留强化等级和锁定词条，随机刷新其余词条，评分可能升降"
         onClick={() => {
@@ -1042,6 +1046,12 @@ function Settings({ state }: { state: TowerGameState }) {
             onClick={() => state.setSettings({ lowPowerMode: !state.lowPowerMode })}
             className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
             {state.lowPowerMode ? '已开启' : '已关闭'}
+          </button>
+        </div>
+        <div className="mt-3 flex items-center justify-between font-bold">💾 立即手动存档
+          <button type="button" onClick={() => { state.save(); playSfx('coin'); }}
+            className="rounded-full border border-teal-300/40 bg-teal-950/60 px-3 py-2 text-xs text-teal-200">
+            立即写入本地
           </button>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗
