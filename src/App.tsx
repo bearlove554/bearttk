@@ -79,7 +79,7 @@ import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummar
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
 import { getDailyChecklist } from '@/data/dailyChecklist';
-import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
+import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '@/data/wallSkins';
@@ -1553,6 +1553,7 @@ function BattlePass({ state, ready }: { state: TowerGameState; ready: PassTier[]
   const capped = level === maxLevel;
   const bagFull = state.weaponInventory.length >= WEAPON_CAPACITY;
   const canCollect = ready.some(reward => !reward.weapon || !bagFull);
+  const passSummary = getBattlePassSummary(state.claimedPassTiers);
   return <section aria-label="战地通行证" className="flex min-h-0 flex-col gap-2 pt-3 text-xs tabular-nums">
     <header className="shrink-0 rounded-xl border border-amber-200/30 bg-gradient-to-br from-amber-900/50 to-slate-950/70 p-2.5">
       <div className="flex items-center justify-between gap-1 whitespace-nowrap">
@@ -1570,6 +1571,11 @@ function BattlePass({ state, ready }: { state: TowerGameState; ready: PassTier[]
       </div>
       <p className="text-[11px] leading-4 text-slate-300">击杀 +{PASS_XP.normal} · 精英 +{PASS_XP.elite} · 首领 +{PASS_XP.boss} XP<br />
         通关 +{PASS_XP.clear} · 领取悬赏 +{PASS_XP.bounty} · 完成试炼 +{PASS_XP.trial} XP</p>
+      <p className="mt-1 text-[11px] font-bold text-cyan-200/90">
+        {passSummary.claimedCount >= passSummary.totalTiers
+          ? '🏆 全部 20 档战令奖励已领取完毕！'
+          : `已领 ${passSummary.claimedCount}/${passSummary.totalTiers} 档 · 余奖 💎${passSummary.remainingGems} · ◆${passSummary.remainingShards} · 武器箱×${passSummary.remainingWeapons}`}
+      </p>
       {bagFull && ready.some(reward => reward.weapon) && <p className="mt-1 text-amber-200" role="status">背包已满，武器箱保留至腾出空位。</p>}
     </header>
     <ol className="min-h-0 space-y-1.5 overflow-y-auto overscroll-contain" aria-label="战令奖励">

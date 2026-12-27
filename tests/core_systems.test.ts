@@ -2,7 +2,7 @@ import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
-import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
+import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade } from '../src/data/accountScore';
 import { getCodexOverview } from '../src/data/codexOverview';
@@ -6905,5 +6905,28 @@ describe('Z107 honor challenge medals priority sort and bulk claim', () => {
     assert.equal(claimed, 2);
     assert.equal(getState().gems, gemsBefore + 25);
     assert.equal(getState().claimAllChallengeMedals(), 0);
+  });
+});
+
+describe('Z108 battle pass remaining resource summary', () => {
+  test('totals unclaimed gems, shards and weapon boxes accurately across pass tiers', () => {
+    const fresh = getBattlePassSummary([]);
+    assert.equal(fresh.claimedCount, 0);
+    assert.equal(fresh.totalTiers, BATTLE_PASS_TIERS.length);
+    assert.equal(fresh.remainingWeapons, 3);
+    assert.isAbove(fresh.remainingGems, 100);
+    assert.isAbove(fresh.remainingShards, 5);
+
+    const partial = getBattlePassSummary([2, 3, 5]);
+    assert.equal(partial.claimedCount, 3);
+    assert.equal(partial.remainingGems, fresh.remainingGems - 6);
+    assert.equal(partial.remainingShards, fresh.remainingShards - 1);
+    assert.equal(partial.remainingWeapons, 2);
+
+    const done = getBattlePassSummary(BATTLE_PASS_TIERS.map(t => t.tier));
+    assert.equal(done.claimedCount, BATTLE_PASS_TIERS.length);
+    assert.equal(done.remainingGems, 0);
+    assert.equal(done.remainingShards, 0);
+    assert.equal(done.remainingWeapons, 0);
   });
 });

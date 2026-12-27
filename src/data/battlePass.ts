@@ -46,3 +46,34 @@ export function getClaimablePassTiers(passXp: number, claimedTiers: readonly num
   const { level } = getPassProgress(passXp);
   return BATTLE_PASS_TIERS.filter(({ tier }) => tier <= level && !claimedTiers.includes(tier));
 }
+
+export interface BattlePassSummary {
+  claimedCount: number;
+  totalTiers: number;
+  remainingGems: number;
+  remainingShards: number;
+  remainingWeapons: number;
+}
+
+export function getBattlePassSummary(claimedTiers: readonly number[]): BattlePassSummary {
+  let claimedCount = 0;
+  let remainingGems = 0;
+  let remainingShards = 0;
+  let remainingWeapons = 0;
+  for (const reward of BATTLE_PASS_TIERS) {
+    if (claimedTiers.includes(reward.tier)) {
+      claimedCount += 1;
+    } else {
+      remainingGems += reward.gems ?? 0;
+      remainingShards += reward.shards ?? 0;
+      if (reward.weapon) remainingWeapons += 1;
+    }
+  }
+  return {
+    claimedCount,
+    totalTiers: BATTLE_PASS_TIERS.length,
+    remainingGems,
+    remainingShards,
+    remainingWeapons,
+  };
+}
