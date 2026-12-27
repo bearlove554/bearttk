@@ -24,7 +24,7 @@ import { getDailyMarketOffers, getDailyMarketSummary } from '../src/data/blackMa
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
 import { triggerHaptic } from '../src/engine/haptics';
-import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
+import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, getBossEnrageProgress, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
@@ -7863,5 +7863,14 @@ describe('Z165 live damage meter descending ranking', () => {
     const sources = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
     const ranked = rankDamageSources(sources, { a: 500, b: 1800, c: 500, d: 0 });
     assert.deepEqual(ranked.map(s => s.id), ['b', 'a', 'c', 'd']);
+  });
+});
+
+describe('Z166 boss 50% enrage threshold tracker', () => {
+  test('tracks HP percentage, enraged flag, and percent remaining until 50% enrage line', () => {
+    assert.deepEqual(getBossEnrageProgress(1000, 1000), { hpPercent: 100, enraged: false, percentUntilEnrage: 50 });
+    assert.deepEqual(getBossEnrageProgress(620, 1000), { hpPercent: 62, enraged: false, percentUntilEnrage: 12 });
+    assert.deepEqual(getBossEnrageProgress(500, 1000), { hpPercent: 50, enraged: true, percentUntilEnrage: 0 });
+    assert.deepEqual(getBossEnrageProgress(200, 1000), { hpPercent: 20, enraged: true, percentUntilEnrage: 0 });
   });
 });

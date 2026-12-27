@@ -58,3 +58,23 @@ export function resolveBossShieldHit(maxHp: number, shieldHp: number, damage: nu
     damage: Math.round(damage - shieldHit * reduction) + (shattered ? Math.round(maxHp * shatterPercent / 100) : 0),
   };
 }
+
+export const BOSS_ENRAGE_HP_RATIO = 0.5;
+
+export interface BossEnrageProgress {
+  hpPercent: number;
+  enraged: boolean;
+  percentUntilEnrage: number;
+}
+
+export function getBossEnrageProgress(hp: number, maxHp: number): BossEnrageProgress {
+  if (maxHp <= 0) return { hpPercent: 0, enraged: true, percentUntilEnrage: 0 };
+  const ratio = Math.min(1, Math.max(0, hp / maxHp));
+  const hpPercent = Math.ceil(ratio * 100);
+  const enraged = ratio <= BOSS_ENRAGE_HP_RATIO;
+  return {
+    hpPercent,
+    enraged,
+    percentUntilEnrage: enraged ? 0 : Math.max(0, hpPercent - Math.round(BOSS_ENRAGE_HP_RATIO * 100)),
+  };
+}

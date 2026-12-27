@@ -52,7 +52,7 @@ import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestR
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
-import { getBossAbility } from '@/data/bossAbilities';
+import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
   MAX_WEAPON_ENHANCE, formatAffix, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
@@ -2356,9 +2356,14 @@ export default function App(): ReactElement {
                     <span className="truncate text-amber-50">{bossPhaseLabels[bossHud.phase]}</span>}
               </div>
               <div role="progressbar" aria-label={bossHud.name} aria-valuemin={0} aria-valuemax={bossHud.maxHp}
+                title={(() => {
+                  const ep = getBossEnrageProgress(bossHud.hp, bossHud.maxHp);
+                  return ep.enraged ? '💢 首领已进入 50% 狂暴阶段（移速 +35%）' : `距 50% 狂暴血线还差 ${ep.percentUntilEnrage}%`;
+                })()}
                 aria-valuenow={bossHud.hp} className="relative mt-[3px] h-[7px] overflow-hidden rounded-sm bg-black ring-1 ring-amber-400/60">
                 <div className="h-full origin-left bg-gradient-to-b from-rose-300 via-red-500 to-red-800 transition-transform duration-100"
                   style={{ transform: `scaleX(${bossHud.hp / bossHud.maxHp})` }} />
+                {!bossHud.enraged && <span className="pointer-events-none absolute inset-y-0 w-px bg-amber-200/80" style={{ left: `${BOSS_ENRAGE_HP_RATIO * 100}%` }} aria-hidden="true" />}
                 {bossHud.shieldHp > 0 && <div className="absolute inset-y-0 left-0 min-w-px border-r border-white bg-gradient-to-b from-cyan-100 via-cyan-300 to-cyan-600"
                   style={{ width: `${bossHud.shieldHp / bossHud.maxHp * 100}%` }} />}
               </div>
