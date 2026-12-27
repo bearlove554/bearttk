@@ -54,7 +54,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, previewBagSummary, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -6229,5 +6229,23 @@ describe('Z65 perfect defense clear streak', () => {
     const legacy = JSON.parse(exported);
     delete legacy.perfectClearStreak;
     assert.equal(importGame(JSON.stringify(legacy))?.perfectClearStreak, 0);
+  });
+});
+
+describe('Z66 salvage yield preview & bag rarity summary', () => {
+  test('previewUnusedSalvage excludes locked gear and matches exact gold/shard returns; previewBagSummary tallies rarities', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const w1 = { ...base, id: 's1', rarity: 'rare' as const, locked: false };
+    const w2 = { ...base, id: 's2', rarity: 'epic' as const, locked: true };
+    const w3 = { ...base, id: 's3', rarity: 'legendary' as const, locked: false };
+    const bag = [w1, w2, w3];
+
+    const preview = previewUnusedSalvage(bag);
+    assert.equal(preview.count, 2);
+    assert.equal(preview.gold, salvageValue(w1).gold + salvageValue(w3).gold);
+    assert.equal(preview.shards, salvageValue(w1).shards + salvageValue(w3).shards);
+
+    const summary = previewBagSummary(bag);
+    assert.deepEqual(summary, { legendary: 1, epic: 1, rare: 1, common: 0, locked: 1 });
   });
 });

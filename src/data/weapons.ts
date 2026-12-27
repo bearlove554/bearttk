@@ -219,6 +219,29 @@ export function salvageUnusedWeapons(weapons: Weapon[]) {
   }, { gold: 0, shards: 0 });
 }
 
+export function previewUnusedSalvage(weapons: readonly Weapon[]) {
+  let count = 0;
+  let gold = 0;
+  let shards = 0;
+  for (const weapon of weapons) {
+    if (weapon.locked) continue;
+    count++;
+    const value = salvageValue(weapon);
+    gold += value.gold;
+    shards += value.shards;
+  }
+  return { count, gold, shards };
+}
+
+export function previewBagSummary(weapons: readonly Weapon[]) {
+  const counts = { legendary: 0, epic: 0, rare: 0, common: 0, locked: 0 };
+  for (const weapon of weapons) {
+    counts[weapon.rarity]++;
+    if (weapon.locked) counts.locked++;
+  }
+  return counts;
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

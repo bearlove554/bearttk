@@ -47,7 +47,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, previewBagSummary, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, type Weapon,
 } from '@/data/weapons';
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
@@ -660,8 +660,14 @@ function WeaponArmory({ state, hero, selectHero }: {
         onClick={state.enhanceAllEquippedWeapons}>⚒️ 一键全强装备</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && (item.rarity === 'epic' || item.rarity === 'legendary'))}
         onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
-      <button className="weapon-salvage" disabled={!weaponInventory.some(item => !item.locked)}
-        onClick={state.salvageUnusedWeapons}>♻️ 分解未锁定装备</button>
+      {(() => {
+        const salvage = previewUnusedSalvage(weaponInventory);
+        return <button className="weapon-salvage" disabled={salvage.count === 0}
+          title={salvage.count ? `分解 ${salvage.count} 件未锁定武器：预计返还 🪙${formatNum(salvage.gold)}${salvage.shards ? ` ◆${salvage.shards}` : ''}` : '暂无可分解的未锁定武器'}
+          onClick={state.salvageUnusedWeapons}>
+          ♻️ 分解未锁定{salvage.count > 0 ? ` (${salvage.count}件 · +${formatNum(salvage.gold)}金${salvage.shards ? ` +${salvage.shards}◆` : ''})` : ''}
+        </button>;
+      })()}
       <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST} title="随机锻造一件稀有或更高品质的武器"
         onClick={() => { state.forgeWeapon(); selectHero(null); }}>🎲 锻造武器箱 ({FORGE_COST} 💎)</button>
       <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST * 5} title="一次连续锻造 5 件稀有或更高品质武器"
@@ -703,7 +709,14 @@ function WeaponArmory({ state, hero, selectHero }: {
       </div>
     </div>}
     <h2 className="flex flex-wrap items-center justify-between gap-1 font-bold text-slate-300">
-      <span>背包 {weaponInventory.length}/{WEAPON_CAPACITY}{hero && ` · ${heroNames[hero]}`}</span>
+      {(() => {
+        const bag = previewBagSummary(weaponInventory);
+        return <span>背包 {weaponInventory.length}/{WEAPON_CAPACITY}{hero && ` · ${heroNames[hero]}`}
+          {weaponInventory.length > 0 && <small className="ml-1.5 font-normal text-slate-400">
+            (传{bag.legendary}/史{bag.epic}/稀{bag.rare} · 🔒{bag.locked})
+          </small>}
+        </span>;
+      })()}
       <span className="flex flex-wrap items-center gap-1" role="group" aria-label="武器筛选与排序">
         {WEAPON_RARITY_FILTERS.map(f => <button key={f.id} type="button" aria-pressed={rarityFilter === f.id}
           onClick={() => setRarityFilter(f.id)}
