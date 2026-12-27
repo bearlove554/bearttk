@@ -5828,7 +5828,7 @@ describe('Z47 last stand crisis passive', () => {
 
 describe('Z48 weapon sorting & unsocket all gems', () => {
   test('sortWeapons orders by score, rarity, or enhance level without mutating input', () => {
-    assert.lengthOf(WEAPON_SORT_MODES, 3);
+    assert.lengthOf(WEAPON_SORT_MODES, 4);
     const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
     const wRareHighEnh = { ...base, id: 'rare-hi', rarity: 'rare' as const, enhanceLevel: 8, affixes: [{ type: 'atkPct' as const, value: 10 }] };
     const wLegendLowEnh = { ...base, id: 'leg-lo', rarity: 'legendary' as const, enhanceLevel: 0, affixes: [{ type: 'atkPct' as const, value: 30 }] };
@@ -6342,5 +6342,19 @@ describe('Z71 weapon roll quality grade', () => {
 
     const empty = weaponRollQuality({ ...base, affixes: [] });
     assert.equal(empty.percent, 0);
+  });
+});
+
+describe('Z72 quality sort & lockGodRollWeapons', () => {
+  test('sorts by roll quality descending and locks high-roll weapons across all rarities', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const godRare = { ...base, id: 'god-rare', rarity: 'rare' as const, locked: false, affixes: [{ type: 'atkPct' as const, value: 999 }] };
+    const lowLegend = { ...base, id: 'low-leg', rarity: 'legendary' as const, locked: false, affixes: [{ type: 'atkPct' as const, value: 1 }] };
+    assert.equal(sortWeapons([lowLegend, godRare], 'quality')[0].id, 'god-rare');
+
+    setState({ weaponInventory: [lowLegend, godRare] });
+    assert.equal(getState().lockGodRollWeapons(85), 1);
+    assert.isTrue(getState().weaponInventory.find(w => w.id === 'god-rare')?.locked);
+    assert.isFalse(getState().weaponInventory.find(w => w.id === 'low-leg')?.locked);
   });
 });

@@ -1,9 +1,10 @@
-import { weaponPowerScore, type Weapon, type WeaponRarity } from './weapons';
+import { weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity } from './weapons';
 
 export const WEAPON_SORT_MODES = [
   { id: 'score', label: '评分↓' },
   { id: 'rarity', label: '品质↓' },
   { id: 'enhance', label: '强化↓' },
+  { id: 'quality', label: '完美度↓' },
 ] as const;
 
 export type WeaponSortMode = typeof WEAPON_SORT_MODES[number]['id'];
@@ -34,8 +35,10 @@ export function sortWeapons(weapons: readonly Weapon[], mode: WeaponSortMode): W
     const scoreDiff = weaponPowerScore(b) - weaponPowerScore(a);
     const rarityDiff = RARITY_ORDER[b.rarity] - RARITY_ORDER[a.rarity];
     const enhanceDiff = (b.enhanceLevel ?? 0) - (a.enhanceLevel ?? 0);
+    const qualityDiff = weaponRollQuality(b).percent - weaponRollQuality(a).percent;
     if (mode === 'rarity') return rarityDiff || scoreDiff || enhanceDiff || a.id.localeCompare(b.id);
     if (mode === 'enhance') return enhanceDiff || scoreDiff || rarityDiff || a.id.localeCompare(b.id);
+    if (mode === 'quality') return qualityDiff || scoreDiff || rarityDiff || a.id.localeCompare(b.id);
     return scoreDiff || rarityDiff || enhanceDiff || a.id.localeCompare(b.id);
   });
 }

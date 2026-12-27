@@ -58,7 +58,7 @@ import { BESTIARY, BESTIARY_REWARD, type MobId } from '@/data/bestiary';
 import {
   addWeapon, ascendWeaponRarity, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_ASCEND_COST, WEAPON_CAPACITY,
   MAX_WEAPON_ENHANCE, weaponEnhanceCost, weaponLabel, salvageValue, shouldAutoSalvageWeapon, type AutoSalvageFilter,
-  canLockWeaponAffix, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, WEAPON_RARITIES, type Weapon,
+  canLockWeaponAffix, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
 import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
@@ -153,6 +153,7 @@ export interface TowerGameState extends Progress {
   applySmartArchetype: (archetypeId: ArchetypeId) => boolean;
   salvageUnusedWeapons: () => boolean;
   lockHighRarityWeapons: () => number;
+  lockGodRollWeapons: (minPercent?: number) => number;
   grantGem: (type: GemType, tier?: GemTier, count?: number) => void;
   socketGem: (heroId: HeroId, type: GemType, tier: GemTier) => boolean;
   unsocketGem: (heroId: HeroId) => boolean;
@@ -1451,6 +1452,26 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     set({
       weaponInventory,
       toast: supplyToast(`🔒 已锁定保护 ${lockedCount} 件史诗/传奇武器`),
+    });
+    playSfx('level');
+    return lockedCount;
+  },
+
+  lockGodRollWeapons: (minPercent = 85) => {
+    const state = get();
+    if (state.offline) return 0;
+    let lockedCount = 0;
+    const weaponInventory = state.weaponInventory.map(item => {
+      if (!item.locked && weaponRollQuality(item).percent >= minPercent) {
+        lockedCount++;
+        return { ...item, locked: true };
+      }
+      return item;
+    });
+    if (lockedCount <= 0) return 0;
+    set({
+      weaponInventory,
+      toast: supplyToast(`🌟 已锁定保护 ${lockedCount} 件完美度 ≥${minPercent}% 的极品武器`),
     });
     playSfx('level');
     return lockedCount;

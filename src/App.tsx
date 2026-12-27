@@ -668,6 +668,8 @@ function WeaponArmory({ state, hero, selectHero }: {
         onClick={state.enhanceAllEquippedWeapons}>⚒️ 一键全强装备</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && (item.rarity === 'epic' || item.rarity === 'legendary'))}
         onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
+      <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && weaponRollQuality(item).percent >= 85)}
+        onClick={() => state.lockGodRollWeapons(85)}>🌟 锁极品</button>
       {(() => {
         const salvage = previewUnusedSalvage(weaponInventory);
         return <button className="weapon-salvage" disabled={salvage.count === 0}
