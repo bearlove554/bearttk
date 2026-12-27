@@ -1,4 +1,5 @@
 import type { Progress } from '@/engine/save';
+import { getFormationDef } from './formations';
 import { getGlobalGemGoldBonus } from './gems';
 import type { DailyMutator } from './mutators';
 import { RELIC_STEP } from './relics';
@@ -11,6 +12,7 @@ type BuildState = Pick<Progress, 'talentLevels' | 'claimedAchievements' | 'relic
   | 'equippedWeapons' | 'claimedMasteryTiers' | 'claimedWeaponCodexTiers' | 'prestigeMedals' | 'heroSpecs' | 'claimedMedals'
   | 'endlessWave' | 'skillLevels' | 'goldBoostUntil'> & {
   equippedGems?: Progress['equippedGems'];
+  formationId?: Progress['formationId'];
   activeBuffs?: { id: string; expiresAt: number }[];
   dailyMutator?: DailyMutator | null;
   comboCount?: number;
@@ -24,7 +26,8 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
   const mutator = state.endlessWave && !state.trialActive ? state.dailyMutator ?? null : null;
   const stats = combatStats(talentLevels, activeBuffs, claimedAchievements, now, relicLevels, activeChips, units,
     equippedWeapons, mutator, claimedMasteryTiers, prestigeMedals, heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers,
-    state.equippedGems);
+    state.equippedGems, state.formationId);
+  const formation = getFormationDef(state.formationId);
   const chips = chipBonuses(activeChips);
   const combo = !state.trialActive && (state.comboExpiresAt ?? 0) > now ? comboBonus(state.comboCount ?? 0) : 0;
   const doubled = hasDoubleGold(state.trialActive ? 0 : state.goldBoostUntil, activeBuffs, now);
@@ -45,6 +48,6 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
       seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs) })),
     goldDropMultiplier, gemGoldBonus, combo, doubled,
     bossDamageBonus: (1 + relicLevels.star * RELIC_STEP.eliteDamage / 100) * (1 + chips.bossDamage) - 1,
-    resonances, synergies, mutator,
+    resonances, synergies, mutator, formation,
   };
 }

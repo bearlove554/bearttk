@@ -8,6 +8,7 @@ import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
+import { getFormationDef } from '@/data/formations';
 import {
   ACTIVE_SKILLS,
   buffDuration,
@@ -812,6 +813,13 @@ function TargetCommand({ state }: { state: TowerGameState }) {
     onClick={state.cycleTargetPriority}>{mode.pill}</button>;
 }
 
+function FormationCommand({ state }: { state: TowerGameState }) {
+  const form = getFormationDef(state.formationId);
+  return <button type="button" className="defense-pill" aria-keyshortcuts="F"
+    aria-label={`切换战术阵型 · ${form.name}`} title={`${form.name} · ${form.description}（F）`}
+    onClick={state.cycleFormation}>{form.icon}{form.shortName}</button>;
+}
+
 function QuickGuide() {
   return <details className="mb-3 rounded-xl border border-cyan-300/25 bg-cyan-950/30 px-3 text-xs text-slate-200">
     <summary className="cursor-pointer py-3 text-sm font-bold text-cyan-100">⌨️ 操作与玩法速查</summary>
@@ -820,6 +828,7 @@ function QuickGuide() {
       <dt><kbd>Q/W/E</kbd></dt><dd>英雄大招</dd>
       <dt><kbd>R</kbd></dt><dd>五雄合击 · 能量满时释放</dd>
       <dt><kbd>T</kbd></dt><dd>小队索敌 · 前排 → 首领 → 防空</dd>
+      <dt><kbd>F</kbd></dt><dd>战术阵型 · 均衡 → 狂攻 → 铁壁</dd>
       <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
       <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
     </dl>
@@ -1671,7 +1680,7 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
@@ -1679,6 +1688,7 @@ export default function App(): ReactElement {
       else if (key === ' ') cycleSpeed(current);
       else if (key === 'p') current.toggleBattlePause();
       else if (key === 't' && !current.trialActive) current.cycleTargetPriority();
+      else if (key === 'f') current.cycleFormation();
       else if (key === 'r') current.castUltimate();
     };
     window.addEventListener('keydown', onKey);
@@ -1944,6 +1954,7 @@ export default function App(): ReactElement {
                 <ChipInventory state={state} />
                 <SynergyPanel state={state} />
                 <TargetCommand state={state} />
+                <FormationCommand state={state} />
                 <AutoUpgradeSwitch state={state} compact />
               </>}
             </>}

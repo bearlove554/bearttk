@@ -26,6 +26,8 @@ import { isThemeUnlocked } from '@/data/themes';
 import { isWallSkinUnlocked } from '@/data/wallSkins';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
+import { recordChronicleEntry, type ChronicleEntry } from '@/data/chronicle';
+import { getFormationDef, nextFormationId, type FormationId } from '@/data/formations';
 import {
   formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST, GEM_TYPES, getGemKey, MAX_GEM_TIER,
   rollRandomGemType, type GemTier, type GemType,
@@ -192,6 +194,9 @@ export interface TowerGameState extends Progress {
   toggleAutoCast: () => void;
   setTargetPriority: (priority: TargetPriority) => void;
   cycleTargetPriority: () => void;
+  setFormation: (id: FormationId) => void;
+  cycleFormation: () => void;
+  addChronicle: (entry: Omit<ChronicleEntry, 'date'> & { date?: string }) => void;
   activateGoldBoost: () => void;
   claimQuest: () => void;
   claimSupply: () => boolean;
@@ -239,7 +244,7 @@ const withoutOverclock = (buffs: ActiveBuffBanner[]) => buffs.filter(buff => buf
 function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null, now = Date.now()) {
   const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, now, state.relicLevels,
     state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals,
-    state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems);
+    state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId);
   let total = 0;
   for (const def of UNIT_DEFS) {
     const unit = state.units[def.id];
@@ -674,6 +679,20 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const index = TARGET_PRIORITIES.findIndex(mode => mode.id === state.targetPriority);
     state.setTargetPriority(TARGET_PRIORITIES[(index + 1) % TARGET_PRIORITIES.length].id);
   },
+  setFormation: (formationId) => {
+    const def = getFormationDef(formationId);
+    set({ formationId: def.id, toast: supplyToast(`战术阵型 · ${def.icon} ${def.name}`) });
+  },
+  cycleFormation: () => {
+    const state = get();
+    state.setFormation(nextFormationId(state.formationId));
+  },
+  addChronicle: (entry) => {
+    const state = get();
+    const full: ChronicleEntry = { ...entry, date: entry.date ?? localDateKey() };
+    const next = recordChronicleEntry(state.chronicle, full);
+    if (next.length !== state.chronicle.length) set({ chronicle: next });
+  },
   activateGoldBoost: () => {
     const now = Date.now();
     if (get().goldBoostUntil <= now) set({ goldBoostUntil: now + 180_000 });
@@ -934,6 +953,14 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       gemInventory: nextInv,
       toast: supplyToast(`✨ 合成成功！获得 ${formatGemLabel(type, nextTier)}`),
     });
+    if (nextTier >= 4) {
+      get().addChronicle({
+        id: `gem-${type}-${nextTier}`,
+        kind: 'gem',
+        title: `合成高阶宝石 · ${formatGemLabel(type, nextTier)}`,
+        detail: '元素宝石工坊三合一晋升',
+      });
+    }
     playSfx('anvil');
     return true;
   },
@@ -1677,7 +1704,7 @@ useTowerStore.subscribe((state, prev) => {
       (!state.trialCampaign && !prev.trialCampaign && state.ultimateEnergy !== prev.ultimateEnergy) || state.ultimateCasts !== prev.ultimateCasts ||
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
       state.autoUpgradeEnabled !== prev.autoUpgradeEnabled || state.autoSalvageBelow !== prev.autoSalvageBelow ||
-      state.targetPriority !== prev.targetPriority ||
+      state.targetPriority !== prev.targetPriority || state.formationId !== prev.formationId || state.chronicle !== prev.chronicle ||
       state.autoCast !== prev.autoCast || state.gameSpeed !== prev.gameSpeed || state.goldBoostUntil !== prev.goldBoostUntil) {
     state.save();
   }

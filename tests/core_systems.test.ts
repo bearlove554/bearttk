@@ -4,6 +4,8 @@ import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
+import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
+import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemKey,
   getGlobalGemGoldBonus, getHeroGemBonuses,
@@ -5505,5 +5507,76 @@ describe('Z40 elemental socketed gems', () => {
     assert.deepEqual(loadGame().gemInventory, {});
     assert.deepEqual(loadGame().equippedGems, {});
     assert.deepEqual(importGame(JSON.stringify(legacy))?.equippedGems, {});
+  });
+});
+
+describe('Z41 tactical formations & commander chronicle', () => {
+  test('cycles 3 formations cleanly and applies assault/bastion combat trade-offs', () => {
+    assert.lengthOf(FORMATION_DEFS, 3);
+    assert.equal(getState().formationId, 'balanced');
+    assert.equal(nextFormationId('balanced'), 'assault');
+    assert.equal(nextFormationId('assault'), 'bastion');
+    assert.equal(nextFormationId('bastion'), 'balanced');
+
+    const { talentLevels } = getState();
+    const balanced = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'balanced');
+    const assault = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'assault');
+    const bastion = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'bastion');
+
+    assert.closeTo(assault.damage / balanced.damage, 1.15, 1e-6);
+    assert.closeTo(assault.critChance - balanced.critChance, 0.04, 1e-6);
+    assert.closeTo(assault.knockback / balanced.knockback, 0.85, 1e-6);
+    assert.closeTo(bastion.damage / balanced.damage, 0.9, 1e-6);
+    assert.closeTo(bastion.rate / balanced.rate, 1.08, 1e-6);
+    assert.closeTo(bastion.knockback / balanced.knockback, 1.25, 1e-6);
+
+    getState().cycleFormation();
+    assert.equal(getState().formationId, 'assault');
+    assert.equal(computeBuildBreakdown(getState()).formation.id, 'assault');
+    assert.equal(getFormationDef('assault').name, '狂攻阵型');
+
+    const exported = exportGame(getState());
+    assert.equal(importGame(exported)?.formationId, 'assault');
+    const legacy = JSON.parse(exported);
+    delete legacy.formationId;
+    assert.equal(importGame(JSON.stringify(legacy))?.formationId, 'balanced');
+  });
+
+  test('chronicle deduplicates entries, caps at max, records T4+ gem synthesis, and derives career milestones', () => {
+    let list = recordChronicleEntry([], { id: 'a', kind: 'chapter', title: '一章', detail: '突破', date: '2026-12-28' });
+    list = recordChronicleEntry(list, { id: 'a', kind: 'chapter', title: '重复', detail: '忽略', date: '2026-12-28' });
+    assert.lengthOf(list, 1);
+
+    for (let i = 0; i < CHRONICLE_MAX_ENTRIES + 5; i++) {
+      list = recordChronicleEntry(list, { id: `m-${i}`, kind: 'gem', title: `条目${i}`, detail: '', date: '2026-12-28' });
+    }
+    assert.lengthOf(list, CHRONICLE_MAX_ENTRIES);
+
+    // Combining to T4 gem automatically logs a chronicle milestone
+    getState().grantGem('ruby', 3, 3);
+    assert.isTrue(getState().combineGems('ruby', 3));
+    assert.isTrue(getState().chronicle.some(item => item.id === 'gem-ruby-4'));
+
+    // Deriving career milestones works for existing progress without duplicating stored entries
+    const derived = deriveCareerChronicle({
+      chronicle: getState().chronicle,
+      highestStageIndex: 12,
+      endlessUnlocked: true,
+      bestEndlessWave: 10,
+      prestigeCount: 2,
+      prestigeMedals: 14,
+      bestTrialDamage: 80_000,
+    });
+    assert.isTrue(derived.some(item => item.id === 'chapter-1'));
+    assert.isTrue(derived.some(item => item.id === 'endless-unlock'));
+    assert.isTrue(derived.some(item => item.id === 'prestige-2'));
+    assert.isTrue(derived.some(item => item.id === 'trial-50k'));
+
+    // Round-trips cleanly in export/import and migrates legacy saves
+    const exported = exportGame(getState());
+    assert.deepEqual(importGame(exported)?.chronicle, getState().chronicle);
+    const legacy = JSON.parse(exported);
+    delete legacy.chronicle;
+    assert.deepEqual(importGame(JSON.stringify(legacy))?.chronicle, []);
   });
 });

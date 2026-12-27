@@ -1472,7 +1472,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     const now = state.getCombatTime();
     const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now,
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
-      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems);
+      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId);
 
     if (state.facilityLevels.sentryTurret) this.fireTurret(primaryTarget, roofY, dt, state.facilityLevels.sentryTurret, stats);
     const golden = state.activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
@@ -2226,7 +2226,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     const { missile, lightning, barrage } = getSkillRuneModifiers(state.skillLevels, state.heroBuffLevels);
     const { knockback, critChance, critDamage } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, state.getCombatTime(),
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
-      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems);
+      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId);
     playSfx(skillId);
 
     if (skillId === 'missile') {

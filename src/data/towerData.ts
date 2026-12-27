@@ -1,4 +1,5 @@
 import { achievementMultiplier } from '@/data/eventsAndAchievements';
+import { getFormationDef, type FormationId } from '@/data/formations';
 import { getGlobalGemGoldBonus, getHeroGemBonuses, type EquippedGems } from '@/data/gems';
 import { medalCritPercent, type MedalId } from '@/data/medals';
 import type { DailyMutator } from '@/data/mutators';
@@ -259,9 +260,10 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
   equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
   prestigeMedals = 0, heroSpecs?: HeroSpecs, claimedMedals: readonly MedalId[] = [], claimedWeaponCodexTiers: readonly number[] = [],
-  equippedGems?: EquippedGems) {
+  equippedGems?: EquippedGems, formationId?: FormationId) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
+  const form = getFormationDef(formationId);
   const modifiers = mutator?.modifiers;
   const active = (id: BuffId | 'overdrive' | 'ammo-overclock') => buffs.find((buff) => buff.id === id && buff.expiresAt > now);
   const overclock = active('ammo-overclock');
@@ -277,6 +279,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     prestige: getPrestigeBonuses(prestigeMedals).atkMult,
     mutator: modifiers?.damageMultiplier ?? 1,
     specialization: activeSpec(units, heroSpecs, 'sniper') === 'flame-aegis' ? 1.1 : 1,
+    formation: form.damageMult,
   };
   return {
     heroSpecs,
@@ -286,10 +289,10 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     attackSources,
     damage: Object.values(attackSources).reduce((total, multiplier) => total * multiplier, 1),
     rate: (1 + levels.fireRate * 0.08) * (laosi ? 2 * (laosi.runes?.rate ?? 1) : 1) * (active('overdrive') ? 1.6 : 1)
-      * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1),
-    knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback),
+      * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1) * form.rateMult,
+    knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback) * form.knockbackMult,
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
-      + weaponCodexCritPercent(claimedWeaponCodexTiers) / 100
+      + weaponCodexCritPercent(claimedWeaponCodexTiers) / 100 + form.critChanceBonus
       + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0) + (laosi?.runes?.critBonus ?? 0),
     critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0) + medalCritPercent(claimedMedals) / 100,
   };

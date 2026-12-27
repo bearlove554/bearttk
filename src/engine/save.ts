@@ -10,6 +10,8 @@ import { TRIAL_MILESTONES } from '@/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '@/data/endlessHall';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
+import { CHRONICLE_MAX_ENTRIES, isChronicleEntry, type ChronicleEntry } from '@/data/chronicle';
+import { isFormationId, type FormationId } from '@/data/formations';
 import { isGemTier, isGemType, parseGemKey, type EquippedGems, type GemInventory } from '@/data/gems';
 import { LOADOUT_SLOTS, type BuildLoadout } from '@/data/loadouts';
 import { CHALLENGE_MEDALS, type MedalId } from '@/data/medals';
@@ -95,6 +97,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   ultimateCasts: number;
   autoUpgradeEnabled: boolean;
   targetPriority: TargetPriority;
+  formationId: FormationId;
+  chronicle: ChronicleEntry[];
   gameSpeed: 1 | 2 | 3;
   graphicsQuality: 'smooth' | 'high';
   damageNumberMode: DamageNumberMode;
@@ -156,6 +160,10 @@ function normalizeRun(saved: Partial<Progress>) {
     ultimateCasts: integer(saved.ultimateCasts, 0),
     autoUpgradeEnabled: saved.autoUpgradeEnabled === true,
     targetPriority: TARGET_PRIORITIES.find(mode => mode.id === saved.targetPriority)?.id ?? 'front',
+    formationId: isFormationId(saved.formationId) ? saved.formationId : 'balanced',
+    chronicle: Array.isArray(saved.chronicle)
+      ? saved.chronicle.filter(isChronicleEntry).filter((entry, idx, arr) => arr.findIndex(item => item.id === entry.id) === idx).slice(0, CHRONICLE_MAX_ENTRIES)
+      : [],
     activeChips: Array.isArray(saved.activeChips) ? saved.activeChips.filter(isChipId) : [],
     chipOptions: !autoPickChips && Array.isArray(options) && options.length === 3 &&
       new Set(options).size === 3 && options.every(isChipId) ? options : [],
@@ -380,6 +388,8 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     ultimateEnergy: state.trialCampaign?.ultimateEnergy ?? state.ultimateEnergy,
     ultimateCasts: state.ultimateCasts, autoUpgradeEnabled: state.autoUpgradeEnabled,
     targetPriority: state.targetPriority,
+    formationId: state.formationId,
+    chronicle: state.chronicle,
     activeChips: state.activeChips, chipOptions: state.chipOptions,
     autoPickChips: state.autoPickChips, tutorialDone: state.tutorialDone,
     skipTitleSplash: state.skipTitleSplash,
@@ -444,6 +454,10 @@ export function importGame(json: string): Progress | null {
       if (key === 'buildLoadouts') {
         const slots = saved.buildLoadouts;
         if (!Array.isArray(slots) || slots.length !== LOADOUT_SLOTS || slots.some((slot, index) => slot !== progress.buildLoadouts[index])) return null;
+      } else if (key === 'chronicle') {
+        const list = saved.chronicle;
+        if (!Array.isArray(list) || list.length !== progress.chronicle.length
+          || list.some((entry, idx) => entry?.id !== progress.chronicle[idx]?.id || entry?.kind !== progress.chronicle[idx]?.kind)) return null;
       } else if (Array.isArray(value)) {
         const ids = saved[key];
         if (!Array.isArray(ids) || ids.length !== value.length || !value.every(id => ids.includes(id))) return null;

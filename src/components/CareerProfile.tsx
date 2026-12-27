@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getUnlockedTitles } from '@/data/careerProfile';
+import { CHRONICLE_ICONS, deriveCareerChronicle } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
 import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent } from '@/data/medals';
@@ -52,6 +53,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const percent = Math.floor(rank.progress * 100);
   const summary = careerSummary(stats);
   const collectionPct = getCollectionMastery(stats).percent;
+  const chronicle = deriveCareerChronicle(stats);
   const entries = [
     ['最高防区', summary.stage], ['无尽纪录', `${stats.bestEndlessWave} 波`],
     ['累计击杀', stats.totalKills.toLocaleString()], ['首领击杀', stats.bossKills.toLocaleString()],
@@ -131,6 +133,18 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
         <dd className="font-bold text-slate-100 tabular-nums [overflow-wrap:anywhere]">{value}</dd>
       </div>)}
     </dl>
+    <details className="mt-3 rounded-xl border border-cyan-300/20 bg-slate-950/75 px-3 py-2">
+      <summary className="cursor-pointer text-xs font-black text-cyan-200">📜 战地编年史 ({chronicle.length})</summary>
+      {chronicle.length > 0 ? <ol className="mt-2 max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
+        {chronicle.map(item => <li key={item.id} className="flex items-start justify-between gap-2 rounded-lg border border-white/5 bg-slate-900/80 px-2.5 py-1.5">
+          <div className="min-w-0">
+            <div className="font-bold text-slate-100">{CHRONICLE_ICONS[item.kind]} {item.title}</div>
+            <div className="text-[11px] text-slate-400">{item.detail}</div>
+          </div>
+          <span className="shrink-0 text-[10px] text-slate-400 tabular-nums">{item.date}</span>
+        </li>)}
+      </ol> : <p className="mt-2 text-[11px] text-slate-400">推进章节、合成高阶宝石或开启无尽深渊后，这里将自动铭刻你的高光战绩。</p>}
+    </details>
     <div className="relative mt-3 grid grid-cols-2 gap-1.5 text-xs font-bold">
       <button type="button" className="rounded-lg border border-cyan-300/40 bg-cyan-300/10 py-3 text-cyan-100" onClick={copyReport}>
         📋 复制战报分享
