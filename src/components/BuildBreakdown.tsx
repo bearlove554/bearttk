@@ -8,7 +8,7 @@ import { medalCritPercent } from '@/data/medals';
 import { getPrestigeBonuses } from '@/data/prestige';
 import { RELIC_DEFS } from '@/data/relics';
 import { getNextResonanceGoal, RESONANCE_DEFS } from '@/data/resonances';
-import { activeSpec, SPECIALIZATIONS } from '@/data/specializations';
+import { activeSpec, getSpecCompletionSummary, SPECIALIZATIONS } from '@/data/specializations';
 import { getNextSynergyGoal, SYNERGIES } from '@/data/synergies';
 import { chipSummary, getChipLoadoutSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
@@ -25,6 +25,7 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   const heroShares = computeHeroDpsShare(state, now);
   const nextSynergy = getNextSynergyGoal(state.units);
   const nextResonance = getNextResonanceGoal(state.equippedWeapons, state.relicLevels);
+  const specSummary = getSpecCompletionSummary(state.units, state.heroSpecs);
   const sources = build.attackSources;
   const powerTier = evaluatePowerTier(dps);
   const tips = evaluateBuildTips({
@@ -109,6 +110,11 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
       onClick={() => state.runFullOptimization()}>
       🚀 一键全能战力拉满（收菜 + 集结 + 宝石 + 换装 + 强化）
     </button>}
+    {specSummary.pendingCount > 0 && !state.trialActive && <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-amber-300/45 bg-amber-950/35 px-3 py-2 text-xs">
+      <span className="font-bold text-amber-100">🌟 有 {specSummary.pendingCount} 名 Lv.15+ 干员未配专精</span>
+      <button type="button" className="shrink-0 rounded-md border border-amber-300/60 bg-amber-300/20 px-2.5 py-1 text-[11px] font-black text-amber-100"
+        onClick={() => state.applyRecommendedSpecs()}>⚡ 一键配齐</button>
+    </div>}
     {tips.length > 0 && <div className="mb-2.5 rounded-xl border border-teal-300/30 bg-teal-950/35 p-2.5">
       <div className="mb-1.5 text-xs font-black text-teal-200">💡 战术变强建议</div>
       <div className="space-y-1.5">

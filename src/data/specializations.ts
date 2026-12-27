@@ -38,3 +38,31 @@ export function activeSpec(units: SynergyUnits | undefined, specs: HeroSpecs | u
   const unit = units?.[id];
   return unit?.unlocked && unit.level >= SPEC_UNLOCK_LEVEL ? specs?.[id] : undefined;
 }
+
+const ALL_UNIT_IDS: readonly UnitId[] = ['rifleman', 'shotgunner', 'frostmage', 'rocket', 'sniper'];
+
+export interface SpecCompletionSummary {
+  eligibleCount: number;
+  assignedCount: number;
+  pendingCount: number;
+}
+
+export function getSpecCompletionSummary(
+  units: SynergyUnits | undefined,
+  specs: HeroSpecs | undefined,
+): SpecCompletionSummary {
+  let eligibleCount = 0;
+  let assignedCount = 0;
+  for (const id of ALL_UNIT_IDS) {
+    const unit = units?.[id];
+    if (unit?.unlocked && unit.level >= SPEC_UNLOCK_LEVEL) {
+      eligibleCount += 1;
+      if (specs?.[id]) assignedCount += 1;
+    }
+  }
+  return {
+    eligibleCount,
+    assignedCount,
+    pendingCount: Math.max(0, eligibleCount - assignedCount),
+  };
+}

@@ -47,7 +47,7 @@ import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
-import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
+import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getChapterClearProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
@@ -7071,5 +7071,31 @@ describe('Z117 campaign chapter clearance progress', () => {
     assert.deepEqual(getChapterClearProgress(1, 6, false), { cleared: 2, total: 4, mastered: false });
     assert.deepEqual(getChapterClearProgress(3, 15, false), { cleared: 3, total: 4, mastered: false });
     assert.deepEqual(getChapterClearProgress(3, 15, true), { cleared: 4, total: 4, mastered: true });
+  });
+});
+
+describe('Z118 Lv.15 hero specialization completion summary', () => {
+  test('counts eligible, assigned and pending specializations and clears pending after applyRecommendedSpecs', () => {
+    const start = getSpecCompletionSummary(newGame().units, {});
+    assert.deepEqual(start, { eligibleCount: 0, assignedCount: 0, pendingCount: 0 });
+
+    const lv15Units = {
+      ...newGame().units,
+      rifleman: unitAtLevel('rifleman', SPEC_UNLOCK_LEVEL),
+      shotgunner: unitAtLevel('shotgunner', SPEC_UNLOCK_LEVEL),
+    };
+    setState({ units: lv15Units, heroSpecs: {} });
+    assert.deepEqual(getSpecCompletionSummary(getState().units, getState().heroSpecs), {
+      eligibleCount: 2,
+      assignedCount: 0,
+      pendingCount: 2,
+    });
+
+    assert.equal(getState().applyRecommendedSpecs(), 2);
+    assert.deepEqual(getSpecCompletionSummary(getState().units, getState().heroSpecs), {
+      eligibleCount: 2,
+      assignedCount: 2,
+      pendingCount: 0,
+    });
   });
 });
