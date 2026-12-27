@@ -6358,3 +6358,19 @@ describe('Z72 quality sort & lockGodRollWeapons', () => {
     assert.isFalse(getState().weaponInventory.find(w => w.id === 'low-leg')?.locked);
   });
 });
+
+describe('Z73 bulk talent & skill max upgrades', () => {
+  test('upgradeAllAffordableTalents and upgradeAllAffordableSkills upgrade sequentially until funds run out or maxed', () => {
+    setState({ gold: 0, gems: 0 });
+    assert.equal(getState().upgradeAllAffordableTalents(), 0);
+    assert.equal(getState().upgradeAllAffordableSkills(), 0);
+
+    setState({ gold: 100_000, gems: 200 });
+    const talents = getState().upgradeAllAffordableTalents();
+    assert.isAbove(talents, 5);
+
+    setState({ gems: 200 });
+    const skills = getState().upgradeAllAffordableSkills();
+    assert.isAbove(skills, 5);
+  });
+});

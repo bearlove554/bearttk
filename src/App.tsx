@@ -2171,15 +2171,23 @@ export default function App(): ReactElement {
             </div> : tab === '商店' ? <div className="shop-pages" role="group" aria-label="商店分类">
               {shopPages.map(page => <button key={page} aria-pressed={shopPage === page}
                 onClick={() => { setShopPage(page); setWeaponHero(null); }}>{page}</button>)}
-            </div> : tab === '天赋' ? <button className="talent-quick" disabled={!nextTalent} onClick={state.upgradeCheapestTalent}
-              title={nextTalent ? `升级${nextTalent.def.name} · 永久提升，全队共享` : '暂无可升级天赋'}>
-              ⚡ 一键点最划算天赋
-              {nextTalent && <span>{nextTalent.def.currency === 'gems' ? '💎' : '🪙'}{nextTalent.cost}</span>}
-            </button> : <button className="talent-quick" disabled={!nextSkill} onClick={state.upgradeCheapestSkill}
-              title={nextSkill ? `升级 ${nextSkill.name} · 钻石升级，下次施放生效` : '钻石不足或全部技能已满级'}>
-              ⚡ 一键点最划算技能
-              {nextSkill && <span>💎{nextSkill.cost}</span>}
-            </button>}
+            </div> : tab === '天赋' ? <div className="flex items-center gap-1">
+              <button className="talent-quick" disabled={!nextTalent} onClick={state.upgradeCheapestTalent}
+                title={nextTalent ? `升级${nextTalent.def.name} · 永久提升，全队共享` : '暂无可升级天赋'}>
+                ⚡ 点最划算
+                {nextTalent && <span>{nextTalent.def.currency === 'gems' ? '💎' : '🪙'}{nextTalent.cost}</span>}
+              </button>
+              <button className="defense-pill" disabled={!nextTalent} onClick={state.upgradeAllAffordableTalents}
+                title="按最便宜优先一口气连升全部可负担的永久天赋">全升</button>
+            </div> : <div className="flex items-center gap-1">
+              <button className="talent-quick" disabled={!nextSkill} onClick={state.upgradeCheapestSkill}
+                title={nextSkill ? `升级 ${nextSkill.name} · 钻石升级，下次施放生效` : '钻石不足或全部技能已满级'}>
+                ⚡ 点最划算技能
+                {nextSkill && <span>💎{nextSkill.cost}</span>}
+              </button>
+              <button className="defense-pill" disabled={!nextSkill} onClick={state.upgradeAllAffordableSkills}
+                title="按最便宜优先一口气连升全部可负担的主动技能与英雄大招">全升</button>
+            </div>}
           </div>
 
           <div className={supplyShop ? 'card-list' : 'contents'}>

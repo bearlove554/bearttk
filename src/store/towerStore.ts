@@ -166,6 +166,8 @@ export interface TowerGameState extends Progress {
   autoSocketBestGems: (mode?: 'dps' | 'gold') => number;
   optimizeAllGems: (mode?: 'dps' | 'gold') => { combined: number; equipped: number };
   upgradeCheapestSkill: () => boolean;
+  upgradeAllAffordableSkills: () => number;
+  upgradeAllAffordableTalents: () => number;
   enterEndless: () => void;
   trialActive: boolean;
   trialTimeLeft: number;
@@ -1372,6 +1374,26 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!next) return false;
     state.upgradeSkill(next.id);
     return true;
+  },
+
+  upgradeAllAffordableSkills: () => {
+    let count = 0;
+    while (get().upgradeCheapestSkill()) count++;
+    if (count > 0) {
+      set({ toast: supplyToast(`⚡ 已一键连升技能共 +${count} 级！`) });
+      playSfx('level');
+    }
+    return count;
+  },
+
+  upgradeAllAffordableTalents: () => {
+    let count = 0;
+    while (get().upgradeCheapestTalent()) count++;
+    if (count > 0) {
+      set({ toast: supplyToast(`⭐ 已一键连升永久天赋共 +${count} 级！`) });
+      playSfx('level');
+    }
+    return count;
   },
 
   upgradeCheapestRelic: () => {
