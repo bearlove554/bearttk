@@ -68,3 +68,37 @@ export function getChapterClearProgress(
   }
   return { cleared, total, mastered: cleared >= total };
 }
+
+export interface StageWaveProgress {
+  waveNumber: number;
+  totalWaves: number;
+  wavesUntilBoss: number;
+  isBossWave: boolean;
+  label: string;
+}
+
+export function getStageWaveProgress(waveIndex: number, endlessWave = 0): StageWaveProgress {
+  if (endlessWave > 0) {
+    const waveNumber = Math.max(1, Math.floor(endlessWave));
+    const rem = waveNumber % BOSS_INTERVAL;
+    const isBossWave = rem === 0;
+    const wavesUntilBoss = isBossWave ? 0 : BOSS_INTERVAL - rem;
+    return {
+      waveNumber,
+      totalWaves: BOSS_INTERVAL,
+      wavesUntilBoss,
+      isBossWave,
+      label: isBossWave ? `💀 无尽第 ${waveNumber} 波 · 首领降临` : `无尽第 ${waveNumber} 波 · 距首领还差 ${wavesUntilBoss} 波`,
+    };
+  }
+  const waveNumber = Math.min(5, Math.max(1, Math.floor(waveIndex) + 1));
+  const isBossWave = waveNumber === 5;
+  const wavesUntilBoss = Math.max(0, 5 - waveNumber);
+  return {
+    waveNumber,
+    totalWaves: 5,
+    wavesUntilBoss,
+    isBossWave,
+    label: isBossWave ? '💀 第 5/5 波 · 章节首领降临' : `第 ${waveNumber}/5 波 · 距首领还差 ${wavesUntilBoss} 波`,
+  };
+}

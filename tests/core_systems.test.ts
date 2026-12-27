@@ -48,7 +48,7 @@ import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
-import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getChapterClearProgress, isEliteWave } from '../src/data/stages';
+import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
@@ -7271,5 +7271,26 @@ describe('Z128 live kill combo next-tier countdown', () => {
     assert.deepEqual(getNextComboTier(80), { currentBonus: 25, nextTarget: 100, killsNeeded: 20, nextBonus: 50 });
     assert.isNull(getNextComboTier(100));
     assert.isNull(getNextComboTier(250));
+  });
+});
+
+describe('Z129 stage wave progress & boss wave countdown', () => {
+  test('tracks campaign 1..5 boss countdown and endless every-5-waves boss countdown', () => {
+    const c1 = getStageWaveProgress(0, 0);
+    assert.equal(c1.waveNumber, 1);
+    assert.equal(c1.wavesUntilBoss, 4);
+    assert.isFalse(c1.isBossWave);
+
+    const cBoss = getStageWaveProgress(4, 0);
+    assert.isTrue(cBoss.isBossWave);
+    assert.equal(cBoss.wavesUntilBoss, 0);
+
+    const e3 = getStageWaveProgress(0, 3);
+    assert.equal(e3.wavesUntilBoss, 2);
+    assert.isFalse(e3.isBossWave);
+
+    const e5 = getStageWaveProgress(0, 5);
+    assert.isTrue(e5.isBossWave);
+    assert.equal(e5.wavesUntilBoss, 0);
   });
 });

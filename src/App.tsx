@@ -70,7 +70,7 @@ import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket'
 import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
-import { endlessWaveConfig, getChapterClearProgress } from '@/data/stages';
+import { endlessWaveConfig, getChapterClearProgress, getStageWaveProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
@@ -2295,7 +2295,8 @@ export default function App(): ReactElement {
           <div className="absolute right-2.5 top-2 z-30 flex flex-col items-end gap-1">
             {!inTrial && <>
             <button className="battle-map rounded border border-amber-200/40 bg-black/65 px-2 py-0.5 text-xs font-black text-amber-100" aria-haspopup="dialog" onClick={openMap}>🗺 {stageName} ▾</button>
-            <div className="flex items-center gap-2 rounded bg-black/50 px-2 py-0.5 text-[11px]">
+            <div className="flex items-center gap-2 rounded bg-black/50 px-2 py-0.5 text-[11px]"
+              title={getStageWaveProgress(state.waveIndex, state.endlessWave).label}>
               {endless && state.dailyMutator ? <button className="mutator-pill" aria-haspopup="dialog" onClick={openMap}
                 title={state.dailyMutator.description}>{endless.boss && '💀 '}{state.dailyMutator.icon} {state.dailyMutator.name}</button> : <div className="flex items-center gap-1">
                 {[0, 1, 2, 3, 4].map((idx) => (
