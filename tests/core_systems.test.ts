@@ -6,6 +6,7 @@ import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPass
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade } from '../src/data/accountScore';
 import { getCodexOverview } from '../src/data/codexOverview';
+import { getCosmeticCollectionProgress } from '../src/data/cosmetics';
 import { getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
@@ -7011,5 +7012,28 @@ describe('Z113 next weapon+relic resonance goal tracker', () => {
     );
     const allRelics = Object.fromEntries(RESONANCE_DEFS.map(r => [r.relicId, 1]));
     assert.isNull(getNextResonanceGoal(allWeapons, allRelics));
+  });
+});
+
+describe('Z114 cosmetic collection progress tracker', () => {
+  test('counts unlocked themes and wall skins from start to 100% endgame collection', () => {
+    const start = getCosmeticCollectionProgress(newGame());
+    assert.equal(start.themesUnlocked, 1);
+    assert.equal(start.skinsUnlocked, 1);
+    assert.equal(start.totalUnlocked, 2);
+    assert.isBelow(start.percent, 50);
+
+    const full = getCosmeticCollectionProgress({
+      ...newGame(),
+      highestStageIndex: 15,
+      wallLevel: 10,
+      bossKills: 10,
+      prestigeCount: 2,
+      bestEndlessWave: 10,
+      bestTrialDamage: 100_000,
+    });
+    assert.equal(full.themesUnlocked, full.themesTotal);
+    assert.equal(full.skinsUnlocked, full.skinsTotal);
+    assert.equal(full.percent, 100);
   });
 });

@@ -82,6 +82,7 @@ import { getDailyChecklist } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
+import { getCosmeticCollectionProgress } from '@/data/cosmetics';
 import { isWallSkinUnlocked, WALL_SKINS } from '@/data/wallSkins';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import CareerProfile from '@/components/CareerProfile';
@@ -1068,8 +1069,12 @@ function QuickGuide() {
 }
 
 function ThemeSelector({ state }: { state: TowerGameState }) {
+  const { themesUnlocked, themesTotal } = getCosmeticCollectionProgress(state);
   return <fieldset className="mb-3">
-    <legend className="mb-2 font-black hud-accent">🎨 战场氛围主题</legend>
+    <legend className="mb-2 flex w-full items-center justify-between gap-2 font-black hud-accent">
+      <span>🎨 战场氛围主题 <small className="font-mono text-[11px] text-slate-300">({themesUnlocked}/{themesTotal})</small></span>
+      {themesUnlocked > 1 && <button type="button" className="defense-pill" onClick={state.cycleTheme}>🔄 轮换 (C)</button>}
+    </legend>
     <div className="grid grid-cols-3 gap-1.5">
       {THEMES.map(theme => {
         const unlocked = isThemeUnlocked(theme, state);
@@ -1085,8 +1090,12 @@ function ThemeSelector({ state }: { state: TowerGameState }) {
 }
 
 function WallSkinSelector({ state }: { state: TowerGameState }) {
+  const { skinsUnlocked, skinsTotal } = getCosmeticCollectionProgress(state);
   return <fieldset className="mb-3 min-w-0">
-    <legend className="mb-2 font-black hud-accent">🏗️ 集装箱高楼涂装</legend>
+    <legend className="mb-2 flex w-full items-center justify-between gap-2 font-black hud-accent">
+      <span>🏗️ 集装箱高楼涂装 <small className="font-mono text-[11px] text-slate-300">({skinsUnlocked}/{skinsTotal})</small></span>
+      {skinsUnlocked > 1 && <button type="button" className="defense-pill" onClick={state.cycleWallSkin}>🔄 轮换 (V)</button>}
+    </legend>
     <div className="grid grid-cols-2 gap-1.5">
       {WALL_SKINS.map(skin => {
         const unlocked = isWallSkinUnlocked(skin, state);
