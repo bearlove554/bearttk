@@ -6618,3 +6618,11 @@ describe('Z90 boss slayer momentum passive', () => {
     assert.equal(computeBuildBreakdown(getState()).bossMomentumPct, 0);
   });
 });
+
+describe('Z91 battle report gem resonance highlight', () => {
+  test('formatBattleReport includes active elemental gem resonance name when all 5 heroes are socketed', () => {
+    for (const type of GEM_TYPES) getState().grantGem(type, 3, 1);
+    getState().optimizeAllGems('dps');
+    assert.include(formatBattleReport(getState()), '璀璨星环共振');
+  });
+});

@@ -10,6 +10,7 @@ import { SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef } from '@/data/formations';
 import { isLastStandActive } from '@/data/lastStand';
+import { bossMomentumBonusPct } from '@/data/bossMomentum';
 import { getStageWeather } from '@/data/weather';
 import {
   ACTIVE_SKILLS,
@@ -2053,8 +2054,13 @@ export default function App(): ReactElement {
           </div>}
           {(() => {
             const weather = getStageWeather(state.stageIndex, state.endlessWave, inTrial);
-            return weather.id !== 'clear' ? <div className="pointer-events-none absolute top-11 right-2 z-30 rounded-full border border-cyan-300/45 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-cyan-100" title={weather.description}>
-              {weather.icon} {weather.name}
+            const momentum = inTrial ? 0 : bossMomentumBonusPct(state.runBossKills);
+            return (weather.id !== 'clear' || momentum > 0) ? <div className="pointer-events-none absolute top-11 right-2 z-30 flex items-center gap-1">
+              {momentum > 0 && <span className="rounded-full border border-amber-300/60 bg-amber-950/90 px-2 py-0.5 text-[10px] font-black text-amber-200"
+                title={`本局已击杀 ${state.runBossKills} 只首领，全队最终伤害 +${momentum}%`}>👑 +{momentum}%</span>}
+              {weather.id !== 'clear' && <span className="rounded-full border border-cyan-300/45 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-cyan-100" title={weather.description}>
+                {weather.icon} {weather.name}
+              </span>}
             </div> : null;
           })()}
           {advisor && (toast || !state.bossCutIn) && <div key={toast?.expiresAt ?? notice?.expiresAt} className="advisor-toast pointer-events-none" role="status"
