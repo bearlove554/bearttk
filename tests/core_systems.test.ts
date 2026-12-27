@@ -6,6 +6,7 @@ import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP 
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
+import { getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { sortWeapons, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
@@ -5923,5 +5924,30 @@ describe('Z50 v4.0 full lifecycle end-to-end integration', () => {
     assert.isTrue(restored!.lowPowerMode);
     assert.equal(getGemResonance(restored!.equippedGems).tier, 2);
     assert.isTrue(restored!.chronicle.some(item => item.id === 'gem-ruby-4'));
+  });
+});
+
+describe('Z51 dynamic battlefield weather', () => {
+  test('cycles 4 weather states across campaign stages & endless waves, stays clear in DPS trial, and applies combat/cooldown bonuses', () => {
+    assert.lengthOf(WEATHER_DEFS, 4);
+    assert.equal(getStageWeather(0, 0, false).id, 'clear');
+    assert.equal(getStageWeather(1, 0, false).id, 'acid-rain');
+    assert.equal(getStageWeather(2, 0, false).id, 'thunderstorm');
+    assert.equal(getStageWeather(3, 0, false).id, 'frost-mist');
+    assert.equal(getStageWeather(1, 0, true).id, 'clear');
+    assert.equal(getStageWeather(0, 3, false).id, 'acid-rain');
+
+    const { talentLevels } = getState();
+    const clear = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'balanced', false, WEATHER_DEFS[0]);
+    const acid = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'balanced', false, WEATHER_DEFS[1]);
+    const frost = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'balanced', false, WEATHER_DEFS[3]);
+
+    assert.closeTo(acid.damage / clear.damage, 1.08, 1e-6);
+    assert.closeTo(frost.knockback / clear.knockback, 1.15, 1e-6);
+
+    setState({ stageIndex: 2, endlessWave: 0 });
+    const stormBreakdown = computeBuildBreakdown(getState());
+    assert.equal(stormBreakdown.weather.id, 'thunderstorm');
+    assert.closeTo(stormBreakdown.skillCooldownReduction, 0.1, 1e-6);
   });
 });

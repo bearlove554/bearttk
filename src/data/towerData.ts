@@ -2,6 +2,7 @@ import { achievementMultiplier } from '@/data/eventsAndAchievements';
 import { getFormationDef, type FormationId } from '@/data/formations';
 import { getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, type EquippedGems } from '@/data/gems';
 import { LAST_STAND_BONUS } from '@/data/lastStand';
+import type { WeatherDef } from '@/data/weather';
 import { medalCritPercent, type MedalId } from '@/data/medals';
 import type { DailyMutator } from '@/data/mutators';
 import { RELIC_STEP, type RelicLevels } from '@/data/relics';
@@ -221,12 +222,13 @@ const cooldownScale = (units?: SynergyUnits, mutator?: DailyMutator | null, spec
 export const heroBuffCooldown = (def: HeroActiveBuffDef, units?: SynergyUnits, mutator?: DailyMutator | null, specs?: HeroSpecs) =>
   def.cooldownSec * cooldownScale(units, mutator, specs);
 export const applySkillCooldownBonuses = (seconds: number, relics?: RelicLevels, chips: ChipId[] = [],
-  units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs) =>
+  units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs, weather?: WeatherDef) =>
   seconds * (100 - (relics?.tome ?? 0) * RELIC_STEP.cooldown) / 100
-  * (1 - chipBonuses(chips).cooldown) * (1 - synergyBonuses(units).cooldown) * cooldownScale(units, mutator, specs);
+  * (1 - chipBonuses(chips).cooldown) * (1 - synergyBonuses(units).cooldown) * cooldownScale(units, mutator, specs)
+  * (weather?.cooldownScale ?? 1);
 export const skillCooldown = (def: ActiveSkillDef, level: number, relics?: RelicLevels, chips: ChipId[] = [],
-  units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs) =>
-  applySkillCooldownBonuses(Math.round(def.cooldownSec * (1 - (level - 1) * 0.04) * 10) / 10, relics, chips, units, mutator, specs);
+  units?: SynergyUnits, mutator: DailyMutator | null = null, specs?: HeroSpecs, weather?: WeatherDef) =>
+  applySkillCooldownBonuses(Math.round(def.cooldownSec * (1 - (level - 1) * 0.04) * 10) / 10, relics, chips, units, mutator, specs, weather);
 export const buffDuration = (def: HeroActiveBuffDef, level: number) =>
   def.durationSec + level - 1 + runeEffects(def.id, level).durationBonus;
 
@@ -261,7 +263,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
   equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
   prestigeMedals = 0, heroSpecs?: HeroSpecs, claimedMedals: readonly MedalId[] = [], claimedWeaponCodexTiers: readonly number[] = [],
-  equippedGems?: EquippedGems, formationId?: FormationId, lastStand = false) {
+  equippedGems?: EquippedGems, formationId?: FormationId, lastStand = false, weather?: WeatherDef) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const form = getFormationDef(formationId);
@@ -284,6 +286,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     formation: form.damageMult,
     gemResonance: gemRes.damageMult,
     lastStand: lastStand ? LAST_STAND_BONUS.damageMult : 1,
+    weather: weather?.damageMult ?? 1,
   };
   return {
     heroSpecs,
@@ -296,7 +299,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
       * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1)
       * form.rateMult * (lastStand ? LAST_STAND_BONUS.rateMult : 1),
     knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback)
-      * form.knockbackMult * (lastStand ? LAST_STAND_BONUS.knockbackMult : 1),
+      * form.knockbackMult * (lastStand ? LAST_STAND_BONUS.knockbackMult : 1) * (weather?.knockbackMult ?? 1),
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
       + weaponCodexCritPercent(claimedWeaponCodexTiers) / 100 + form.critChanceBonus + gemRes.critChanceBonus
       + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0) + (laosi?.runes?.critBonus ?? 0),

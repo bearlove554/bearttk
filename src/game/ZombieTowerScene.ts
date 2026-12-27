@@ -30,6 +30,7 @@ import { applyStatusDamage, synergyBonuses } from '@/data/synergies';
 import { chipBonuses } from '@/data/tacticalChips';
 import { selectTargetZombie } from '@/data/targeting';
 import { isLastStandActive } from '@/data/lastStand';
+import { getStageWeather } from '@/data/weather';
 import { clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { WEAPON_RARITIES, type Weapon } from '@/data/weapons';
 import { SupplyDrop } from './SupplyDrop';
@@ -1474,7 +1475,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now,
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
       state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId,
-      isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive));
+      isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive),
+      getStageWeather(state.stageIndex, state.endlessWave, state.trialActive));
 
     if (state.facilityLevels.sentryTurret) this.fireTurret(primaryTarget, roofY, dt, state.facilityLevels.sentryTurret, stats);
     const golden = state.activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
@@ -2229,7 +2231,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     const { knockback, critChance, critDamage } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, state.getCombatTime(),
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
       state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId,
-      isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive));
+      isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive),
+      getStageWeather(state.stageIndex, state.endlessWave, state.trialActive));
     playSfx(skillId);
 
     if (skillId === 'missile') {

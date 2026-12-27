@@ -10,6 +10,7 @@ import { SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef } from '@/data/formations';
 import { isLastStandActive } from '@/data/lastStand';
+import { getStageWeather } from '@/data/weather';
 import {
   ACTIVE_SKILLS,
   buffDuration,
@@ -1846,6 +1847,12 @@ export default function App(): ReactElement {
           {isLastStandActive(state.breachHp, state.breachMaxHp, inTrial) && <div className="pointer-events-none absolute top-11 left-2 z-30 rounded-full border border-rose-400/70 bg-rose-950/90 px-2 py-0.5 text-[10px] font-black text-rose-200" role="status">
             🔥 破釜沉舟 · 伤+25% 速+15%
           </div>}
+          {(() => {
+            const weather = getStageWeather(state.stageIndex, state.endlessWave, inTrial);
+            return weather.id !== 'clear' ? <div className="pointer-events-none absolute top-11 right-2 z-30 rounded-full border border-cyan-300/45 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-cyan-100" title={weather.description}>
+              {weather.icon} {weather.name}
+            </div> : null;
+          })()}
           {advisor && (toast || !state.bossCutIn) && <div key={toast?.expiresAt ?? notice?.expiresAt} className="advisor-toast pointer-events-none" role="status"
             style={{ top: bossHud ? 117 : 72 }} data-supply={advisor.portrait.startsWith('whale')}>
             <img src={`${import.meta.env.BASE_URL}assets/ash/advisor/${advisor.portrait}.png`} alt="" />

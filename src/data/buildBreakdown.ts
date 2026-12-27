@@ -2,6 +2,7 @@ import type { Progress } from '@/engine/save';
 import { getFormationDef } from './formations';
 import { getGemResonance, getGlobalGemGoldBonus } from './gems';
 import { isLastStandActive } from './lastStand';
+import { getStageWeather } from './weather';
 import type { DailyMutator } from './mutators';
 import { RELIC_STEP } from './relics';
 import { getActiveResonances } from './resonances';
@@ -21,6 +22,7 @@ type BuildState = Pick<Progress, 'talentLevels' | 'claimedAchievements' | 'relic
   trialActive?: boolean;
   breachHp?: number;
   breachMaxHp?: number;
+  stageIndex?: number;
 };
 
 export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
@@ -28,9 +30,10 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
     claimedMasteryTiers, prestigeMedals, heroSpecs, skillLevels } = state;
   const mutator = state.endlessWave && !state.trialActive ? state.dailyMutator ?? null : null;
   const lastStand = isLastStandActive(state.breachHp ?? 0, state.breachMaxHp ?? 0, state.trialActive);
+  const weather = getStageWeather(state.stageIndex ?? 0, state.endlessWave, state.trialActive);
   const stats = combatStats(talentLevels, activeBuffs, claimedAchievements, now, relicLevels, activeChips, units,
     equippedWeapons, mutator, claimedMasteryTiers, prestigeMedals, heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers,
-    state.equippedGems, state.formationId, lastStand);
+    state.equippedGems, state.formationId, lastStand, weather);
   const formation = getFormationDef(state.formationId);
   const chips = chipBonuses(activeChips);
   const combo = !state.trialActive && (state.comboExpiresAt ?? 0) > now ? comboBonus(state.comboCount ?? 0) : 0;
@@ -48,11 +51,11 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
     fireRateMultiplier: stats.rate,
     critChance: Math.min(1, stats.critChance),
     critDamage: stats.critDamage,
-    skillCooldownReduction: 1 - applySkillCooldownBonuses(1, relicLevels, activeChips, units, mutator, heroSpecs),
+    skillCooldownReduction: 1 - applySkillCooldownBonuses(1, relicLevels, activeChips, units, mutator, heroSpecs, weather),
     cooldowns: ACTIVE_SKILLS.map(skill => ({ name: skill.name,
-      seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs) })),
+      seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs, weather) })),
     goldDropMultiplier, gemGoldBonus, combo, doubled,
     bossDamageBonus: (1 + relicLevels.star * RELIC_STEP.eliteDamage / 100) * (1 + chips.bossDamage) - 1,
-    resonances, synergies, mutator, formation, gemResonance, lastStand,
+    resonances, synergies, mutator, formation, gemResonance, lastStand, weather,
   };
 }
