@@ -1,6 +1,7 @@
 import type { HeroId } from './towerData';
 
 export const WEAPON_CAPACITY = 24;
+export const MAX_WEAPON_ENHANCE = 10;
 export const FORGE_COST = 12;
 export const REFORGE_SHARD_COST = 1;
 export const REFORGE_GEM_COST = 8;
@@ -32,21 +33,36 @@ const affixDefs = {
 };
 type AffixKey = keyof typeof affixDefs;
 export type WeaponAffix = { type: AffixKey; value: number };
-export interface Weapon {
+export interface WeaponItem {
   id: string;
   heroId: HeroId;
   name: string;
   rarity: WeaponRarity;
   rollProgress?: number;
+  enhanceLevel?: number;
   affixes: WeaponAffix[];
 }
+export type Weapon = WeaponItem;
 export type EquippedWeapons = Partial<Record<HeroId, Weapon>>;
 export interface Armory {
   equippedWeapons: EquippedWeapons;
   weaponInventory: Weapon[];
 }
 
-export const formatAffix = ({ type, value }: WeaponAffix) => `${affixDefs[type].label} +${value}%`;
+const enhanceRates = { common: 1, rare: 1.5, epic: 2.25, legendary: 3 };
+
+export function weaponEnhanceCost({ rarity, enhanceLevel = 0 }: Weapon) {
+  return Math.round(120 * enhanceRates[rarity] * 1.45 ** enhanceLevel);
+}
+
+export function getEnhancedAffixValue(affix: WeaponAffix, enhanceLevel = 0) {
+  return affix.value * (10 + Math.max(0, Math.min(MAX_WEAPON_ENHANCE, enhanceLevel))) / 10;
+}
+
+export const formatAffix = (affix: WeaponAffix, enhanceLevel = 0) =>
+  `${affixDefs[affix.type].label} +${getEnhancedAffixValue(affix, enhanceLevel)}%`;
+
+export const weaponLabel = ({ name, enhanceLevel }: Weapon) => enhanceLevel ? `${name} +${enhanceLevel}` : name;
 
 interface RollOptions {
   stageIndex?: number;
@@ -88,11 +104,15 @@ export function reforgeWeaponAffixes(weapon: Weapon, rng = Math.random): Weapon 
 }
 
 export function weaponPowerScore(weapon: Weapon) {
-  return Math.round(weapon.affixes.reduce((score, { type, value }) => score + 100 * value / affixDefs[type].base, 0));
+  return Math.round(weapon.affixes.reduce((score, affix) =>
+    score + 100 * getEnhancedAffixValue(affix, weapon.enhanceLevel) / affixDefs[affix.type].base, 0));
 }
 
-export function salvageValue({ rarity }: Weapon) {
-  return { gold: WEAPON_RARITIES[rarity].gold, shards: rarity === 'epic' || rarity === 'legendary' ? 1 : 0 };
+export function salvageValue(weapon: Weapon) {
+  const { rarity, enhanceLevel = 0 } = weapon;
+  let invested = 0;
+  for (let level = 0; level < enhanceLevel; level++) invested += weaponEnhanceCost({ ...weapon, enhanceLevel: level });
+  return { gold: WEAPON_RARITIES[rarity].gold + Math.floor(invested / 2), shards: rarity === 'epic' || rarity === 'legendary' ? 1 : 0 };
 }
 
 export function aggregateWeaponBonuses(equippedWeapons: EquippedWeapons = {}) {
@@ -101,9 +121,10 @@ export function aggregateWeaponBonuses(equippedWeapons: EquippedWeapons = {}) {
   for (const weapon of Object.values(equippedWeapons)) {
     if (!weapon) continue;
     const bonuses: Partial<Record<AffixKey, number>> = {};
-    for (const { type, value } of weapon.affixes) {
-      if (type === 'goldPct') goldPct += value;
-      else bonuses[type] = value;
+    for (const affix of weapon.affixes) {
+      const value = getEnhancedAffixValue(affix, weapon.enhanceLevel);
+      if (affix.type === 'goldPct') goldPct += value;
+      else bonuses[affix.type] = value;
     }
     perHero[weapon.heroId] = bonuses;
   }
@@ -146,8 +167,9 @@ export function salvageUnusedWeapons(weapons: Weapon[]) {
 
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
-  const { id, heroId, name, rarity, rollProgress, affixes } = item as Weapon;
+  const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, affixes } = item as Weapon;
   return typeof id === 'string' && id.length > 0 && heroes.includes(heroId) && rarities.includes(rarity)
+    && Number.isInteger(enhanceLevel) && enhanceLevel >= 0 && enhanceLevel <= MAX_WEAPON_ENHANCE
     && (rollProgress === undefined || (Number.isFinite(rollProgress) && rollProgress >= 0 && rollProgress <= 1))
     && name === names[heroId][rarities.indexOf(rarity)] && Array.isArray(affixes)
     && affixes.length === WEAPON_RARITIES[rarity].count

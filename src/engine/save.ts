@@ -1,4 +1,5 @@
 import { BOUNTIES, freshBounties } from '@/data/bounties';
+import { BESTIARY, type MobId } from '@/data/bestiary';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
 import { BGM_MODES, type BgmTrackMode } from '@/engine/bgm';
 import { getUnlockedTitles, type CommanderTitleId } from '@/data/careerProfile';
@@ -51,6 +52,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   bossDefeatCounts: Record<BossId, number>;
   encounteredBosses: BossId[];
   claimedBossCodex: BossId[];
+  encounteredMobs: MobId[];
+  claimedBestiaryIds: MobId[];
   totalKills: number;
   bossKills: number;
   eliteKills: number;
@@ -130,6 +133,14 @@ function normalizeRun(saved: Partial<Progress>) {
   };
 }
 
+function normalizeBestiary(saved: Partial<Progress>) {
+  const seen = saved.encounteredMobs ?? (integer(saved.totalKills, 0) > 0 ? ['walker'] : []);
+  const encounteredMobs = BESTIARY.map(mob => mob.id).filter(id => Array.isArray(seen) && seen.includes(id));
+  const claimedBestiaryIds = encounteredMobs.filter(id =>
+    Array.isArray(saved.claimedBestiaryIds) && saved.claimedBestiaryIds.includes(id));
+  return { encounteredMobs, claimedBestiaryIds };
+}
+
 function normalizeArmory(saved: Partial<Progress>) {
   const bossDefeatCounts = levels(BOSS_DEFS, saved.bossDefeatCounts, 0, Number.MAX_SAFE_INTEGER);
   const ids = BOSS_DEFS.map(boss => boss.id);
@@ -205,6 +216,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
   return {
     heroSpecs,
     ...normalizeArmory(saved),
+    ...normalizeBestiary(saved),
     ...normalizeRun(saved),
     ...normalizeBounties(saved, bountyDate),
     dailyMarketDate: marketDate,
@@ -273,6 +285,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     facilityLevels: state.facilityLevels,
     relicLevels: state.relicLevels, relicShards: state.relicShards, bossDefeatCounts: state.bossDefeatCounts,
     encounteredBosses: state.encounteredBosses, claimedBossCodex: state.claimedBossCodex,
+    encounteredMobs: state.encounteredMobs, claimedBestiaryIds: state.claimedBestiaryIds,
     advisorEnabled: state.advisorEnabled, endlessUnlocked: state.endlessUnlocked,
     endlessWave: state.endlessWave, bestEndlessWave: state.bestEndlessWave,
     bestTrialDamage: state.bestTrialDamage, claimedTrialMilestones: state.claimedTrialMilestones,
@@ -299,7 +312,7 @@ export function importGame(json: string): Progress | null {
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
-      ...normalizeArmory({}), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
+      ...normalizeArmory({}), ...normalizeBestiary(input), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
     const dailyBountyDate = supplyDate(saved.dailyBountyDate);
     if (!dailyBountyDate || Object.keys(saved.dailyBountyProgress ?? {}).length !== BOUNTIES.length) return null;
     const marketDate = supplyDate(saved.dailyMarketDate);

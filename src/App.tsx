@@ -34,13 +34,14 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBossCodex, chestGold, comboBonus, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, chestGold, comboBonus, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  formatAffix, salvageValue, weaponPowerScore, type Weapon,
+  MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponLabel, weaponPowerScore, type Weapon,
 } from '@/data/weapons';
 import { exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
@@ -338,12 +339,18 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
   </dialog>;
 }
 
+function WeaponName({ weapon }: { weapon: Weapon }) {
+  return <span>{weapon.name}{!!weapon.enhanceLevel && <strong className="weapon-level">+{weapon.enhanceLevel}</strong>}</span>;
+}
+
 function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState; weapon: Weapon; equipped?: boolean }) {
   const rarity = WEAPON_RARITIES[weapon.rarity];
   const current = state.equippedWeapons[weapon.heroId];
   const score = weaponPowerScore(weapon);
   const difference = current ? score - weaponPowerScore(current) : 0;
   const { gold, shards } = salvageValue(weapon);
+  const cost = weaponEnhanceCost(weapon);
+  const maxed = (weapon.enhanceLevel ?? 0) >= MAX_WEAPON_ENHANCE;
   const useShard = state.relicShards >= REFORGE_SHARD_COST;
   const price = useShard ? `${REFORGE_SHARD_COST}碎片` : `${REFORGE_GEM_COST}💎`;
   return <article className="weapon-card" style={{ borderLeftColor: rarity.color }}>
@@ -351,7 +358,7 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
     <div className="min-w-0 flex-1">
       <h3 className="flex flex-wrap items-center gap-x-1.5 font-black" style={{ color: rarity.color }}>
         <span className="weapon-grade">{rarity.label}</span>
-        {weapon.name}
+        <WeaponName weapon={weapon} />
         <span className="text-[11px] text-slate-300">{heroNames[weapon.heroId]}</span>
       </h3>
       <div className="my-1 flex items-center gap-2 text-[11px] font-bold">
@@ -361,21 +368,27 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
             {difference > 0 ? `▲ ${difference}` : difference < 0 ? `▼ ${-difference}` : '同分'}
           </span>}
       </div>
-      <div className="weapon-affixes">{weapon.affixes.map(affix => <span key={affix.type}>{formatAffix(affix)}</span>)}</div>
+      <div className="weapon-affixes">{weapon.affixes.map(affix => <span key={affix.type}>{formatAffix(affix, weapon.enhanceLevel)}</span>)}</div>
     </div>
     {!equipped && <div className="weapon-actions">
-      <button className="purchase" aria-label={`装备 ${weapon.name} · ${heroNames[weapon.heroId]}`}
+      <button className="purchase" aria-label={`装备 ${weaponLabel(weapon)} · ${heroNames[weapon.heroId]}`}
         onClick={() => state.equipWeapon(weapon.id)}>装备</button>
       <button className="weapon-salvage" onClick={() => state.salvageWeapon(weapon.id)}
-        aria-label={`分解 ${weapon.name} · ${gold} 金币${shards ? ` · ${shards} 碎片` : ''}`}>
+        aria-label={`分解 ${weaponLabel(weapon)} · ${gold} 金币${shards ? ` · ${shards} 碎片` : ''}`}>
         分解 <span>🪙{gold}{shards > 0 && ` ◆${shards}`}</span>
       </button>
     </div>}
-    {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < REFORGE_GEM_COST}
-      aria-label={`重铸 ${weapon.name} · ${price}`} title="重铸随机刷新词缀，评分可能升降"
-      onClick={() => state.reforgeWeapon(weapon.id, useShard ? 'shard' : 'gem')}>
-      重铸 <span>🔄 {price}</span>
-    </button>}
+    {(equipped || weapon.rarity !== 'common') && <div className="weapon-smith">
+      {equipped && <button className="weapon-enhance" disabled={maxed || state.gold < cost}
+        title="每级提升原始词缀的 10%，分解返还一半强化金币" onClick={() => state.enhanceWeapon(weapon.id)}>
+        🔨 {maxed ? '强化已满' : `强化 (${cost}金)`}
+      </button>}
+      {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < REFORGE_GEM_COST}
+        aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title="重铸保留强化等级，随机刷新词缀，评分可能升降"
+        onClick={() => state.reforgeWeapon(weapon.id, useShard ? 'shard' : 'gem')}>
+        重铸 🔄 {price}
+      </button>}
+    </div>}
   </article>;
 }
 
@@ -424,14 +437,14 @@ function WeaponArmory({ state, hero, selectHero }: {
         const weapon = equippedWeapons[heroId];
         const rarity = weapon && WEAPON_RARITIES[weapon.rarity];
         return <button key={heroId} aria-pressed={hero === heroId} onClick={() => selectHero(heroId)}
-          aria-label={`${heroNames[heroId]} · ${weapon?.name ?? '未装备'}${upgrades.has(heroId) ? ' · 可提升' : ''} · ${relicName} · ${name}${enabled ? '已激活' : '未激活'}`}>
+          aria-label={`${heroNames[heroId]} · ${weapon ? weaponLabel(weapon) : '未装备'}${upgrades.has(heroId) ? ' · 可提升' : ''} · ${relicName} · ${name}${enabled ? '已激活' : '未激活'}`}>
           <span className="flex items-center gap-0.5">
             <img src={heroPortrait(heroId)} alt="" style={{ outline: rarity && `1px solid ${rarity.color}` }} />
             <img src={`${import.meta.env.BASE_URL}assets/ash/relics/relic_${relicId}.png`} alt={relicName} />
           </span>
           <span>{heroNames[heroId]}</span>
           <span className="resonance-pill" data-active={enabled} title={`${relicName} · ${def.description}`}>{name}</span>
-          <small style={{ color: rarity?.color }}>{weapon ? weapon.name : '未装备武器'}</small>
+          <small style={{ color: rarity?.color }}>{weapon ? <WeaponName weapon={weapon} /> : '未装备武器'}</small>
           {weapon && <small style={{ color: rarity?.color }}>评分 {weaponPowerScore(weapon)}</small>}
           {upgrades.has(heroId) && <b>↑</b>}
         </button>;
@@ -804,8 +817,17 @@ function BossCutIn({ chapter }: { chapter: number }) {
   </div>;
 }
 
-function BossCodex({ state }: { state: TowerGameState }) {
-  return <div className="mt-3 space-y-3 overflow-y-auto overscroll-contain">
+function EnemyCodex({ state }: { state: TowerGameState }) {
+  const dossiers = useRef<HTMLElement>(null);
+  const ready = state.encounteredMobs.length - state.claimedBestiaryIds.length;
+  return <div className="mt-3 min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+    <div className="flex items-center justify-between gap-1 text-xs font-bold text-amber-100">
+      <h3>章节首领</h3>
+      <button className="rounded-lg border border-cyan-100/25 bg-cyan-950/50 px-2 py-2 text-cyan-100"
+        onClick={() => dossiers.current?.scrollIntoView({ block: 'start' })}>
+        🧟 敌怪档案{ready > 0 && <span className="text-amber-200"> · {ready} 份可领</span>} ↓
+      </button>
+    </div>
     {BOSS_DEFS.map(({ id, name, subtitle, lore, escorts }, index) => {
       const ability = getBossAbility(index);
       const count = state.bossDefeatCounts[id];
@@ -841,6 +863,26 @@ function BossCodex({ state }: { state: TowerGameState }) {
         </div>
       </article>;
     })}
+    <section ref={dossiers} aria-label="末日敌怪图鉴">
+      <h3 className="mb-2 flex items-center justify-between text-sm font-black text-amber-100">
+        🧟 末日敌怪图鉴 <span className="text-xs text-cyan-200">已遭遇 {state.encounteredMobs.length}/{BESTIARY.length}</span>
+      </h3>
+      <div className="grid grid-cols-2 gap-2">
+        {BESTIARY.map(({ id, name, role, sprite, tip }) => {
+          const seen = state.encounteredMobs.includes(id);
+          const claimed = state.claimedBestiaryIds.includes(id);
+          const reward = claimed ? '✓ 档案已领取' : seen ? `领取 +${BESTIARY_REWARD} 💎` : '未遭遇';
+          return <article key={id} className="mob-dossier" data-seen={seen} data-golden={id === 'golden'}>
+            <div className="mob-portrait" aria-hidden="true" style={{ backgroundImage: `url(${import.meta.env.BASE_URL}${sprite})` }} />
+            <h4 className="font-black text-amber-50">{name}</h4>
+            <span className="text-[11px] font-bold text-cyan-200">{role}</span>
+            <p className="flex-1 text-left leading-relaxed text-slate-300">{tip}</p>
+            <button className="reward-label w-full" disabled={!canClaimBestiary(state, id)} aria-label={`${name} · ${reward}`}
+              onClick={() => { if (state.claimBestiary(id)) playSfx('coin'); }}>{reward}</button>
+          </article>;
+        })}
+      </div>
+    </section>
   </div>;
 }
 
@@ -884,7 +926,7 @@ function DailyBounties({ state }: { state: TowerGameState }) {
   </div>;
 }
 
-const activityPages = ['7日补给', '每日悬赏', '永久成就', '首领图鉴', '收藏大师'] as const;
+const activityPages = ['7日补给', '每日悬赏', '永久成就', '图鉴百科', '收藏大师'] as const;
 
 function Armory({ state, today }: { state: TowerGameState; today: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -896,17 +938,17 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
     return { def, progress, claimed, ready: !claimed && progress >= def.target };
   });
   const achievementReady = achievements.some((item) => item.ready);
-  const codexReady = BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id));
+  const codexReady = BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id)) || BESTIARY.some(({ id }) => canClaimBestiary(state, id));
   const bountyReady = canClaimBountyChest(state) || BOUNTIES.some(({ id }) => canClaimBounty(state, id));
   const mastery = getCollectionMastery(state);
   const readyPages = {
-    '7日补给': supplyReady, '每日悬赏': bountyReady, '永久成就': achievementReady, '首领图鉴': codexReady,
+    '7日补给': supplyReady, '每日悬赏': bountyReady, '永久成就': achievementReady, '图鉴百科': codexReady,
     '收藏大师': mastery.tiers.some(tier => tier.claimable),
   };
   const bonus = Math.round((achievementMultiplier(state.claimedAchievements) - 1) * 100);
   return <>
     <button className="armory-badge" aria-haspopup="dialog" onClick={() => {
-      setPage(codexReady ? '首领图鉴' : activityPages.find(name => readyPages[name]) ?? '7日补给');
+      setPage(codexReady ? '图鉴百科' : activityPages.find(name => readyPages[name]) ?? '7日补给');
       dialog.current?.showModal();
     }}>
       <img src={`${import.meta.env.BASE_URL}assets/icons/event_gift.png`} alt="" className="size-8 [image-rendering:pixelated]" /> 军备活动
@@ -929,7 +971,7 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
           </button>)}
         </div>
         {page === '每日悬赏' && <DailyBounties state={state} />}
-        {page === '首领图鉴' && <BossCodex state={state} />}
+        {page === '图鉴百科' && <EnemyCodex state={state} />}
         {page === '收藏大师' && <section className="min-h-0 space-y-3 overflow-y-auto overscroll-contain pt-3 tabular-nums" aria-label="图鉴收藏大师">
           <div className="rounded-xl border border-cyan-200/25 bg-gradient-to-br from-cyan-900/50 to-slate-950/70 p-3">
             <div className="flex items-baseline justify-between">
@@ -1704,9 +1746,9 @@ export default function App(): ReactElement {
                     {u.unlocked ? <>{quote.levels > 1 && <small className="block">+{quote.levels} 级</small>}🪙 {formatNum(cost)}</> : `解锁 ${formatNum(def.unlockCost)}`}
                   </button>
                   {u.unlocked && weapon && <button className="weapon-shortcut" style={{ color: WEAPON_RARITIES[weapon.rarity].color }}
-                    aria-label={`${heroNames[def.heroId]} · ${weapon.name} · 打开武器库`}
+                    aria-label={`${heroNames[def.heroId]} · ${weaponLabel(weapon)} · 打开武器库`}
                     onClick={() => { setWeaponHero(def.heroId); setShopPage(shopPages[0]); setTab('商店'); }}>
-                    <span>⚔️ {WEAPON_RARITIES[weapon.rarity].label}·{weapon.name}</span>
+                    <span>⚔️ {WEAPON_RARITIES[weapon.rarity].label}·<WeaponName weapon={weapon} /></span>
                     <span>{hasWeaponUpgrade(state, def.heroId) ? '↑ 可提升' : '武器库'} ›</span>
                   </button>}
                   <div className="relative grid w-full grid-cols-3 gap-1">

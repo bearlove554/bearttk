@@ -7,7 +7,7 @@ import { activeSpec, SPECIALIZATIONS } from '@/data/specializations';
 import { SYNERGIES } from '@/data/synergies';
 import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
-import { formatAffix } from '@/data/weapons';
+import { formatAffix, weaponLabel } from '@/data/weapons';
 import type { TowerGameState } from '@/store/towerStore';
 
 const mult = (value: number) => `×${value.toFixed(2)}`;
@@ -64,7 +64,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
         const spec = SPECIALIZATIONS[heroId].find(item => item.id === activeSpec(state.units, state.heroSpecs, id));
         return <div key={id}>
           <b className="text-teal-200">{name} · Lv.{state.units[id].level}</b>
-          <div>{weapon ? `${weapon.name} · ${weapon.affixes.map(formatAffix).join(' / ')}` : '未装备专属武器'}</div>
+          <div>{weapon ? `${weaponLabel(weapon)} · ${weapon.affixes.map(affix => formatAffix(affix, weapon.enhanceLevel)).join(' / ')}` : '未装备专属武器'}</div>
           {spec && <div>{spec.name} · {spec.description}</div>}
           {UNIT_TRAITS[id].filter(trait => trait.level <= state.units[id].level).map(trait =>
             <div key={trait.level}>{trait.name} · {trait.description}</div>)}

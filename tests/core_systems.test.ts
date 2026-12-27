@@ -2,6 +2,7 @@ import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
+import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
 import { resolveBgmTrack, stopBgm, syncBgm } from '../src/engine/bgm';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
@@ -27,6 +28,7 @@ import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../s
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue,
+  MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
@@ -951,6 +953,68 @@ describe('exclusive weapons', () => {
   const item = (id: string, minRarity: WeaponRarity, heroId: Weapon['heroId'] = 'laosi') =>
     ({ ...rollWeapon({ minRarity, heroId, rng: () => 0 }), id });
 
+  test('enhances a legacy weapon through +10, paying and saving each step without compounding rolls', () => {
+    const rifle: Weapon = { ...item('old', 'legendary'), affixes: [
+      { type: 'atkPct', value: 20 }, { type: 'fireRatePct', value: 16 }, { type: 'goldPct', value: 7 },
+    ] };
+    delete rifle.enhanceLevel;
+    const initial = { ...newGame(), gold: 100000, equippedWeapons: { laosi: rifle } };
+    assert.deepEqual(importGame(exportGame(initial)), initial);
+    setState(initial);
+    const baseline = getState().getTotalDps();
+    const sound = vi.spyOn(sfx, 'playSfx');
+    assert.equal(MAX_WEAPON_ENHANCE, 10);
+    assert.equal(weaponEnhanceCost(rifle), weaponEnhanceCost({ ...rifle, enhanceLevel: 0 }));
+    assert.equal(getEnhancedAffixValue(rifle.affixes[0]), 20);
+    assert.equal(formatAffix(rifle.affixes[2], 1), '全队金币 +7.7%');
+    let spent = 0;
+    for (let level = 1; level <= MAX_WEAPON_ENHANCE; level++) {
+      const before = getState().equippedWeapons.laosi!;
+      const cost = weaponEnhanceCost(before);
+      spent += cost;
+      assert.isTrue(getState().enhanceWeapon(rifle.id));
+      const saved = loadGame();
+      const upgraded = saved.equippedWeapons.laosi!;
+      assert.deepEqual(upgraded, { ...rifle, enhanceLevel: level });
+      assert.equal(saved.gold, initial.gold - spent);
+      assert.isAbove(weaponEnhanceCost(upgraded), cost);
+      assert.isAbove(weaponPowerScore(upgraded), weaponPowerScore(before));
+      assert.equal(getEnhancedAffixValue(rifle.affixes[0], level), 20 + level * 2);
+      assert.equal(getState().toast?.message, `🔨 武器强化成功！+${level}`);
+    }
+    const maxed = getState();
+    assert.isFalse(maxed.enhanceWeapon(rifle.id));
+    assert.strictEqual(getState(), maxed);
+    assert.deepEqual(sound.mock.calls, Array.from({ length: 10 }, () => ['anvil']));
+    assert.deepEqual(aggregateWeaponBonuses(maxed.equippedWeapons), { perHero: { laosi: { atkPct: 40, fireRatePct: 32 } }, goldPct: 14 });
+    assert.isAbove(maxed.getTotalDps(), baseline);
+    assert.isTrue(maxed.reforgeWeapon(rifle.id, 'gem'));
+    const reforged = loadGame().equippedWeapons.laosi!;
+    assert.equal(reforged.enhanceLevel, 10);
+    assert.deepEqual(salvageValue(reforged), { gold: salvageValue(rifle).gold + Math.floor(spent / 2), shards: 1 });
+  });
+
+  test('rarity scales costs; insufficient gold, unknown ids and out-of-range saves are rejected', () => {
+    const costs = (['common', 'rare', 'epic', 'legendary'] as const).map(rarity => weaponEnhanceCost(item('cost', rarity)));
+    assert.equal(costs[0], 120);
+    assert.isTrue(costs.every((cost, index) => !index || cost > costs[index - 1]));
+    const gun = item('spare', 'common');
+    setState({ gold: costs[0] - 1, weaponInventory: [gun] });
+    const before = getState();
+    assert.isFalse(before.enhanceWeapon(gun.id));
+    assert.isFalse(before.enhanceWeapon('missing'));
+    assert.strictEqual(getState(), before);
+    setState({ gold: costs[0] });
+    assert.isTrue(before.enhanceWeapon(gun.id));
+    assert.equal(loadGame().weaponInventory[0].enhanceLevel, 1);
+    assert.equal(getState().gold, 0);
+    assert.isTrue(before.salvageWeapon(gun.id));
+    assert.equal(getState().gold, salvageValue(gun).gold + 60);
+    for (const enhanceLevel of [-1, 2.5, 11]) {
+      assert.isNull(importGame(exportGame({ ...newGame(), weaponInventory: [{ ...gun, enhanceLevel }] })));
+    }
+  });
+
   test.each([
     ['common', 0, 1], ['rare', 0.7, 2], ['epic', 0.93, 2], ['legendary', 0.99, 3],
   ] as const)('%s has the right number of distinct affixes and respects rarity floors', (rarity, roll, count) => {
@@ -1205,6 +1269,49 @@ describe('exclusive weapons', () => {
     assert.isNull(importGame(exportGame({ ...progress, weaponInventory: [weapon] })));
     assert.isNull(importGame(exportGame({ ...progress, equippedWeapons: { laopeng: weapon } })));
     assert.isNull(importGame(exportGame({ ...progress, weaponInventory: [{ ...weapon, id: 'bad', affixes: [] }] })));
+  });
+});
+
+describe('zombie field dossiers', () => {
+  test('scene spawns distinguish the golden raider from a runner and pay once per archetype', () => {
+    const scene = new ZombieTowerScene();
+    const graphic = Object.fromEntries(['setName', 'setFlipX', 'setOrigin', 'setDisplaySize', 'setDepth', 'play', 'setTint']
+      .map(method => [method, vi.fn().mockReturnThis()]));
+    Object.assign(scene, { add: { sprite: () => graphic, graphics: () => graphic, text: () => graphic } });
+    const { gems, claimBestiary, encounterMob } = getState();
+    assert.equal(BESTIARY_REWARD, 3);
+    assert.lengthOf(BESTIARY, 7);
+    for (const { id } of [...BESTIARY].reverse()) {
+      assert.isFalse(claimBestiary(id));
+      scene['spawnZombie'](id === 'golden' ? 'runner' : id, 320, false, id === 'golden');
+      if (id === 'golden') assert.deepEqual(loadGame().encounteredMobs, ['golden']);
+      const seen = getState();
+      encounterMob(id);
+      assert.strictEqual(getState(), seen);
+      assert.isTrue(claimBestiary(id));
+      assert.isFalse(claimBestiary(id));
+      assert.include(loadGame().claimedBestiaryIds, id);
+    }
+    const saved = loadGame();
+    assert.equal(saved.gems, gems + 21);
+    assert.deepEqual(saved.encounteredMobs, BESTIARY.map(mob => mob.id));
+    assert.deepEqual(importGame(exportGame(saved))?.claimedBestiaryIds, saved.encounteredMobs);
+  });
+
+  test('only legacy kill records infer a walker; unknown, duplicate and unearned claims cannot be imported', () => {
+    const legacy = JSON.parse(exportGame({ ...newGame(), totalKills: 7 }));
+    delete legacy.encounteredMobs;
+    delete legacy.claimedBestiaryIds;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+    assert.deepEqual(loadGame().encounteredMobs, ['walker']);
+    const migrated = importGame(JSON.stringify(legacy))!;
+    assert.deepEqual(migrated.encounteredMobs, ['walker']);
+    assert.isEmpty(migrated.claimedBestiaryIds);
+    assert.isEmpty(importGame(JSON.stringify({ ...legacy, totalKills: 0 }))!.encounteredMobs);
+    assert.isEmpty(importGame(exportGame({ ...migrated, encounteredMobs: [] }))!.encounteredMobs);
+    for (const claimedBestiaryIds of [['boss'], ['runner'], ['walker', 'walker']]) {
+      assert.isNull(importGame(JSON.stringify({ ...legacy, claimedBestiaryIds })));
+    }
   });
 });
 

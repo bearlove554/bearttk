@@ -1084,6 +1084,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.skillEffects.add(label);
       return;
     }
+    if (kind !== 'boss') useTowerStore.getState().encounterMob(raider ? 'golden' : kind);
     if (raider) {
       sprite.setName('💰 财宝尸').setTint(0xffcc45);
       zombie.treasureTag = this.add.text(x, y - size, sprite.name, {
@@ -1838,6 +1839,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     if (knockback > 0) z.x = Math.min(W - 8, z.x + knockback * (z.isBoss ? 0.15 : 0.65));
 
     if (z.hp <= 0) {
+      if (z.kind !== 'boss') state.encounterMob(z.treasureTag ? 'golden' : z.kind);
       if (state.graphicsQuality === 'high') this.scatterPixels(z);
       this.removeZombie(z);
       if (z.isBoss) {

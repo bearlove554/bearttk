@@ -34,8 +34,10 @@ import { pickNextAutoUpgrade } from '@/data/autoUpgrade';
 import { synergyBonuses } from '@/data/synergies';
 import { resonanceBonuses } from '@/data/resonances';
 import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/specializations';
+import { BESTIARY, BESTIARY_REWARD, type MobId } from '@/data/bestiary';
 import {
   addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_CAPACITY,
+  MAX_WEAPON_ENHANCE, weaponEnhanceCost, weaponLabel,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
 import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
@@ -88,6 +90,8 @@ export interface TowerGameState extends Progress {
   bossCutIn?: { chapter: number; startedAt: number };
   encounterBoss: (chapter: number) => void;
   claimBossCodex: (id: BossId) => boolean;
+  encounterMob: (id: MobId) => void;
+  claimBestiary: (id: MobId) => boolean;
   upgradeRelic: (id: RelicId, currency: keyof typeof RELIC_COST) => boolean;
   notices: Notice[];
   toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
@@ -98,6 +102,7 @@ export interface TowerGameState extends Progress {
   pauseOverclock: (paused: boolean) => void;
   forgeWeapon: () => boolean;
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem') => boolean;
+  enhanceWeapon: (weaponId: string) => boolean;
   equipWeapon: (id: string) => boolean;
   salvageWeapon: (id: string) => boolean;
   autoEquipBestWeapons: () => boolean;
@@ -210,6 +215,9 @@ const rewardGold = (state: Progress, amount: number) =>
 export const canClaimBossCodex = (state: Progress, id: BossId) =>
   state.bossDefeatCounts[id] > 0 && !state.claimedBossCodex.includes(id);
 
+export const canClaimBestiary = (state: Progress, id: MobId) =>
+  state.encounteredMobs.includes(id) && !state.claimedBestiaryIds.includes(id);
+
 function offlineReward(state: Progress, savedAt: number) {
   const reward = calculateOfflineEarnings(savedAt, totalDps(state), state.stageIndex);
   if (!reward.seconds) return null;
@@ -238,6 +246,16 @@ function salvageRewards(state: Progress, weapons: Weapon[], message: string) {
     gold: state.gold + gold, relicShards: state.relicShards + shards,
     toast: supplyToast(`${message} · +${gold} 金币 · +${shards} 遗物碎片`),
   };
+}
+
+function findWeapon(state: Progress, id: string) {
+  return Object.values(state.equippedWeapons).find(item => item?.id === id) ?? state.weaponInventory.find(item => item.id === id);
+}
+
+function replaceWeapon(state: Progress, weapon: Weapon) {
+  return state.equippedWeapons[weapon.heroId]?.id === weapon.id
+    ? { equippedWeapons: { ...state.equippedWeapons, [weapon.heroId]: weapon } }
+    : { weaponInventory: state.weaponInventory.map(item => item.id === weapon.id ? weapon : item) };
 }
 
 function weaponReward(state: Progress, weapon: Weapon, forged = false) {
@@ -502,22 +520,35 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  enhanceWeapon: weaponId => {
+    const state = get();
+    const weapon = findWeapon(state, weaponId);
+    if (state.offline || state.trialCampaign || !weapon) return false;
+    const level = weapon.enhanceLevel ?? 0;
+    const cost = weaponEnhanceCost(weapon);
+    if (level >= MAX_WEAPON_ENHANCE || state.gold < cost) return false;
+    set({
+      ...replaceWeapon(state, { ...weapon, enhanceLevel: level + 1 }),
+      gold: state.gold - cost, toast: supplyToast(`🔨 武器强化成功！+${level + 1}`),
+    });
+    playSfx('anvil');
+    return true;
+  },
+
   reforgeWeapon: (weaponId, currency) => {
     const state = get();
     const balance = currency === 'shard' ? 'relicShards' : 'gems';
     const cost = currency === 'shard' ? REFORGE_SHARD_COST : REFORGE_GEM_COST;
     if (state.offline || state[balance] < cost) return false;
-    const equipped = Object.values(state.equippedWeapons).find(item => item?.id === weaponId);
-    const weapon = equipped ?? state.weaponInventory.find(item => item.id === weaponId);
+    const weapon = findWeapon(state, weaponId);
     if (!weapon || weapon.rarity === 'common') return false;
     const reforged = reforgeWeaponAffixes(weapon);
     const score = weaponPowerScore(reforged);
     const delta = score - weaponPowerScore(weapon);
     set({
       [balance]: state[balance] - cost,
-      ...(equipped ? { equippedWeapons: { ...state.equippedWeapons, [weapon.heroId]: reforged } }
-        : { weaponInventory: state.weaponInventory.map(item => item === weapon ? reforged : item) }),
-      toast: supplyToast(`重铸 ${weapon.name} · 战力 ${score} (${delta > 0 ? '+' : ''}${delta})`),
+      ...replaceWeapon(state, reforged),
+      toast: supplyToast(`重铸 ${weaponLabel(weapon)} · 战力 ${score} (${delta > 0 ? '+' : ''}${delta})`),
     });
     playSfx('anvil');
     return true;
@@ -531,7 +562,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const weaponInventory = state.weaponInventory.filter(weapon => weapon !== item);
     if (old) weaponInventory.unshift(old);
     set({ equippedWeapons: { ...state.equippedWeapons, [item.heroId]: item }, weaponInventory,
-      toast: supplyToast(`已装备 ${item.name}`) });
+      toast: supplyToast(`已装备 ${weaponLabel(item)}`) });
     playSfx('level');
     return true;
   },
@@ -660,6 +691,19 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const state = get();
     if (state.offline || !canClaimBossCodex(state, id)) return false;
     set({ gems: state.gems + CODEX_REWARD, claimedBossCodex: [...state.claimedBossCodex, id] });
+    return true;
+  },
+
+  encounterMob: id => {
+    const { encounteredMobs, trialCampaign } = get();
+    if (trialCampaign || encounteredMobs.includes(id) || !BESTIARY.some(mob => mob.id === id)) return;
+    set({ encounteredMobs: [...encounteredMobs, id] });
+  },
+
+  claimBestiary: id => {
+    const state = get();
+    if (state.offline || state.trialCampaign || !canClaimBestiary(state, id)) return false;
+    set({ gems: state.gems + BESTIARY_REWARD, claimedBestiaryIds: [...state.claimedBestiaryIds, id] });
     return true;
   },
 
@@ -1092,6 +1136,7 @@ useTowerStore.subscribe((state, prev) => {
       state.gems !== prev.gems || state.bossKills !== prev.bossKills ||
       state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.heroSpecs !== prev.heroSpecs || state.wallLevel !== prev.wallLevel ||
       state.facilityLevels !== prev.facilityLevels || state.relicLevels !== prev.relicLevels || state.encounteredBosses !== prev.encounteredBosses ||
+      state.encounteredMobs !== prev.encounteredMobs || state.claimedBestiaryIds !== prev.claimedBestiaryIds ||
       state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory ||
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||
       state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
