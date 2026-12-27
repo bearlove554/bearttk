@@ -6,7 +6,7 @@ import { useHoldRepeat } from '@/hooks/useHoldRepeat';
 import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
-import { SKILL_RUNES } from '@/data/skillRunes';
+import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef } from '@/data/formations';
 import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
@@ -228,14 +228,17 @@ function RunePills({ skillId, level }: { skillId: typeof SKILL_RUNES[number]['sk
   const [expanded, setExpanded] = useState<number>();
   const runes = SKILL_RUNES.filter(rune => rune.skillId === skillId);
   const selected = runes.find(rune => rune.level === expanded);
+  const nextRune = getNextSkillRune(skillId, level);
   return <div className="rune-pills" role="group" aria-label="技能符文质变">
     {runes.map(rune => {
       const unlocked = level >= rune.level;
+      const isNext = nextRune?.rune.level === rune.level;
       return <button type="button" key={rune.level} data-level={rune.level} data-unlocked={unlocked}
-        aria-expanded={rune === selected} title={rune.description}
+        aria-expanded={rune === selected}
+        title={isNext ? `${rune.description}（再升 ${nextRune.levelsRemaining} 级解锁 · 需 💎${nextRune.gemsNeeded}）` : rune.description}
         onClick={() => setExpanded(rune === selected ? undefined : rune.level)}>
         <span aria-hidden="true">{unlocked ? '◆' : '◇'}</span>
-        <b>Lv.{rune.level}</b> {rune.name}
+        <b>Lv.{rune.level}</b> {rune.name}{isNext && <small className="ml-0.5 text-[9px] text-cyan-200/80">💎{nextRune.gemsNeeded}</small>}
         <span className="sr-only">{unlocked ? '已解锁' : '未解锁'}</span>
       </button>;
     })}

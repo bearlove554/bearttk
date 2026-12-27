@@ -53,7 +53,7 @@ import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
-import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
+import { getNextSkillRune, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import { getNextWeaponCodexGoal, getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
@@ -7123,7 +7123,7 @@ describe('Z120 milestone: MVP snapshot & Z101-Z119 integrated telemetry check', 
     setState({
       gold: 300_000,
       gems: 200,
-      relicShards: 15,
+      relicShards: 30,
       highestStageIndex: 15,
       stageIndex: 15,
       endlessUnlocked: true,
@@ -7565,5 +7565,23 @@ describe('Z145 prestige next-medal sprint hint', () => {
     assert.equal(hint!.nextTotalMedals, computePendingPrestigeMedals({ highestStageIndex: 10, stageIndex: 6, bestEndlessWave: 0 }) + 1);
     assert.isAbove(hint!.stagesNeeded!, 0);
     assert.isAbove(hint!.endlessWavesNeeded!, 0);
+  });
+});
+
+describe('Z146 next skill rune unlock cost estimator', () => {
+  test('computes levels remaining and exact gem cost to next Lv.3/Lv.6 rune and returns null at Lv.6+', () => {
+    const r1 = getNextSkillRune('missile', 1);
+    assert.ok(r1);
+    assert.equal(r1!.rune.level, 3);
+    assert.equal(r1!.levelsRemaining, 2);
+    assert.equal(r1!.gemsNeeded, 14);
+
+    const r2 = getNextSkillRune('missile', 3);
+    assert.ok(r2);
+    assert.equal(r2!.rune.level, 6);
+    assert.equal(r2!.levelsRemaining, 3);
+    assert.equal(r2!.gemsNeeded, 36);
+
+    assert.isNull(getNextSkillRune('missile', 6));
   });
 });

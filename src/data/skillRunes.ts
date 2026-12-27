@@ -1,4 +1,4 @@
-import type { BuffId, SkillId } from './towerData';
+import { skillUpgradeCost, type BuffId, type SkillId } from './towerData';
 
 type RuneId = SkillId | BuffId;
 
@@ -56,3 +56,24 @@ export function getSkillRuneModifiers(skillLevels: Record<SkillId, number>, hero
 export type BuffRuneEffects = Partial<{
   attack: number; rate: number; critBonus: number; vulnerability: number;
 }>;
+
+export interface NextSkillRuneGoal {
+  rune: SkillRune;
+  levelsRemaining: number;
+  gemsNeeded: number;
+}
+
+export function getNextSkillRune(skillId: RuneId, level: number): NextSkillRuneGoal | null {
+  const cur = Math.max(1, Math.floor(level) || 1);
+  const next = SKILL_RUNES.find(r => r.skillId === skillId && cur < r.level);
+  if (!next) return null;
+  let gemsNeeded = 0;
+  for (let lv = cur; lv < next.level; lv++) {
+    gemsNeeded += skillUpgradeCost(lv);
+  }
+  return {
+    rune: next,
+    levelsRemaining: next.level - cur,
+    gemsNeeded,
+  };
+}
