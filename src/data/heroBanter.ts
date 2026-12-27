@@ -1,3 +1,4 @@
+import type { FormationId } from './formations';
 import type { HeroId } from './towerData';
 
 export const HERO_BANTER: Record<HeroId, readonly string[]> = {
@@ -17,8 +18,18 @@ const SITUATIONAL: Record<HeroId, Record<BanterSituation, string>> = {
   xiaoshuo: { boss: '大份的？那就开大火！', combo: '一串接一串，火别停！' },
 };
 
+export const FORMATION_BANTER: Record<FormationId, { heroId: HeroId; line: string }> = {
+  balanced: { heroId: 'laosi', line: '老司：恢复标准阵型，稳步推进！' },
+  assault: { heroId: 'xiaoshuo', line: '小硕：全员狂攻！把火力拉到爆表！' },
+  bastion: { heroId: 'yanxiong', line: '言熊：铁壁阵型展开，一只也别想靠近！' },
+};
+
 export function pickHeroBanter(heroId: HeroId, rng = Math.random, situation?: BanterSituation) {
   if (situation) return SITUATIONAL[heroId][situation];
   const lines = HERO_BANTER[heroId];
   return lines[Math.min(lines.length - 1, Math.floor(rng() * lines.length))];
+}
+
+export function pickFormationBanter(formationId: FormationId) {
+  return FORMATION_BANTER[formationId];
 }

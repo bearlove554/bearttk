@@ -525,7 +525,10 @@ function GemWorkshop({ state, hero, selectHero }: {
       <strong>💎 元素宝石工坊{globalGold > 0 ? ` · 全队金币 +${globalGold}%` : ''}</strong>
       <div className="gem-actions">
         <button type="button" disabled={ownedEntries.length === 0} onClick={() => state.autoSocketBestGems('dps')}>
-          ⚡ 一键最优镶嵌
+          ⚡ 火力镶嵌
+        </button>
+        <button type="button" disabled={ownedEntries.length === 0} onClick={() => state.autoSocketBestGems('gold')}>
+          🪙 刷金镶嵌
         </button>
         <button type="button" disabled={combinable <= 0} onClick={() => state.combineAllGems()}>
           ✨ 一键合成{combinable > 0 ? ` (${combinable})` : ''}

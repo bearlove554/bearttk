@@ -28,7 +28,7 @@ import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endle
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
-import { HERO_BANTER, pickHeroBanter } from '../src/data/heroBanter';
+import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS } from '../src/data/medals';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
@@ -5741,5 +5741,24 @@ describe('Z44 auto-socket gems & bulk high-rarity weapon lock', () => {
     setState({ offline: { seconds: 120, gold: 100, gems: 1, estimatedKills: 5 } });
     assert.equal(getState().autoSocketBestGems('dps'), 0);
     assert.equal(getState().lockHighRarityWeapons(), 0);
+  });
+});
+
+describe('Z45 formation radio banter & gold-mode gem auto-socket', () => {
+  test('formation switch triggers distinct hero radio callout in toast', () => {
+    getState().setFormation('assault');
+    assert.include(getState().toast?.message ?? '', pickFormationBanter('assault').line);
+    getState().setFormation('bastion');
+    assert.include(getState().toast?.message ?? '', pickFormationBanter('bastion').line);
+    getState().setFormation('balanced');
+    assert.include(getState().toast?.message ?? '', pickFormationBanter('balanced').line);
+  });
+
+  test('autoSocketBestGems supports gold farming preset in store', () => {
+    getState().grantGem('ruby', 4, 2);
+    getState().grantGem('topaz', 2, 3);
+    assert.equal(getState().autoSocketBestGems('gold'), 5);
+    assert.equal(getGlobalGemGoldBonus(getState().equippedGems), 30);
+    assert.include(getState().toast?.message ?? '', '刷金');
   });
 });

@@ -2,6 +2,7 @@ import { careerSummary, getCommanderRank, getEquippedTitle } from '@/data/career
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC } from '@/data/dpsTrial';
 import { localDateKey } from '@/data/eventsAndAchievements';
+import { getGemResonance } from '@/data/gems';
 import { CHALLENGE_MEDALS } from '@/data/medals';
 import type { Progress } from './save';
 
@@ -117,11 +118,14 @@ export function renderBattlePosterCanvas(stats: Progress): HTMLCanvasElement {
     text(label, left + 22, top + 38, 22, accent, 269);
     text(value, left + 22, top + 89, 39, '#f5fbff', 269);
   });
-  ctx.fillStyle = '#31536b';
-  ctx.fillRect(40, 983, 173, 2);
-  ctx.fillRect(507, 983, 173, 2);
+  const gemRes = getGemResonance(stats.equippedGems);
   ctx.textAlign = 'center';
-  text('五雄集结 · 坚守到底', 360, 992, 24, '#9cbace', 260);
+  text(`峰值秒伤 ${count(stats.peakDpsRecord)} · ${gemRes.tier > 0 ? `💎 ${gemRes.name}` : `元素宝石 ${gemRes.socketedCount}/5`}`,
+    360, 962, 20, '#9bf5e6', 640);
+  ctx.fillStyle = '#31536b';
+  ctx.fillRect(40, 992, 173, 2);
+  ctx.fillRect(507, 992, 173, 2);
+  text('五雄集结 · 坚守到底', 360, 1001, 24, '#9cbace', 260);
   return canvas;
 }
 

@@ -28,6 +28,7 @@ import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating,
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
 import { recordChronicleEntry, type ChronicleEntry } from '@/data/chronicle';
 import { getFormationDef, nextFormationId, type FormationId } from '@/data/formations';
+import { pickFormationBanter } from '@/data/heroBanter';
 import {
   formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST, GEM_TYPES, getGemKey, MAX_GEM_TIER,
   planAutoSocketGems, rollRandomGemType, type GemTier, type GemType,
@@ -703,7 +704,8 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   },
   setFormation: (formationId) => {
     const def = getFormationDef(formationId);
-    set({ formationId: def.id, toast: supplyToast(`战术阵型 · ${def.icon} ${def.name}`) });
+    const banter = pickFormationBanter(def.id);
+    set({ formationId: def.id, toast: supplyToast(`${def.icon} ${def.name} · ${banter.line}`) });
   },
   cycleFormation: () => {
     const state = get();
