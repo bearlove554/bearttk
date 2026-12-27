@@ -7,7 +7,7 @@ import { computeBuildBreakdown, formatBuildSnapshot } from '../src/data/buildBre
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { getStageWeather, WEATHER_DEFS } from '../src/data/weather';
-import { sortWeapons, WEAPON_SORT_MODES } from '../src/data/weaponSort';
+import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
@@ -6122,5 +6122,21 @@ describe('Z60 daily login streak bonus', () => {
     delete legacy.streakDays;
     delete legacy.lastStreakDate;
     assert.equal(importGame(JSON.stringify(legacy))?.streakDays, 0);
+  });
+});
+
+describe('Z61 weapon rarity filter', () => {
+  test('filterWeaponsByRarity filters legendary/epic/rare cleanly without mutating source list', () => {
+    assert.lengthOf(WEAPON_RARITY_FILTERS, 4);
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const list = [
+      { ...base, id: 'r1', rarity: 'rare' as const },
+      { ...base, id: 'e1', rarity: 'epic' as const },
+      { ...base, id: 'l1', rarity: 'legendary' as const },
+    ];
+    assert.lengthOf(filterWeaponsByRarity(list, 'all'), 3);
+    assert.deepEqual(filterWeaponsByRarity(list, 'legendary').map(w => w.id), ['l1']);
+    assert.deepEqual(filterWeaponsByRarity(list, 'epic').map(w => w.id), ['e1']);
+    assert.deepEqual(filterWeaponsByRarity(list, 'rare').map(w => w.id), ['r1']);
   });
 });

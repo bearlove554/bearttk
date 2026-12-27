@@ -8,6 +8,20 @@ export const WEAPON_SORT_MODES = [
 
 export type WeaponSortMode = typeof WEAPON_SORT_MODES[number]['id'];
 
+export const WEAPON_RARITY_FILTERS = [
+  { id: 'all', label: '全品质' },
+  { id: 'legendary', label: '传奇' },
+  { id: 'epic', label: '史诗' },
+  { id: 'rare', label: '稀有' },
+] as const;
+
+export type WeaponRarityFilter = typeof WEAPON_RARITY_FILTERS[number]['id'];
+
+export function filterWeaponsByRarity(weapons: readonly Weapon[], filter: WeaponRarityFilter): Weapon[] {
+  if (filter === 'all') return [...weapons];
+  return weapons.filter(w => w.rarity === filter);
+}
+
 const RARITY_ORDER: Record<WeaponRarity, number> = {
   common: 1,
   rare: 2,
