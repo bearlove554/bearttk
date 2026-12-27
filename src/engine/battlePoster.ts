@@ -91,7 +91,7 @@ export function renderBattlePosterCanvas(stats: Progress): HTMLCanvasElement {
   };
   ctx.fillStyle = cyan;
   ctx.fillRect(40, 42, 6, 26);
-  text('五雄末日高楼 · 无限大考验 v3.0', 60, 65, 25, cyan, 455);
+  text('五雄末日高楼 · 无限大考验 v4.0', 60, 65, 25, cyan, 455);
   text(localDateKey(), 536, 64, 22, '#c6d8ec', 144);
   text('指挥官战报', 38, 152, 62, '#f5fbff', 370);
   const title = getEquippedTitle(stats);

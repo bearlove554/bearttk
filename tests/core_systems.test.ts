@@ -5877,3 +5877,51 @@ describe('Z49 one-tap gem optimize & cheapest skill upgrade', () => {
     assert.equal(totalAfter, totalBefore + 1);
   });
 });
+
+describe('Z50 v4.0 full lifecycle end-to-end integration', () => {
+  test('end-to-end v4.0 flow: gems resonance, formation, last stand, peak DPS, daily boss bounty, chronicle, sort & save round-trip', () => {
+    const today = localDateKey();
+    const bounty = getDailyBossBounty(today);
+
+    // 1. Build gems to activate Tier-2 Radiant Ring Resonance (5 heroes, total tier >= 15)
+    for (const type of GEM_TYPES) getState().grantGem(type, 3, 1);
+    const opt = getState().optimizeAllGems('dps');
+    assert.equal(opt.equipped, 5);
+    assert.equal(getGemResonance(getState().equippedGems).tier, 2);
+
+    // 2. Switch to Assault formation & trigger Last Stand crisis passive
+    getState().setFormation('assault');
+    setState({ breachHp: 4, breachMaxHp: 20, stageIndex: bounty.stageIndex, highestStageIndex: bounty.stageIndex, waveIndex: 4 });
+    const breakdown = computeBuildBreakdown(getState());
+    assert.equal(breakdown.formation.id, 'assault');
+    assert.equal(breakdown.gemResonance.tier, 2);
+    assert.isTrue(breakdown.lastStand);
+
+    // 3. Record peak live DPS & defeat today's Boss Bounty target
+    getState().recordLiveDps(88_888);
+    assert.equal(getState().peakDpsRecord, 88_888);
+    getState().addGoldAndKill(200, true, true);
+    assert.isTrue(canClaimBossBounty(getState(), today));
+    assert.isTrue(getState().claimBossBounty());
+
+    // 4. Combine to T4 gem to record chronicle entry & verify lowPowerMode + skill/facility one-tap
+    getState().grantGem('ruby', 3, 3);
+    assert.isTrue(getState().combineGems('ruby', 3));
+    assert.isTrue(getState().chronicle.some(item => item.id === 'gem-ruby-4'));
+    getState().setSettings({ lowPowerMode: true });
+    setState({ gold: 5000, gems: 100 });
+    assert.isTrue(getState().upgradeCheapestFacility());
+    assert.isTrue(getState().upgradeCheapestSkill());
+
+    // 5. Full export -> import round-trip preserves every v4.0 field intact
+    const exported = exportGame(getState());
+    const restored = importGame(exported);
+    assert.ok(restored);
+    assert.equal(restored!.formationId, 'assault');
+    assert.equal(restored!.peakDpsRecord, 88_888);
+    assert.isTrue(restored!.bossBountyClaimed);
+    assert.isTrue(restored!.lowPowerMode);
+    assert.equal(getGemResonance(restored!.equippedGems).tier, 2);
+    assert.isTrue(restored!.chronicle.some(item => item.id === 'gem-ruby-4'));
+  });
+});

@@ -86,7 +86,7 @@ import { nextStory } from '@/data/storyComics';
 const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
 const shopPages = ['⚔️ 专属武器', '🏺 传奇遗物', '💎 战术补给'] as const;
 const salvageFilters = [['off', '关闭'], ['common', '普通'], ['rare', '稀有及以下']] as const;
-const edition = 'v3.0';
+const edition = 'v4.0';
 type Tab = Exclude<typeof tabs[number], '×2狂热'>;
 const icons: Record<Tab, string> = {
   防守: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6L12 2Zm0 5v10M8 11h8',
@@ -869,6 +869,9 @@ function QuickGuide() {
       <li><b>传奇遗物</b>　用遗物碎片或钻石锻造，永久生效。</li>
       <li><b>城防设施</b>　电网减速，副炮输出，无人机修墙。</li>
       <li><b>无尽异变</b>　通关 4-4 后，去防区地图查看今日异变，按效果搭配芯片。</li>
+      <li><b>元素宝石</b>　击败首领必掉 T1 宝石，3 颗同级可免费合成，5 人满槽激活元素共振！</li>
+      <li><b>破釜沉舟</b>　防线血量 ≤ 30% 时自动狂暴，全队伤害 +25% · 射速 +15% · 击退 +20%。</li>
+      <li><b>每日通缉</b>　活动面板每日刷新指定首领通缉令，击杀即领钻石、碎片与 T2 无瑕宝石。</li>
       <li><b>军功勋章</b>　在天赋页重部署，重置本轮防线。每枚勋章永久提升 8% 攻击和 6% 金币收益。</li>
     </ul>
   </details>;
