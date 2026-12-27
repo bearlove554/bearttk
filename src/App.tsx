@@ -53,6 +53,7 @@ import {
   MAX_WEAPON_ENHANCE, formatAffix, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
+import { getCodexOverview } from '@/data/codexOverview';
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
@@ -1377,7 +1378,22 @@ function BossCutIn({ chapter }: { chapter: number }) {
 function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<typeof getWeaponCodex> }) {
   const dossiers = useRef<HTMLElement>(null);
   const ready = state.encounteredMobs.length - state.claimedBestiaryIds.length;
+  const overview = getCodexOverview(state);
   return <div className="mt-3 min-h-0 space-y-3 overflow-y-auto overscroll-contain">
+    <div className="rounded-xl border border-cyan-300/25 bg-slate-950/70 p-2.5 text-xs">
+      <div className="mb-1 flex items-center justify-between gap-2 font-black text-cyan-100">
+        <span>📚 末日图鉴总收集</span>
+        <span className="font-mono text-amber-200">{overview.totalCollected}/{overview.totalEntries} ({overview.percent}%)</span>
+      </div>
+      <div className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+        <div className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-amber-300" style={{ width: `${overview.percent}%` }} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-300">
+        <span>⚔️ 武器 {overview.weapons.done}/{overview.weapons.total}</span>
+        <span>👑 首领 {overview.bosses.done}/{overview.bosses.total}</span>
+        <span>🧟 敌怪 {overview.mobs.done}/{overview.mobs.total}</span>
+      </div>
+    </div>
     <WeaponCodex state={state} codex={weapons} />
     <div className="flex items-center justify-between gap-1 text-xs font-bold text-amber-100">
       <h3>章节首领</h3>

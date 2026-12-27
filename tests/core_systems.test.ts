@@ -5,6 +5,7 @@ import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade } from '../src/data/accountScore';
+import { getCodexOverview } from '../src/data/codexOverview';
 import { getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
@@ -6845,5 +6846,26 @@ describe('Z104 talent and skill tree progress summaries', () => {
     assert.equal(s1.totalLevels, 25);
     assert.equal(s1.maxedCount, 2);
     assert.equal(s1.completionPct, Math.round((25 / (ACTIVE_SKILLS.length * MAX_SKILL_LEVEL)) * 100));
+  });
+});
+
+describe('Z105 unified codex overview summary', () => {
+  test('aggregates weapon codex, boss codex and bestiary discovery into one total progress meter', () => {
+    const empty = getCodexOverview(newGame());
+    assert.equal(empty.totalCollected, 0);
+    assert.equal(empty.percent, 0);
+    assert.equal(empty.totalEntries, empty.weapons.total + empty.bosses.total + empty.mobs.total);
+
+    const mid = getCodexOverview({
+      discoveredWeaponKeys: ['laosi:rare', 'laosi:epic', 'yanxiong:legendary'],
+      claimedWeaponCodexTiers: [],
+      bossDefeatCounts: { ch1: 2, ch2: 1, ch3: 0, ch4: 0 },
+      encounteredMobs: ['walker', 'runner', 'brute'],
+    });
+    assert.equal(mid.weapons.done, 3);
+    assert.equal(mid.bosses.done, 2);
+    assert.equal(mid.mobs.done, 3);
+    assert.equal(mid.totalCollected, 8);
+    assert.equal(mid.percent, Math.round((8 / mid.totalEntries) * 100));
   });
 });
