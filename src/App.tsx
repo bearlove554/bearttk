@@ -701,6 +701,9 @@ function WeaponArmory({ state, hero, selectHero }: {
         onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && weaponRollQuality(item).percent >= 85)}
         onClick={() => state.lockGodRollWeapons(85)}>🌟 锁极品</button>
+      <button className="weapon-auto" disabled={!weaponInventory.length}
+        title="自动锁定史诗/传奇及完美度≥85%的武器，并一键分解其余闲置低分武器"
+        onClick={state.cleanBagSafely}>🧹 智能清包</button>
       {(() => {
         const salvage = previewUnusedSalvage(weaponInventory);
         return <button className="weapon-salvage" disabled={salvage.count === 0}

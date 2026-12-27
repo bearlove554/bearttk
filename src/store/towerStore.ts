@@ -161,6 +161,7 @@ export interface TowerGameState extends Progress {
   lockHighRarityWeapons: () => number;
   lockGodRollWeapons: (minPercent?: number) => number;
   unlockAllWeapons: () => number;
+  cleanBagSafely: () => { locked: number; salvaged: boolean };
   grantGem: (type: GemType, tier?: GemTier, count?: number) => void;
   socketGem: (heroId: HeroId, type: GemType, tier: GemTier) => boolean;
   unsocketGem: (heroId: HeroId) => boolean;
@@ -1664,6 +1665,17 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('level');
     return unlockedCount;
+  },
+
+  cleanBagSafely: () => {
+    const state = get();
+    if (state.offline) return { locked: 0, salvaged: false };
+    const locked = state.lockHighRarityWeapons() + get().lockGodRollWeapons(85);
+    const salvaged = get().salvageUnusedWeapons();
+    if (locked > 0 || salvaged) {
+      set({ toast: supplyToast(`🧹 智能清包完成！已保护 ${locked} 件好装备${salvaged ? '并分解其余闲置武器' : ''}`) });
+    }
+    return { locked, salvaged };
   },
 
   equipWeapon: id => {

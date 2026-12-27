@@ -6682,3 +6682,19 @@ describe('Z95 account career grade badge', () => {
     assert.equal(evaluateAccountGrade(20_000).grade, 'EX');
   });
 });
+
+describe('Z96 cleanBagSafely smart bag cleanup', () => {
+  test('protects epic/legendary and >=85% god-roll weapons while salvaging low-roll clutter', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const junkRare = { ...base, id: 'junk-r', rarity: 'rare' as const, locked: false, affixes: [{ type: 'atkPct' as const, value: 1 }] };
+    const godRare = { ...base, id: 'god-r', rarity: 'rare' as const, locked: false, affixes: [{ type: 'atkPct' as const, value: 999 }] };
+    const epic = { ...base, id: 'epic-1', rarity: 'epic' as const, locked: false, affixes: [{ type: 'atkPct' as const, value: 10 }, { type: 'critChance' as const, value: 2 }] };
+    setState({ weaponInventory: [junkRare, godRare, epic] });
+
+    const res = getState().cleanBagSafely();
+    assert.equal(res.locked, 2);
+    assert.isTrue(res.salvaged);
+    assert.deepEqual(getState().weaponInventory.map(w => w.id), ['god-r', 'epic-1']);
+    assert.isTrue(getState().weaponInventory.every(w => w.locked));
+  });
+});
