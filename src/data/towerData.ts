@@ -1,6 +1,7 @@
 import { achievementMultiplier } from '@/data/eventsAndAchievements';
 import { getFormationDef, type FormationId } from '@/data/formations';
 import { getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, type EquippedGems } from '@/data/gems';
+import { LAST_STAND_BONUS } from '@/data/lastStand';
 import { medalCritPercent, type MedalId } from '@/data/medals';
 import type { DailyMutator } from '@/data/mutators';
 import { RELIC_STEP, type RelicLevels } from '@/data/relics';
@@ -260,7 +261,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
   equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
   prestigeMedals = 0, heroSpecs?: HeroSpecs, claimedMedals: readonly MedalId[] = [], claimedWeaponCodexTiers: readonly number[] = [],
-  equippedGems?: EquippedGems, formationId?: FormationId) {
+  equippedGems?: EquippedGems, formationId?: FormationId, lastStand = false) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const form = getFormationDef(formationId);
@@ -282,6 +283,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     specialization: activeSpec(units, heroSpecs, 'sniper') === 'flame-aegis' ? 1.1 : 1,
     formation: form.damageMult,
     gemResonance: gemRes.damageMult,
+    lastStand: lastStand ? LAST_STAND_BONUS.damageMult : 1,
   };
   return {
     heroSpecs,
@@ -291,8 +293,10 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     attackSources,
     damage: Object.values(attackSources).reduce((total, multiplier) => total * multiplier, 1),
     rate: (1 + levels.fireRate * 0.08) * (laosi ? 2 * (laosi.runes?.rate ?? 1) : 1) * (active('overdrive') ? 1.6 : 1)
-      * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1) * form.rateMult,
-    knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback) * form.knockbackMult,
+      * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1)
+      * form.rateMult * (lastStand ? LAST_STAND_BONUS.rateMult : 1),
+    knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback)
+      * form.knockbackMult * (lastStand ? LAST_STAND_BONUS.knockbackMult : 1),
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
       + weaponCodexCritPercent(claimedWeaponCodexTiers) / 100 + form.critChanceBonus + gemRes.critChanceBonus
       + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0) + (laosi?.runes?.critBonus ?? 0),

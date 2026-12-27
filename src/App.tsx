@@ -9,6 +9,7 @@ import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loa
 import { SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef } from '@/data/formations';
+import { isLastStandActive } from '@/data/lastStand';
 import {
   ACTIVE_SKILLS,
   buffDuration,
@@ -842,6 +843,7 @@ function QuickGuide() {
       <dt><kbd>R</kbd></dt><dd>五雄合击 · 能量满时释放</dd>
       <dt><kbd>T</kbd></dt><dd>小队索敌 · 前排 → 首领 → 防空</dd>
       <dt><kbd>F</kbd></dt><dd>战术阵型 · 均衡 → 狂攻 → 铁壁</dd>
+      <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
       <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
       <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
     </dl>
@@ -1730,7 +1732,7 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
@@ -1739,6 +1741,7 @@ export default function App(): ReactElement {
       else if (key === 'p') current.toggleBattlePause();
       else if (key === 't' && !current.trialActive) current.cycleTargetPriority();
       else if (key === 'f') current.cycleFormation();
+      else if (key === 'm') current.setSettings({ muted: !current.muted });
       else if (key === 'r') current.castUltimate();
     };
     window.addEventListener('keydown', onKey);
@@ -1819,6 +1822,9 @@ export default function App(): ReactElement {
           {!inTrial && state.bossCutIn && <BossCutIn key={state.bossCutIn.startedAt} chapter={state.bossCutIn.chapter} />}
           {aegisLeft > 0 ? <div className="aegis-callout" role="status">🛡️ 紧急护盾激活！4秒无敌</div>
             : !inTrial && state.breachHp <= 6 && <div className="danger-vignette pointer-events-none absolute inset-0" aria-hidden="true" />}
+          {isLastStandActive(state.breachHp, state.breachMaxHp, inTrial) && <div className="pointer-events-none absolute top-11 left-2 z-30 rounded-full border border-rose-400/70 bg-rose-950/90 px-2 py-0.5 text-[10px] font-black text-rose-200" role="status">
+            🔥 破釜沉舟 · 伤+25% 速+15%
+          </div>}
           {advisor && (toast || !state.bossCutIn) && <div key={toast?.expiresAt ?? notice?.expiresAt} className="advisor-toast pointer-events-none" role="status"
             style={{ top: bossHud ? 117 : 72 }} data-supply={advisor.portrait.startsWith('whale')}>
             <img src={`${import.meta.env.BASE_URL}assets/ash/advisor/${advisor.portrait}.png`} alt="" />

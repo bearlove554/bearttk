@@ -29,6 +29,7 @@ import { nextStory } from '@/data/storyComics';
 import { applyStatusDamage, synergyBonuses } from '@/data/synergies';
 import { chipBonuses } from '@/data/tacticalChips';
 import { selectTargetZombie } from '@/data/targeting';
+import { isLastStandActive } from '@/data/lastStand';
 import { clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { WEAPON_RARITIES, type Weapon } from '@/data/weapons';
 import { SupplyDrop } from './SupplyDrop';
@@ -1472,7 +1473,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     const now = state.getCombatTime();
     const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now,
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
-      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId);
+      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId,
+      isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive));
 
     if (state.facilityLevels.sentryTurret) this.fireTurret(primaryTarget, roofY, dt, state.facilityLevels.sentryTurret, stats);
     const golden = state.activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
@@ -2226,7 +2228,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     const { missile, lightning, barrage } = getSkillRuneModifiers(state.skillLevels, state.heroBuffLevels);
     const { knockback, critChance, critDamage } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, state.getCombatTime(),
       state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers,
-      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId);
+      state.prestigeMedals, state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems, state.formationId,
+      isLastStandActive(state.breachHp, state.breachMaxHp, state.trialActive));
     playSfx(skillId);
 
     if (skillId === 'missile') {

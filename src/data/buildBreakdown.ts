@@ -1,6 +1,7 @@
 import type { Progress } from '@/engine/save';
 import { getFormationDef } from './formations';
 import { getGemResonance, getGlobalGemGoldBonus } from './gems';
+import { isLastStandActive } from './lastStand';
 import type { DailyMutator } from './mutators';
 import { RELIC_STEP } from './relics';
 import { getActiveResonances } from './resonances';
@@ -18,15 +19,18 @@ type BuildState = Pick<Progress, 'talentLevels' | 'claimedAchievements' | 'relic
   comboCount?: number;
   comboExpiresAt?: number;
   trialActive?: boolean;
+  breachHp?: number;
+  breachMaxHp?: number;
 };
 
 export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
   const { talentLevels, activeBuffs = [], claimedAchievements, relicLevels, activeChips, units, equippedWeapons,
     claimedMasteryTiers, prestigeMedals, heroSpecs, skillLevels } = state;
   const mutator = state.endlessWave && !state.trialActive ? state.dailyMutator ?? null : null;
+  const lastStand = isLastStandActive(state.breachHp ?? 0, state.breachMaxHp ?? 0, state.trialActive);
   const stats = combatStats(talentLevels, activeBuffs, claimedAchievements, now, relicLevels, activeChips, units,
     equippedWeapons, mutator, claimedMasteryTiers, prestigeMedals, heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers,
-    state.equippedGems, state.formationId);
+    state.equippedGems, state.formationId, lastStand);
   const formation = getFormationDef(state.formationId);
   const chips = chipBonuses(activeChips);
   const combo = !state.trialActive && (state.comboExpiresAt ?? 0) > now ? comboBonus(state.comboCount ?? 0) : 0;
@@ -49,6 +53,6 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
       seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs) })),
     goldDropMultiplier, gemGoldBonus, combo, doubled,
     bossDamageBonus: (1 + relicLevels.star * RELIC_STEP.eliteDamage / 100) * (1 + chips.bossDamage) - 1,
-    resonances, synergies, mutator, formation, gemResonance,
+    resonances, synergies, mutator, formation, gemResonance, lastStand,
   };
 }

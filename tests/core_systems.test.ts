@@ -5,6 +5,7 @@ import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
+import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
@@ -5794,5 +5795,27 @@ describe('Z46 tactical build advisor', () => {
       hasCheapestTalent: true,
     });
     assert.deepEqual(afterTips.map(t => t.id), ['upgrade-facility', 'upgrade-talent']);
+  });
+});
+
+describe('Z47 last stand crisis passive', () => {
+  test('activates strictly at <= 30% breach HP outside trial mode and boosts damage, fire rate, and knockback', () => {
+    assert.isFalse(isLastStandActive(7, 20, false));
+    assert.isTrue(isLastStandActive(6, 20, false));
+    assert.isTrue(isLastStandActive(1, 20, false));
+    assert.isFalse(isLastStandActive(0, 20, false));
+    assert.isFalse(isLastStandActive(3, 20, true));
+
+    const { talentLevels } = getState();
+    const normal = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'balanced', false);
+    const crisis = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], {}, 'balanced', true);
+    assert.closeTo(crisis.damage / normal.damage, LAST_STAND_BONUS.damageMult, 1e-6);
+    assert.closeTo(crisis.rate / normal.rate, LAST_STAND_BONUS.rateMult, 1e-6);
+    assert.closeTo(crisis.knockback / normal.knockback, LAST_STAND_BONUS.knockbackMult, 1e-6);
+
+    setState({ breachHp: 5, breachMaxHp: 20 });
+    const breakdown = computeBuildBreakdown(getState());
+    assert.isTrue(breakdown.lastStand);
+    assert.equal(breakdown.attackSources.lastStand, LAST_STAND_BONUS.damageMult);
   });
 });
