@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { evaluateBuildTips, type AdvisorActionId } from '@/data/buildAdvisor';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '@/data/buildBreakdown';
-import { evaluatePowerTier } from '@/data/powerTier';
+import { getPowerTierGap } from '@/data/powerTier';
 import { getNextStreakTier } from '@/data/dailyStreak';
 import { localDateKey } from '@/data/eventsAndAchievements';
 import { formatGemBonus, formatGemLabel } from '@/data/gems';
@@ -28,7 +28,7 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   const nextResonance = getNextResonanceGoal(state.equippedWeapons, state.relicLevels);
   const specSummary = getSpecCompletionSummary(state.units, state.heroSpecs);
   const sources = build.attackSources;
-  const powerTier = evaluatePowerTier(dps);
+  const powerTier = getPowerTierGap(dps);
   const tips = evaluateBuildTips({
     state,
     claimableActivities: getActivityPlan(state, localDateKey()).claimedCount,
@@ -95,19 +95,26 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);
   if (build.mutator) effects.push(`${build.mutator.name} · ${build.mutator.description}`);
   return <>
-    <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2 text-xs">
-      <div className="flex items-center gap-2">
-        <span className="rounded-md px-2 py-0.5 text-sm font-black text-slate-950" style={{ background: powerTier.current.color }}>
-          {powerTier.current.grade}
-        </span>
-        <div>
-          <div className="font-black text-slate-100">{powerTier.current.title}</div>
-          <div className="text-[11px] text-slate-400">
-            {powerTier.next ? `距离 ${powerTier.next.grade} (${powerTier.next.title})：${Math.round(powerTier.progress * 100)}%` : '已达最高战力段位！'}
+    <div className="mb-2.5 rounded-xl border border-white/10 bg-slate-950/75 px-3 py-2 text-xs">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="rounded-md px-2 py-0.5 text-sm font-black text-slate-950" style={{ background: powerTier.current.color }}>
+            {powerTier.current.grade}
+          </span>
+          <div>
+            <div className="font-black text-slate-100">{powerTier.current.title}</div>
+            <div className="text-[11px] text-slate-400">
+              {powerTier.next
+                ? `距离 ${powerTier.next.grade} (${powerTier.next.title})：${powerTier.progressPct}% · 还差 ${formatNum(powerTier.dpsNeeded)} DPS`
+                : '已达最高战力段位！'}
+            </div>
           </div>
         </div>
+        {powerTier.next && <span className="font-mono text-[11px] text-amber-200">目标 {formatNum(powerTier.next.minDps)}</span>}
       </div>
-      {powerTier.next && <span className="font-mono text-[11px] text-amber-200">目标 {formatNum(powerTier.next.minDps)}</span>}
+      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800" aria-hidden="true">
+        <div className="h-full rounded-full transition-all" style={{ width: `${powerTier.progressPct}%`, background: powerTier.current.color }} />
+      </div>
     </div>
     {!state.trialActive && <button type="button" disabled={!!state.offline}
       className="mb-2.5 w-full rounded-lg border border-amber-300/60 bg-gradient-to-r from-amber-500/20 via-teal-500/20 to-cyan-500/20 py-2 text-xs font-black text-amber-100"

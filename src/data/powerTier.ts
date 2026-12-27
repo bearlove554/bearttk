@@ -33,3 +33,23 @@ export function evaluatePowerTier(dps: number): {
     : 1;
   return { current, next, progress };
 }
+
+export interface PowerTierGap {
+  current: PowerTierDef;
+  next: PowerTierDef | null;
+  progressPct: number;
+  dpsNeeded: number;
+  isMax: boolean;
+}
+
+export function getPowerTierGap(dps: number): PowerTierGap {
+  const safeDps = Number.isFinite(dps) && dps > 0 ? dps : 0;
+  const { current, next, progress } = evaluatePowerTier(safeDps);
+  return {
+    current,
+    next,
+    progressPct: Math.round(progress * 100),
+    dpsNeeded: next ? Math.max(0, Math.ceil(next.minDps - safeDps)) : 0,
+    isMax: next === null,
+  };
+}

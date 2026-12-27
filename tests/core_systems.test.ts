@@ -9,7 +9,7 @@ import { getCodexOverview } from '../src/data/codexOverview';
 import { getCosmeticCollectionProgress } from '../src/data/cosmetics';
 import { getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
-import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
+import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
 import { getNextStageWeather, getStageWeather, WEATHER_DEFS } from '../src/data/weather';
@@ -8155,5 +8155,23 @@ describe('Z182 DPS trial milestones remaining rewards summary', () => {
     assert.equal(done.remainingGems, 0);
     assert.equal(done.remainingShards, 0);
     assert.isTrue(done.allCleared);
+  });
+});
+
+describe('Z183 power tier DPS gap calculator', () => {
+  test('computes exact DPS gap, progress percentage and max-tier status', () => {
+    const start = getPowerTierGap(100);
+    assert.equal(start.current.grade, 'D');
+    assert.equal(start.next?.grade, 'C');
+    assert.equal(start.dpsNeeded, 150);
+    assert.equal(start.progressPct, 40);
+    assert.isFalse(start.isMax);
+
+    const maxed = getPowerTierGap(1_500_000);
+    assert.equal(maxed.current.grade, 'EX');
+    assert.isNull(maxed.next);
+    assert.equal(maxed.dpsNeeded, 0);
+    assert.equal(maxed.progressPct, 100);
+    assert.isTrue(maxed.isMax);
   });
 });
