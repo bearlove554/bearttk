@@ -5,6 +5,28 @@ import { ACHIEVEMENT_DEFS } from './eventsAndAchievements';
 import { STAGE_NAMES } from './towerData';
 import { activeSynergies, type SynergyUnits } from './synergies';
 
+type TitleStats = Pick<Progress, 'totalKills' | 'bossKills' | 'maxComboRecord' | 'bestTrialDamage' | 'bestEndlessWave' | 'prestigeCount'>;
+
+export const COMMANDER_TITLES = [
+  { id: 'rookie', icon: '🛡️', name: '末日新兵', hint: '', unlocked: () => true },
+  { id: 'reaper', icon: '💀', name: '尸潮收割者', hint: '累计击杀 500', unlocked: (state: TitleStats) => state.totalKills >= 500 },
+  { id: 'slayer', icon: '👑', name: '首领终结者', hint: '击杀 5 名首领', unlocked: (state: TitleStats) => state.bossKills >= 5 },
+  { id: 'berserker', icon: '🔥', name: '百连狂战', hint: '达成 50 连杀', unlocked: (state: TitleStats) => state.maxComboRecord >= 50 },
+  { id: 'gunner', icon: '🎯', name: '靶场战神', hint: '试炼伤害 5 万', unlocked: (state: TitleStats) => state.bestTrialDamage >= 50000 },
+  { id: 'abyssal', icon: '🌌', name: '深渊主宰', hint: '无尽 5 波或重部署 1 次',
+    unlocked: (state: TitleStats) => state.bestEndlessWave >= 5 || state.prestigeCount >= 1 },
+] as const;
+
+export type CommanderTitleId = typeof COMMANDER_TITLES[number]['id'];
+
+export function getUnlockedTitles(state: TitleStats) {
+  return COMMANDER_TITLES.filter(title => title.unlocked(state));
+}
+
+export function getEquippedTitle(state: Pick<Progress, 'equippedTitleId'>) {
+  return COMMANDER_TITLES.find(title => title.id === state.equippedTitleId) ?? COMMANDER_TITLES[0];
+}
+
 export interface CareerStats {
   highestStageIndex: number;
   bestEndlessWave: number;
@@ -53,10 +75,12 @@ export function careerSummary(stats: CareerStats) {
 
 export function formatBattleReport(stats: Progress, collectionPct = getCollectionMastery(stats).percent): string {
   const { stage, synergies, relicTotal, achievements } = careerSummary(stats);
+  const title = getEquippedTitle(stats);
   const { bestTrialDamage } = stats;
   const medals = stats.prestigeMedals > 0 ? `　军功勋章：${stats.prestigeMedals} 枚` : '';
   return [
     `🏅 五雄末日高楼 · ${getCommanderRank(stats).rank}战报`,
+    `指挥官称号：${title.icon} ${title.name}`,
     `最高防区：${stage}　无尽纪录：${stats.bestEndlessWave} 波`,
     ...(bestTrialDamage > 0 ? [`🎯 极限火力试炼 · ${DPS_TRIAL_DURATION_SEC}秒最高总伤：${bestTrialDamage}　评级：${getTrialRating(bestTrialDamage)}`] : []),
     `累计击杀：${stats.totalKills}　首领击杀：${stats.bossKills}`,

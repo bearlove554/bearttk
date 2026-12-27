@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { careerSummary, formatBattleReport, getCommanderRank } from '@/data/careerProfile';
+import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getUnlockedTitles } from '@/data/careerProfile';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
-import type { Progress } from '@/engine/save';
+import type { TowerGameState } from '@/store/towerStore';
 
-export default function CareerProfile({ stats }: { stats: Progress }) {
+export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const [manualReport, setManualReport] = useState('');
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const rank = getCommanderRank(stats);
+  const equipped = getEquippedTitle(stats);
+  const unlocked = getUnlockedTitles(stats);
   const percent = Math.floor(rank.progress * 100);
   const summary = careerSummary(stats);
   const collectionPct = getCollectionMastery(stats).percent;
@@ -44,16 +46,35 @@ export default function CareerProfile({ stats }: { stats: Progress }) {
 
   return <section className="border-y border-cyan-300/20 py-3 text-left text-sm" aria-labelledby="career-title">
     <div className="mb-2 flex items-center justify-between">
-      <h3 id="career-title" className="font-black text-cyan-200">🏅 战绩档案</h3>
+      <h3 id="career-title" className="font-black hud-accent">🏅 战绩档案</h3>
       <span className="rounded border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-xs font-black text-amber-200">{rank.rank}</span>
     </div>
     <div className="mb-1 flex justify-between text-xs text-slate-300">
       <span>{rank.nextRank ? `下一军衔 · ${rank.nextRank}` : '已达最高军衔'}</span>
-      <span className="text-cyan-200">{percent}%</span>
+      <span className="hud-accent">{percent}%</span>
     </div>
     <div className="mb-3 h-1.5 overflow-hidden rounded bg-slate-800" role="progressbar" aria-label="军衔晋升进度" aria-valuenow={percent}>
-      <div className="h-full bg-cyan-300" style={{ width: `${rank.progress * 100}%` }} />
+      <div className="h-full hud-fill" style={{ width: `${rank.progress * 100}%` }} />
     </div>
+    <fieldset className="mb-3">
+      <legend className="mb-2 text-xs font-bold text-slate-300">指挥官称号 · <span className="hud-accent">{equipped.icon} {equipped.name}</span></legend>
+      <div className="grid grid-cols-2 gap-1.5">
+        {COMMANDER_TITLES.map(title => {
+          const locked = !unlocked.includes(title);
+          const selected = title.id === equipped.id;
+          return <button key={title.id} type="button" className="title-pill" disabled={locked} aria-pressed={selected}
+            onClick={() => {
+              if (!selected && stats.equipTitle(title.id)) {
+                setManualReport('');
+                setCopied(false);
+              }
+            }}>
+            {title.icon} {title.name}{selected && ' ✓'}
+            {locked && <small>🔒 {title.hint}</small>}
+          </button>;
+        })}
+      </div>
+    </fieldset>
     <dl className="grid grid-cols-2 gap-px overflow-hidden rounded border border-white/10 bg-white/10">
       {entries.map(([label, value]) => <div key={label} className="min-w-0 bg-slate-950/90 px-3 py-1.5">
         <dt className="text-xs text-slate-400">{label}</dt>

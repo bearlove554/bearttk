@@ -13,6 +13,8 @@ import {
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { getUnlockedTitles } from '@/data/careerProfile';
+import { isThemeUnlocked } from '@/data/themes';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
 import { calculateOfflineEarnings, defenseGold, loadGame, newGame, saveGame, type Progress } from '@/engine/save';
@@ -124,6 +126,8 @@ export interface TowerGameState extends Progress {
   };
 
   registerEngine: (engine: TowerGameState['engine']) => void;
+  setThemeId: (id: Progress['themeId']) => boolean;
+  equipTitle: (id: Progress['equippedTitleId']) => boolean;
   setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
   restoreProgress: (progress: Progress) => boolean;
   addUnitDamage: (damage: Record<string, number>) => void;
@@ -328,6 +332,16 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
   registerEngine: (engine) => set({ engine }),
+  setThemeId: themeId => {
+    if (!isThemeUnlocked(themeId, get())) return false;
+    set({ themeId });
+    return true;
+  },
+  equipTitle: equippedTitleId => {
+    if (!getUnlockedTitles(get()).some(title => title.id === equippedTitleId)) return false;
+    set({ equippedTitleId });
+    return true;
+  },
   setSettings: (settings) => set(settings.advisorEnabled === false ? { ...settings, notices: [] } : settings),
   broadcast: (event) => {
     const { advisorEnabled, advisorCooldowns, notices } = get();
@@ -991,7 +1005,8 @@ useTowerStore.subscribe((state, prev) => {
     saveGame(state, loadGame().savedAt);
     return;
   }
-  if (state.graphicsQuality !== prev.graphicsQuality || state.muted !== prev.muted || state.volume !== prev.volume ||
+  if (state.themeId !== prev.themeId || state.equippedTitleId !== prev.equippedTitleId ||
+      state.graphicsQuality !== prev.graphicsQuality || state.muted !== prev.muted || state.volume !== prev.volume ||
       state.skipTitleSplash !== prev.skipTitleSplash || state.seenStoryIds !== prev.seenStoryIds || state.dailyBountyDate !== prev.dailyBountyDate ||
       state.dailyBountyProgress.casts !== prev.dailyBountyProgress.casts ||
       state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||

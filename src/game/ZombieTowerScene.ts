@@ -19,6 +19,7 @@ import { BOSS_DEFS, targetDamage } from '@/data/relics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '@/data/bossAbilities';
 import { getFacilityStats } from '@/data/facilities';
 import { battleWave, isEliteWave } from '@/data/stages';
+import type { ThemeId } from '@/data/themes';
 import { nextStory } from '@/data/storyComics';
 import { applyStatusDamage, synergyBonuses } from '@/data/synergies';
 import { chipBonuses } from '@/data/tacticalChips';
@@ -55,11 +56,16 @@ const PX_PER_METER = 10.6; // 30m = 318px tall!
 
 const CONTAINER_COLORS = [0x2c6e91, 0x2f7d57, 0x623b82, 0xb88628, 0x993232, 0xc26327, 0x2b5d8a, 0x3b7a4f, 0x733b7a, 0xb36b24, 0x2e6f73];
 const CHAPTERS = [
-  { background: 'bg_oldtown', sheet: 'boss_ch1_hd', flip: false, weather: 'embers' },
-  { background: 'bg_harbor', sheet: 'boss_ch2_hd', flip: true, weather: 'rain' },
-  { background: 'bg_refinery', sheet: 'boss_ch3_hd', flip: true, weather: 'forge' },
-  { background: 'bg_dam', sheet: 'boss_ch4_hd', flip: true, weather: 'snow' },
+  { background: 'bg_oldtown', sheet: 'boss_ch1_hd', flip: false, weather: 'embers', moonX: 366, moonY: 110 },
+  { background: 'bg_harbor', sheet: 'boss_ch2_hd', flip: true, weather: 'rain', moonX: 374, moonY: 208 },
+  { background: 'bg_refinery', sheet: 'boss_ch3_hd', flip: true, weather: 'forge', moonX: 319, moonY: 114 },
+  { background: 'bg_dam', sheet: 'boss_ch4_hd', flip: true, weather: 'snow', moonX: 304, moonY: 108 },
 ];
+const SPOTLIGHTS: Record<ThemeId, { lamp: number; outer: number; core: number }> = {
+  'cyber-night': { lamp: 0xfef9c3, outer: 0x7be6ff, core: 0xffd373 },
+  'blood-moon': { lamp: 0xff384d, outer: 0xff284c, core: 0xffba53 },
+  'aurora-frost': { lamp: 0x59dfff, outer: 0x50caff, core: 0xaafff6 },
+};
 const MOBS = {
   walker: { name: '行尸', hp: 58, speed: 48, gold: 10, size: 40, flip: true, fps: 7 },
   runner: { name: '疾行尸', hp: 42, speed: 76, gold: 10, size: 36, flip: true, fps: 12 },
@@ -195,6 +201,8 @@ type DropPoint = { x: number; y: number };
 
 export class ZombieTowerScene extends Phaser.Scene {
   private backdrop!: Phaser.GameObjects.Image;
+  private themeSky!: Phaser.GameObjects.Graphics;
+  private themeId?: ThemeId;
   private weather!: Phaser.GameObjects.Graphics;
   private graphicsQuality?: TowerGameState['graphicsQuality'];
   private nextWeatherFrame = 0;
@@ -288,6 +296,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.game.canvas.parentElement?.append(this.callouts);
     const chapter = CHAPTERS[0];
     this.backdrop = this.add.image(0, 0, chapter.background).setOrigin(0).setDisplaySize(W, H).setDepth(-100);
+    this.themeSky = this.add.graphics().setDepth(-95);
     this.weather = this.add.graphics().setDepth(-90);
     this.gunGfx = this.add.graphics().setDepth(46);
     this.spotlightGfx = this.add.graphics().setDepth(12).setBlendMode(Phaser.BlendModes.ADD);
@@ -377,13 +386,15 @@ export class ZombieTowerScene extends Phaser.Scene {
     const state = useTowerStore.getState();
     const chapter = this.wave.chapter;
     const texture = CHAPTERS[chapter].background;
-    if (this.backdrop.texture.key !== texture) {
+    const chapterChanged = this.backdrop.texture.key !== texture;
+    if (chapterChanged) {
       this.backdrop.setTexture(texture).setDisplaySize(W, H);
-      this.weather.clear();
-      this.nextWeatherFrame = 0;
     }
     const smooth = state.graphicsQuality === 'smooth';
     const qualityChanged = this.graphicsQuality !== state.graphicsQuality;
+    const themeId = state.themeId;
+    const sceneryChanged = chapterChanged || qualityChanged || this.themeId !== themeId;
+    this.themeId = themeId;
     if (qualityChanged) {
       this.graphicsQuality = state.graphicsQuality;
       this.nextEnergyFrame = this.nextWeatherFrame = this.nextFacilityFrame = 0;
@@ -397,7 +408,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
     this.updatePopups(delta, POPUP_LIMIT[state.graphicsQuality]);
     const overlayOpen = battleOverlayOpen(state);
-    const showWeather = overlayOpen || !smooth;
+    const showWeather = !smooth || (overlayOpen && themeId === 'cyber-night');
     if (this.weather.visible !== showWeather) {
       this.weather.setVisible(showWeather).clear();
       this.nextWeatherFrame = 0;
@@ -409,11 +420,16 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.backdrop.setDisplaySize(W + 8, H + 8).setPosition(-drift, -4);
     } else {
       if (this.backdrop.x !== 0) this.backdrop.setDisplaySize(W, H).setPosition(0, 0);
-      if (paused && !qualityChanged) return;
+      if (paused && !sceneryChanged) return;
     }
-    if (showWeather && time >= this.nextWeatherFrame) {
-      this.drawWeather(chapter, time / 1000);
-      this.nextWeatherFrame = time + (smooth ? 100 : 33);
+    if (sceneryChanged || (showWeather && time >= this.nextWeatherFrame)) {
+      const skyTime = smooth ? 0 : time / 1000;
+      if (sceneryChanged || themeId !== 'cyber-night') {
+        this.drawThemeSky(themeId, chapter, skyTime, smooth);
+        this.drawSpotlights(themeId, skyTime);
+      }
+      if (showWeather) this.drawWeather(chapter, time / 1000, themeId);
+      this.nextWeatherFrame = time + (smooth ? 100 : themeId === 'cyber-night' ? 33 : 50);
     }
     this.updateRoofEffects(time, smooth, delta);
     if (getWallVisualTier(state.wallLevel) === 3 && time >= this.nextEnergyFrame) this.drawEnergyWall(time, smooth);
@@ -489,8 +505,43 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
   }
 
-  private drawWeather(chapter: number, seconds: number): void {
-    const kind = CHAPTERS[chapter].weather;
+  private drawThemeSky(themeId: ThemeId, chapter: number, seconds: number, smooth: boolean): void {
+    const sky = this.themeSky.clear();
+    if (themeId === 'cyber-night') return;
+    if (themeId === 'blood-moon') {
+      const { moonX, moonY } = CHAPTERS[chapter];
+      sky.fillStyle(0x950c2b, 0.32).fillRect(0, 0, W, H);
+      const pulse = Math.sin(seconds * 1.4);
+      sky.fillStyle(0xff243d, 0.09).fillCircle(moonX, moonY, 76 + pulse * 4);
+      sky.fillStyle(0xff452a, 0.2).fillCircle(moonX, moonY, 53 + pulse * 2);
+      sky.fillStyle(0xff9154).fillCircle(moonX, moonY, 37);
+      sky.fillStyle(0xe73335).fillCircle(moonX - 1, moonY - 2, 35);
+      sky.fillStyle(0x981630, 0.55).fillCircle(moonX - 12, moonY - 9, 10)
+        .fillCircle(moonX - 2, moonY - 18, 5).fillCircle(moonX + 15, moonY + 8, 7);
+      const cloud = moonX - 84 + Math.sin(seconds * 0.45) * 16;
+      sky.fillStyle(0x430f29, 0.58).fillRect(cloud, moonY + 9, 89, 5)
+        .fillRect(cloud + 25, moonY + 6, 39, 3).fillRect(cloud + 64, moonY + 23, 85, 4);
+      return;
+    }
+
+    sky.fillStyle(0x07579b, 0.32).fillRect(0, 0, W, H);
+    const step = smooth ? 8 : 5;
+    for (let left = 0; left < W; left += step) {
+      const phase = left / 56 + seconds * 0.46;
+      const edge = Math.round(108 + 25 * Math.sin(phase) + 9 * Math.sin(left / 24 - seconds * 0.6));
+      const height = Math.round(50 + 17 * Math.cos(phase * 2) + 8 * Math.sin(left * 0.69 + seconds));
+      const shimmer = 0.09 + 0.035 * Math.sin(left * 0.17 + seconds * 1.3);
+      for (let layer = 5; layer > 0; layer--) {
+        const depth = Math.round(height * layer / 5);
+        sky.fillStyle(layer > 3 ? 0x50aaff : 0x37ffc5, shimmer).fillRect(left, edge - depth, step, depth);
+      }
+      sky.fillStyle(0x64ffea, 0.25).fillRect(left, edge - 7, step, 7);
+      if (!smooth) sky.fillStyle(0xb9fff3, 0.44).fillRect(left, edge - 2, step, 2);
+    }
+  }
+
+  private drawWeather(chapter: number, seconds: number, themeId: ThemeId): void {
+    const kind = themeId === 'blood-moon' ? 'forge' : themeId === 'aurora-frost' ? 'snow' : CHAPTERS[chapter].weather;
     const weather = this.weather.clear();
     if (kind === 'rain') {
       weather.lineStyle(1, 0x7ceaff, 0.48);
@@ -505,7 +556,8 @@ export class ZombieTowerScene extends Phaser.Scene {
     const snow = kind === 'snow';
     const forge = kind === 'forge';
     const count = snow ? 32 : forge ? 28 : 18;
-    weather.fillStyle(snow ? 0xe0f6ff : forge ? 0xff8526 : 0xffbd57, forge ? 0.9 : 0.68);
+    const color = themeId === 'blood-moon' ? 0xff5539 : snow ? 0xe0f6ff : forge ? 0xff8526 : 0xffbd57;
+    weather.fillStyle(color, forge ? 0.9 : 0.68);
     for (let index = 0; index < count; index++) {
       const ash = forge && index >= 21;
       if (forge && index === 21) weather.fillStyle(0xccc1b4, 0.55);
@@ -701,12 +753,10 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.wallGfx.fillTriangle(left, roofY + 1, left + 5, roofY - 4, left + 10, roofY - 4);
       this.wallGfx.fillTriangle(left, roofY + 1, left + 5, roofY + 1, left + 10, roofY - 4);
     }
-    const light = this.spotlightGfx.clear();
     if (tier === 1) {
       this.wallGfx.lineStyle(2.5, 0xf59e0b, 0.95);
       this.wallGfx.lineBetween(platformLeft + 6, roofY - 5, platformLeft + 6, roofY - 30);
       this.wallGfx.lineBetween(platformLeft + 2, roofY - 30, WALL_RIGHT + 6, roofY - 30);
-      light.fillStyle(0xfef9c3, 0.12).fillTriangle(WALL_RIGHT - 2, roofY - 10, WALL_RIGHT + 20, GROUND_Y, WALL_RIGHT + 140, GROUND_Y);
     } else {
       const trim = tier === 3 ? 0x66f9ff : 0xffca51;
       this.wallGfx.fillStyle(0x162130).fillRect(platformLeft, roofY - 14, WALL_RIGHT + 6 - platformLeft, 9);
@@ -717,11 +767,27 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.wallGfx.lineStyle(3, 0x586779).lineBetween(platformLeft, roofY - 31, WALL_RIGHT + 5, roofY - 31);
       if (state.wallLevel >= 10) this.wallGfx.lineBetween(platformLeft + 3, roofY + 2, TOWER_LEFT, roofY + 24);
       this.wallGfx.fillStyle(0xfff2bd).fillRect(WALL_RIGHT + 3, roofY - 14, 5, 8);
-      light.fillStyle(0x7be6ff, 0.14).fillTriangle(WALL_RIGHT + 6, roofY - 10, WALL_RIGHT + 5, GROUND_Y, WALL_RIGHT + 185, GROUND_Y);
-      light.fillStyle(0xffd373, 0.13).fillTriangle(WALL_RIGHT + 6, roofY - 10, WALL_RIGHT + 30, GROUND_Y, WALL_RIGHT + 125, GROUND_Y);
     }
 
+    this.drawSpotlights(state.themeId, state.graphicsQuality === 'smooth' ? 0 : this.time.now / 1000);
     this.rebuildRoofSquad();
+  }
+
+  private drawSpotlights(themeId: ThemeId, seconds: number): void {
+    const light = this.spotlightGfx.clear();
+    const { lamp, outer, core } = SPOTLIGHTS[themeId];
+    const top = this.getRoofY() - 10;
+    const sweep = themeId === 'cyber-night' ? 0 : Math.sin(seconds * 0.8) * 18;
+    const reach = WALL_RIGHT + sweep;
+    if (getWallVisualTier(useTowerStore.getState().wallLevel) === 1) {
+      light.fillStyle(lamp, 0.12).fillTriangle(WALL_RIGHT - 2, top, reach + 20, GROUND_Y, reach + 140, GROUND_Y);
+      if (themeId !== 'cyber-night') {
+        light.fillStyle(core, 0.13).fillTriangle(WALL_RIGHT - 2, top, reach + 45, GROUND_Y, reach + 114, GROUND_Y);
+      }
+    } else {
+      light.fillStyle(outer, 0.14).fillTriangle(WALL_RIGHT + 6, top, WALL_RIGHT + 5, GROUND_Y, reach + 185, GROUND_Y);
+      light.fillStyle(core, 0.13).fillTriangle(WALL_RIGHT + 6, top, reach + 30, GROUND_Y, reach + 125, GROUND_Y);
+    }
   }
 
   private rebuildRoofSquad(): void {

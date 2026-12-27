@@ -54,7 +54,8 @@ import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
-import { getCommanderRank } from '@/data/careerProfile';
+import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
+import { isThemeUnlocked, THEMES } from '@/data/themes';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import CareerProfile from '@/components/CareerProfile';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
@@ -84,6 +85,7 @@ const heroNames = { laosi: '老司', yanxiong: '言熊', laopeng: '老彭', wang
 function TitleSplash({ state, chapter }: { state: TowerGameState; chapter: number }) {
   const profile = useRef<HTMLDialogElement>(null);
   const [showProfile, setShowProfile] = useState(false);
+  const title = getEquippedTitle(state);
   const returning = state.totalKills > 0 || state.highestStageIndex > 0 || state.tutorialDone || state.wallLevel > 2 ||
     state.claimedSupplyDays > 0 || UNIT_DEFS.some(({ id }) => state.units[id].level > (id === 'rifleman' ? 1 : 0));
   const sector = STAGE_NAMES[state.stageIndex].split(' ')[1];
@@ -99,7 +101,7 @@ function TitleSplash({ state, chapter }: { state: TowerGameState; chapter: numbe
       <p>无限大考验 · 竖屏末日塔防 <span className="rounded border border-cyan-200/30 bg-slate-950/60 px-[1.5cqw] py-[.4cqw] align-middle text-[2.8cqw] tracking-normal text-cyan-200">v2.0</span></p>
       <button className="mt-[3cqw] rounded-full border border-amber-300/50 bg-slate-950/85 px-[4cqw] py-[1.6cqw] text-[3.4cqw] font-bold text-amber-200"
         aria-haspopup="dialog" onClick={() => { setShowProfile(true); profile.current?.showModal(); }}>
-        🏅 {getCommanderRank(state).rank} · 战绩档案 ›
+        🏅 {getCommanderRank(state).rank} · <span className="hud-accent">{title.icon} {title.name}</span> · 战绩档案 ›
       </button>
     </header>
     <dialog ref={profile} className="armory p-4" aria-label="战绩档案" onClose={() => setShowProfile(false)}>
@@ -537,6 +539,23 @@ function QuickGuide() {
   </details>;
 }
 
+function ThemeSelector({ state }: { state: TowerGameState }) {
+  return <fieldset className="mb-3">
+    <legend className="mb-2 font-black hud-accent">🎨 战场氛围主题</legend>
+    <div className="grid grid-cols-3 gap-1.5">
+      {THEMES.map(theme => {
+        const unlocked = isThemeUnlocked(theme, state);
+        const selected = state.themeId === theme.id;
+        return <button key={theme.id} type="button" className="theme-card" data-preview={theme.id}
+          disabled={!unlocked} aria-pressed={selected} onClick={() => state.setThemeId(theme.id)}>
+          <strong>{theme.icon} {theme.name}</strong>
+          <small>{selected ? '✓ 使用中' : unlocked ? '点击切换' : `🔒 ${theme.hint}`}</small>
+        </button>;
+      })}
+    </div>
+  </fieldset>;
+}
+
 function Settings({ state }: { state: TowerGameState }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState<'export' | 'import' | 'reset' | 'confirm' | null>(null);
@@ -578,7 +597,7 @@ function Settings({ state }: { state: TowerGameState }) {
           <button className="size-8 rounded-full border border-amber-200/30 bg-black/30 text-xl text-amber-100" aria-label="关闭设置"
             onClick={() => dialog.current?.close()}>×</button>
         </div>
-        {open && <><QuickGuide /><CareerProfile stats={state} /></>}
+        {open && <><QuickGuide /><ThemeSelector state={state} /><CareerProfile stats={state} /></>}
         <div className="mt-4 mb-2 flex items-center justify-between font-bold">音效静音
           <button role="switch" aria-label="音效静音" aria-checked={state.muted} onClick={() => state.setSettings({ muted: !state.muted })}
             className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
@@ -1247,7 +1266,7 @@ export default function App(): ReactElement {
   return (
     <div className="grid h-dvh place-items-center overflow-hidden bg-[#090d14] text-zinc-100">
       {/* 9:16 Portrait Mobile Game Shell (centered cleanly on desktop, full-width on phone!) */}
-      <div className="game-shell" data-title={titleSplashOpen} inert={!inTrial && !!state.offline}>
+      <div className="game-shell" data-theme={state.themeId} data-title={titleSplashOpen} inert={!inTrial && !!state.offline}>
         {state.trialResult && <TrialSettlement state={state} result={state.trialResult} />}
         {!inTrial && !titleSplashOpen && !state.offline && <>
           <StageSelector state={state} dialog={stageDialog} today={today} />
@@ -1357,14 +1376,14 @@ export default function App(): ReactElement {
                         ? state.waveIndex === 4
                           ? 'text-xs text-rose-400'
                           : 'text-xs text-zinc-500'
-                        : 'inline-block h-2 w-2 rounded-full ' + (idx <= state.waveIndex ? 'bg-emerald-400' : 'bg-zinc-600')
+                        : 'inline-block h-2 w-2 rounded-full ' + (idx <= state.waveIndex ? 'hud-fill' : 'bg-zinc-600')
                     }
                   >
                     {idx === 4 ? '💀' : ''}
                   </span>
                 ))}
               </div>}
-              <span className="font-mono font-bold text-emerald-300">🧟 {state.zombiesRemaining}</span>
+              <span className="font-mono font-bold hud-accent">🧟 {state.zombiesRemaining}</span>
             </div>
             </>}
             <button

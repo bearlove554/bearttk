@@ -1,4 +1,5 @@
 import { BOUNTIES, freshBounties } from '@/data/bounties';
+import { getUnlockedTitles, type CommanderTitleId } from '@/data/careerProfile';
 import { MASTERY_TIERS } from '@/data/collectionMastery';
 import { TRIAL_MILESTONES } from '@/data/dpsTrial';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
@@ -7,6 +8,7 @@ import { FINAL_STAGE } from '@/data/stages';
 import { AEGIS_KILLS, validSpec, type HeroSpecs } from '@/data/specializations';
 import { STORY_COMICS, storyUnlocked, type StoryId } from '@/data/storyComics';
 import { isChipId, type ChipId } from '@/data/tacticalChips';
+import { isThemeUnlocked, type ThemeId } from '@/data/themes';
 import { resolveTutorialDone } from '@/data/tutorial';
 import { clampUltimateEnergy } from '@/data/ultimate';
 import { isWeapon, WEAPON_CAPACITY, type Armory, type EquippedWeapons, type Weapon } from '@/data/weapons';
@@ -67,6 +69,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   autoUpgradeEnabled: boolean;
   gameSpeed: 1 | 2 | 3;
   graphicsQuality: 'smooth' | 'high';
+  themeId: ThemeId;
+  equippedTitleId: CommanderTitleId;
   muted: boolean;
   volume: number;
   bgmEnabled: boolean;
@@ -94,6 +98,7 @@ function levels<Id extends string>(defs: readonly { id: Id }[], saved: Record<Id
 type SaveData = Progress & { savedAt: number };
 
 const defaultMusic = { bgmEnabled: true, bgmVolume: 0.35 };
+const defaultCosmetics = { themeId: 'cyber-night', equippedTitleId: 'rookie' } as const;
 const defaultTactics = { advisorEnabled: true, endlessUnlocked: false, endlessWave: 0, bestEndlessWave: 0 };
 const damageSources = [...UNIT_DEFS, ...FACILITY_DEFS.filter(def => def.id !== 'repairDrone'), { id: 'ultimate' }];
 
@@ -179,6 +184,11 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
   const claimedStoryRewards = unlocked.filter(({ id }) => Array.isArray(saved.claimedStoryRewards) &&
     saved.claimedStoryRewards.includes(id)).map(comic => comic.id);
   const bestEndlessWave = endlessUnlocked ? integer(saved.bestEndlessWave, 0) : 0;
+  const records = {
+    highestStageIndex, bestEndlessWave, bestTrialDamage: integer(saved.bestTrialDamage, 0),
+    totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
+    maxComboRecord: integer(saved.maxComboRecord, 0), prestigeCount: integer(saved.prestigeCount, 0),
+  };
   const questTarget = integer(saved.questTarget, 25, 1);
   const claimed = new Set(Array.isArray(saved.claimedAchievements) ? saved.claimedAchievements : []);
   const heroSpecs: HeroSpecs = {};
@@ -191,12 +201,14 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
     ...normalizeArmory(saved),
     ...normalizeRun(saved),
     ...normalizeBounties(saved, today),
+    ...records,
+    themeId: typeof saved.themeId === 'string' && isThemeUnlocked(saved.themeId, records) ? saved.themeId : defaultCosmetics.themeId,
+    equippedTitleId: getUnlockedTitles(records).find(title => title.id === saved.equippedTitleId)?.id ?? defaultCosmetics.equippedTitleId,
     skipTitleSplash: saved.skipTitleSplash === true,
     gold: integer(saved.gold, 160), gems: integer(saved.gems, 36),
-    prestigeMedals: integer(saved.prestigeMedals, 0), prestigeCount: integer(saved.prestigeCount, 0),
+    prestigeMedals: integer(saved.prestigeMedals, 0),
     prestigeNeedsClear: saved.prestigeNeedsClear === true, stageIndex,
-    highestStageIndex, endlessUnlocked, bestEndlessWave, seenStoryIds, claimedStoryRewards,
-    bestTrialDamage: integer(saved.bestTrialDamage, 0),
+    endlessUnlocked, seenStoryIds, claimedStoryRewards,
     claimedTrialMilestones: TRIAL_MILESTONES.map(tier => tier.id).filter(id =>
       Array.isArray(saved.claimedTrialMilestones) && saved.claimedTrialMilestones.includes(id)),
     endlessWave: endlessUnlocked ? integer(saved.endlessWave, 0, 0, bestEndlessWave + 1) : 0,
@@ -209,9 +221,7 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
     skillLevels: levels(ACTIVE_SKILLS, saved.skillLevels, 1, MAX_SKILL_LEVEL),
     heroBuffLevels: levels(HERO_BUFF_SKILLS, saved.heroBuffLevels, 1, MAX_SKILL_LEVEL),
     talentLevels: levels(TALENT_DEFS, saved.talentLevels, 0, MAX_TALENT_LEVEL),
-    totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
     eliteKills: integer(saved.eliteKills, 0),
-    maxComboRecord: integer(saved.maxComboRecord, 0),
     questKills: integer(saved.questKills, 0, 0, questTarget), questTarget,
     autoCast: typeof saved.autoCast === 'boolean' ? saved.autoCast : true,
     gameSpeed: saved.gameSpeed === 2 || saved.gameSpeed === 3 ? saved.gameSpeed : 1,
@@ -243,6 +253,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     activeChips: state.activeChips, chipOptions: state.chipOptions,
     autoPickChips: state.autoPickChips, tutorialDone: state.tutorialDone,
     skipTitleSplash: state.skipTitleSplash,
+    themeId: state.themeId, equippedTitleId: state.equippedTitleId,
     seenStoryIds: state.seenStoryIds, claimedStoryRewards: state.claimedStoryRewards,
     dailyBountyDate: state.dailyBountyDate, dailyBountyProgress: state.dailyBountyProgress,
     claimedBounties: state.claimedBounties, claimedBountyChest: state.claimedBountyChest,
@@ -271,7 +282,7 @@ export function importGame(json: string): Progress | null {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
     const daily = freshBounties();
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
-    const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics,
+    const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       bestTrialDamage: 0, claimedTrialMilestones: [],
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),

@@ -3,7 +3,8 @@ import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
-import { formatBattleReport, getCommanderRank } from '../src/data/careerProfile';
+import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getUnlockedTitles } from '../src/data/careerProfile';
+import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { getCollectionMastery } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
@@ -52,6 +53,90 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('battlefield themes and commander titles', () => {
+  test('each theme unlocks at either inclusive milestone without restarting the battle', () => {
+    const onRestart = vi.fn();
+    setState({ engine: { onRestart }, waveIndex: 3, highestStageIndex: 3, totalKills: 299, bestTrialDamage: 9999 });
+    assert.deepEqual(THEMES.filter(theme => isThemeUnlocked(theme, getState())).map(theme => theme.id), ['cyber-night']);
+    assert.isFalse(getState().setThemeId('blood-moon'));
+    assert.isFalse(getState().setThemeId('aurora-frost'));
+    assert.equal(getState().themeId, 'cyber-night');
+    setState({ totalKills: 300 });
+    assert.isTrue(getState().setThemeId('blood-moon'));
+    assert.equal(loadGame().themeId, 'blood-moon');
+    setState({ highestStageIndex: 7, totalKills: 0 });
+    assert.isFalse(getState().setThemeId('aurora-frost'));
+    assert.equal(getState().themeId, 'blood-moon');
+    setState({ bestTrialDamage: 10000 });
+    assert.isTrue(getState().setThemeId('aurora-frost'));
+    assert.equal(loadGame().themeId, 'aurora-frost');
+    assert.equal(importGame(exportGame(getState()))?.themeId, 'aurora-frost');
+    assert.isTrue(getState().setThemeId('cyber-night'));
+    assert.equal(loadGame().themeId, 'cyber-night');
+    assert.isTrue(isThemeUnlocked('blood-moon', { ...newGame(), highestStageIndex: 4 }));
+    assert.isTrue(isThemeUnlocked('aurora-frost', { ...newGame(), highestStageIndex: 8 }));
+    assert.equal(getState().waveIndex, 3);
+    assert.lengthOf(onRestart.mock.calls, 0);
+  });
+
+  test('each title unlocks independently and only the equipped title appears in the report', () => {
+    const below = { totalKills: 499, bossKills: 4, maxComboRecord: 49, bestTrialDamage: 49999, bestEndlessWave: 4, prestigeCount: 0 };
+    setState(below);
+    assert.deepEqual(getUnlockedTitles(getState()).map(title => title.id), ['rookie']);
+    assert.include(formatBattleReport(getState()), '🛡️ 末日新兵');
+    for (const title of COMMANDER_TITLES.slice(1)) assert.isFalse(getState().equipTitle(title.id));
+    assert.equal(getState().equippedTitleId, 'rookie');
+    for (const [id, milestone] of [
+      ['reaper', { totalKills: 500 }], ['slayer', { bossKills: 5 }], ['berserker', { maxComboRecord: 50 }],
+      ['gunner', { bestTrialDamage: 50000 }], ['abyssal', { bestEndlessWave: 5 }], ['abyssal', { prestigeCount: 1 }],
+    ] as const) {
+      const stats = { ...below, ...milestone };
+      assert.deepEqual(getUnlockedTitles(stats).map(title => title.id), ['rookie', id]);
+    }
+    setState({ totalKills: 500, bossKills: 5, maxComboRecord: 50, bestTrialDamage: 50000, prestigeCount: 1 });
+    assert.lengthOf(getUnlockedTitles(getState()), 6);
+    for (const title of COMMANDER_TITLES) {
+      assert.isTrue(getState().equipTitle(title.id));
+      assert.equal(loadGame().equippedTitleId, title.id);
+      const report = formatBattleReport(getState());
+      assert.include(report, `${title.icon} ${title.name}`);
+      for (const other of COMMANDER_TITLES) if (other !== title) assert.notInclude(report, other.name);
+    }
+  });
+
+  test('legacy saves receive defaults; locked or unknown selections cannot be imported', () => {
+    const legacy = JSON.parse(exportGame(newGame()));
+    delete legacy.themeId;
+    delete legacy.equippedTitleId;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    assert.deepEqual(importGame(json), newGame());
+    assert.deepEqual(loadGame(), { ...newGame(), savedAt: legacy.savedAt });
+    for (const invalid of [{ themeId: 'blood-moon' }, { equippedTitleId: 'gunner' }, { themeId: 'unknown' }, { equippedTitleId: 'unknown' }]) {
+      const tampered = JSON.stringify({ ...legacy, ...invalid });
+      localStorage.setItem(SAVE_KEY, tampered);
+      assert.equal(loadGame().themeId, 'cyber-night');
+      assert.equal(loadGame().equippedTitleId, 'rookie');
+      assert.isNull(importGame(tampered));
+    }
+  });
+
+  test('prestige preserves both selections through saving and transfer', () => {
+    setState({ stageIndex: 8, highestStageIndex: 8, totalKills: 500 });
+    assert.isTrue(getState().setThemeId('aurora-frost'));
+    assert.isTrue(getState().equipTitle('reaper'));
+    assert.isTrue(getState().executePrestige());
+    assert.equal(getState().stageIndex, 0);
+    for (const state of [getState(), loadGame(), importGame(exportGame(getState()))]) {
+      assert.ok(state);
+      assert.equal(state.themeId, 'aurora-frost');
+      assert.equal(state.equippedTitleId, 'reaper');
+      assert.include(formatBattleReport(state), '💀 尸潮收割者');
+    }
+    assert.isTrue(getState().equipTitle('abyssal'));
+  });
 });
 
 describe('60-second extreme firepower trial', () => {

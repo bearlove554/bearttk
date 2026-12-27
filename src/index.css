@@ -278,6 +278,9 @@ canvas {
 }
 
 .game-shell {
+  --hud-accent: #68ede0;
+  --hud-text: #abf7ff;
+  --hud-ink: #0d3037;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -288,6 +291,23 @@ canvas {
   background: linear-gradient(#233247, #131c29);
   box-shadow: 0 0 60px #000b;
   container-type: inline-size;
+}
+
+.game-shell[data-theme="blood-moon"] {
+  --hud-accent: #ff7882;
+  --hud-text: #ffdb98;
+  --hud-ink: #42101b;
+}
+.game-shell[data-theme="aurora-frost"] {
+  --hud-accent: #60ffd2;
+  --hud-text: #cdfbff;
+  --hud-ink: #063739;
+}
+.hud-accent { color: var(--hud-text); }
+.hud-fill { background: var(--hud-accent); }
+.battle-map {
+  color: var(--hud-text);
+  border-color: color-mix(in srgb, var(--hud-accent) 55%, transparent);
 }
 
 @media (max-width: 440px) {
@@ -325,7 +345,7 @@ button:enabled:active { transform: scale(.96); }
   align-items: center;
   justify-content: center;
   gap: 2.5cqw;
-  color: #83fbe6;
+  color: var(--hud-text);
   font: 700 3cqw/1.4 monospace;
   letter-spacing: .22em;
 }
@@ -333,7 +353,7 @@ button:enabled:active { transform: scale(.96); }
   content: '';
   width: 15cqw;
   height: 2px;
-  background: linear-gradient(90deg, transparent, #6deadd);
+  background: linear-gradient(90deg, transparent, var(--hud-accent));
 }
 .title-signal::after { rotate: 180deg; }
 .title-splash h1 {
@@ -409,8 +429,8 @@ button:enabled:active { transform: scale(.96); }
   color: #a3b3c7;
 }
 .buy-mode [aria-pressed=true] {
-  background: #68ede0;
-  color: #0d3037;
+  background: var(--hud-accent);
+  color: var(--hud-ink);
 }
 
 .quick-cast {
@@ -758,6 +778,60 @@ button:enabled:active { transform: scale(.96); }
   box-shadow: inset 0 0 0 3px #180f1b, inset 0 0 0 4px #b886463d, 0 22px 65px #000b;
 }
 .armory::backdrop { background: #04050dd6; backdrop-filter: blur(4px); }
+
+.theme-card, .title-pill {
+  min-width: 0;
+  border: 1px solid #ffffff35;
+  background: #0c1427cc;
+  color: #f4f7ff;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.theme-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 12px;
+  padding-bottom: 6px;
+}
+.theme-card::before {
+  content: '';
+  width: 100%;
+  height: 34px;
+  margin-bottom: 4px;
+  background: radial-gradient(circle at 72% 42%, #efffff 5px, #6be4ff73 6px, transparent 17px),
+    linear-gradient(160deg, #121535, #383b90 60%, #38c2d2);
+}
+.theme-card[data-preview="blood-moon"]::before {
+  background: radial-gradient(circle at 68% 50%, #ffb061 7px, #ff4335 8px, transparent 22px),
+    linear-gradient(165deg, #280e27, #7a1836 63%, #e75233);
+}
+.theme-card[data-preview="aurora-frost"]::before {
+  background: radial-gradient(ellipse at 25% -60%, transparent 47%, #65ffcb 56%, #18babb66 69%, transparent 75%),
+    linear-gradient(135deg, #0e3548, #133052 48%, #44e1b9 71%, #30639e 87%);
+}
+.title-pill { min-height: 38px; padding: 5px; border-radius: 24px; }
+.theme-card small, .title-pill small {
+  display: block;
+  padding-inline: 3px;
+  margin-top: 2px;
+  color: #c1cbdd;
+  font-size: 10px;
+  font-weight: 500;
+  text-wrap: balance;
+}
+.title-pill:disabled { color: #adb9ce; background: #11152680; }
+.theme-card:disabled::before { opacity: .72; }
+.theme-card[aria-pressed=true], .title-pill[aria-pressed=true] {
+  color: var(--hud-text);
+  border-color: var(--hud-accent);
+  background: color-mix(in srgb, var(--hud-accent) 14%, #091425);
+  box-shadow: inset 0 0 0 1px var(--hud-accent);
+}
+.theme-card[aria-pressed=true] small { color: var(--hud-accent); }
 
 .guide {
   flex: none;
