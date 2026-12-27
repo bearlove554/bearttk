@@ -50,7 +50,7 @@ import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, R
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
-import { STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
+import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
@@ -7045,5 +7045,21 @@ describe('Z115 tactical chip loadout rarity summary', () => {
 
     const mix = getChipLoadoutSummary(['magazine', 'magazine', 'headshot', 'precision', 'slayer']);
     assert.deepEqual(mix, { total: 5, unique: 4, epic: 3, rare: 1, common: 1 });
+  });
+});
+
+describe('Z116 story gallery summary and bulk gem reward claim', () => {
+  test('counts unlocked/claimable comics and claims all available story gems in one tap', () => {
+    setState({ highestStageIndex: 8, endlessUnlocked: false, claimedStoryRewards: ['ch1'] });
+    const summary = getStoryGallerySummary(getState());
+    assert.equal(summary.unlockedCount, 3);
+    assert.equal(summary.claimedCount, 1);
+    assert.equal(summary.claimableCount, 2);
+    assert.equal(summary.claimableGems, 10);
+
+    const gemsBefore = getState().gems;
+    assert.equal(getState().claimAllStoryRewards(), 2);
+    assert.equal(getState().gems, gemsBefore + 10);
+    assert.equal(getState().claimAllStoryRewards(), 0);
   });
 });

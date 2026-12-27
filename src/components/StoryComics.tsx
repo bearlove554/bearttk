@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
-import { STORY_COMICS, storyUnlocked, type StoryComic } from '@/data/storyComics';
+import { getStoryGallerySummary, STORY_COMICS, storyUnlocked, type StoryComic } from '@/data/storyComics';
 import { playSfx } from '@/engine/sfx';
 import type { TowerGameState } from '@/store/towerStore';
 
@@ -15,7 +15,8 @@ function ArchiveReward({ state, comic }: StoryProps & { comic: StoryComic }) {
 
 export function StoryGallery({ state }: StoryProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const available = STORY_COMICS.some(comic => storyUnlocked(state, comic) && !state.claimedStoryRewards.includes(comic.id));
+  const summary = getStoryGallerySummary(state);
+  const available = summary.claimableCount > 0;
   return <>
     <button className="relative ml-auto mr-2 rounded-md border border-amber-300/40 bg-amber-950/50 px-2 py-2 text-xs font-black text-amber-100"
       aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
@@ -24,9 +25,13 @@ export function StoryGallery({ state }: StoryProps) {
     <dialog ref={dialog} className="armory comic-book" aria-labelledby="gallery-title"
       onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
       <div className="p-3">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="gallery-title" className="text-lg font-black text-amber-100">📖 战地漫画</h2>
-          <span className="mr-auto ml-2 text-xs text-amber-200/80">已归档 {state.seenStoryIds.length} / {STORY_COMICS.length}</span>
+          <span className="mr-auto text-xs text-amber-200/80">已解锁 {summary.unlockedCount}/{summary.totalComics} · 已领钻 {summary.claimedCount}/{summary.totalComics}</span>
+          {available && <button type="button" className="defense-pill"
+            onClick={() => { if (state.claimAllStoryRewards() > 0) playSfx('coin'); }}>
+            ⚡ 全领 +{summary.claimableGems}💎
+          </button>}
           <button className="size-8 text-xl" aria-label="关闭战地漫画" onClick={() => dialog.current?.close()}>×</button>
         </div>
         <div className="grid gap-2">

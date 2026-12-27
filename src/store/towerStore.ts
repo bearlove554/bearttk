@@ -87,6 +87,7 @@ export interface TowerGameState extends Progress {
   openStory: (id?: StoryId) => boolean;
   closeStory: () => void;
   claimStoryReward: (id: StoryId) => boolean;
+  claimAllStoryRewards: () => number;
   startDefense: () => void;
   refreshBounties: () => void;
   buyMarketOffer: (id: MarketOfferId) => boolean;
@@ -670,6 +671,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (state.offline || !comic || !storyUnlocked(state, comic) || state.claimedStoryRewards.includes(id)) return false;
     set({ gems: state.gems + comic.reward, claimedStoryRewards: [...state.claimedStoryRewards, id] });
     return true;
+  },
+  claimAllStoryRewards: () => {
+    let claimed = 0;
+    for (const comic of STORY_COMICS) {
+      if (get().claimStoryReward(comic.id)) claimed += 1;
+    }
+    return claimed;
   },
   registerEngine: (engine) => set({ engine }),
   setThemeId: themeId => {

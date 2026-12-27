@@ -41,3 +41,37 @@ export function nextStory(progress: Campaign & { stageIndex: number; endlessWave
   return STORY_COMICS.find(comic => storyUnlocked(progress, comic) && !progress.seenStoryIds.includes(comic.id) &&
     (comic.stage ?? FINAL_STAGE) === progress.stageIndex);
 }
+
+export interface StoryGallerySummary {
+  unlockedCount: number;
+  claimedCount: number;
+  claimableCount: number;
+  claimableGems: number;
+  totalComics: number;
+}
+
+export function getStoryGallerySummary(
+  progress: Campaign & { claimedStoryRewards: readonly StoryId[] },
+): StoryGallerySummary {
+  let unlockedCount = 0;
+  let claimedCount = 0;
+  let claimableCount = 0;
+  let claimableGems = 0;
+  for (const comic of STORY_COMICS) {
+    const unlocked = storyUnlocked(progress, comic);
+    const claimed = progress.claimedStoryRewards.includes(comic.id);
+    if (unlocked) unlockedCount += 1;
+    if (claimed) claimedCount += 1;
+    if (unlocked && !claimed) {
+      claimableCount += 1;
+      claimableGems += comic.reward;
+    }
+  }
+  return {
+    unlockedCount,
+    claimedCount,
+    claimableCount,
+    claimableGems,
+    totalComics: STORY_COMICS.length,
+  };
+}
