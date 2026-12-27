@@ -92,6 +92,10 @@ export interface TowerGameState extends Progress {
   buyMarketOffer: (id: MarketOfferId) => boolean;
   buyAllGoldMarketOffers: () => number;
   runDailyRoutine: () => { activities: number; spunFreeWheel: boolean; marketBought: number };
+  runDailyAndOptimize: () => {
+    daily: { activities: number; spunFreeWheel: boolean; marketBought: number };
+    optimize: { activities: number; unlockedUnits: number; gemsCombined: number; weaponsEnhanced: number };
+  };
   spinSupplyWheel: (rng?: () => number) => (SupplyWheelPrize & { result: string }) | null;
   claimAllActivityRewards: () => ActivitySummary;
   claimBounty: (id: BountyId) => boolean;
@@ -920,6 +924,26 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       playSfx('level');
     }
     return { activities, spunFreeWheel, marketBought };
+  },
+  runDailyAndOptimize: () => {
+    const daily = get().runDailyRoutine();
+    const optimize = get().runFullOptimization();
+    const totalActions =
+      daily.activities +
+      (daily.spunFreeWheel ? 1 : 0) +
+      daily.marketBought +
+      optimize.unlockedUnits +
+      optimize.gemsCombined +
+      optimize.weaponsEnhanced;
+    if (totalActions > 0) {
+      set({
+        toast: supplyToast(
+          `🚀 开机全托管完成！日课${daily.activities + (daily.spunFreeWheel ? 1 : 0) + daily.marketBought}项 · 战力强化${optimize.unlockedUnits + optimize.gemsCombined + optimize.weaponsEnhanced}项`,
+        ),
+      });
+      playSfx('level');
+    }
+    return { daily, optimize };
   },
   claimBounty: (id) => {
     get().refreshBounties();

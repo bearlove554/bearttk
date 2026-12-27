@@ -34,7 +34,7 @@ import { getCollectionMastery } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
-import { ENDLESS_MILESTONES, getClaimableEndlessMilestones } from '../src/data/endlessMilestones';
+import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
@@ -6719,5 +6719,26 @@ describe('Z98 next-stage offline gold boost preview', () => {
   test('computes positive hourly gold increase before final stage and 0 at final stage', () => {
     assert.isAbove(previewNextStageOfflineBoost(1000, 0), 0);
     assert.equal(previewNextStageOfflineBoost(1000, 15), 0);
+  });
+});
+
+describe('Z99 next endless milestone tracker and runDailyAndOptimize combo', () => {
+  test('tracks next unclaimed endless milestone distance and executes daily + full optimization together', () => {
+    const first = getNextEndlessMilestone(2, []);
+    assert.ok(first);
+    assert.equal(first!.milestone.wave, 5);
+    assert.equal(first!.wavesRemaining, 3);
+    const ready = getNextEndlessMilestone(6, []);
+    assert.equal(ready!.wavesRemaining, 0);
+    const done = getNextEndlessMilestone(30, ENDLESS_MILESTONES.map(m => m.wave));
+    assert.isNull(done);
+
+    setState({ gold: 50_000, gems: 100 });
+    const gemsBefore = getState().gems;
+    const res = getState().runDailyAndOptimize();
+    assert.isAtLeast(res.daily.activities, 1);
+    assert.isTrue(res.daily.spunFreeWheel);
+    assert.isAtLeast(res.optimize.unlockedUnits, 1);
+    assert.isAtLeast(getState().gems, gemsBefore);
   });
 });

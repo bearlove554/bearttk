@@ -22,3 +22,15 @@ export function getClaimableEndlessMilestones(
 ): EndlessMilestoneDef[] {
   return ENDLESS_MILESTONES.filter(m => bestEndlessWave >= m.wave && !claimed.includes(m.wave));
 }
+
+export function getNextEndlessMilestone(
+  bestEndlessWave: number,
+  claimed: readonly number[],
+): { milestone: EndlessMilestoneDef; wavesRemaining: number } | null {
+  const next = ENDLESS_MILESTONES.find(m => !claimed.includes(m.wave));
+  if (!next) return null;
+  return {
+    milestone: next,
+    wavesRemaining: Math.max(0, next.wave - bestEndlessWave),
+  };
+}

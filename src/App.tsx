@@ -84,7 +84,7 @@ import CareerProfile from '@/components/CareerProfile';
 import DefensePower from '@/components/BuildBreakdown';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
 import { getDailyMutator } from '@/data/mutators';
-import { ENDLESS_MILESTONES } from '@/data/endlessMilestones';
+import { ENDLESS_MILESTONES, getNextEndlessMilestone } from '@/data/endlessMilestones';
 import { nextStory } from '@/data/storyComics';
 
 const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
@@ -353,6 +353,16 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
         <span className="mt-1 block text-xs text-violet-200">每 5 波挑战首领 · 首胜 +10 💎</span>
         <span className="mt-2 block text-xs font-bold text-violet-100">今日异变　<span className="mutator-pill">{mutator.icon} {mutator.name}</span></span>
         <span className="mt-1.5 block text-xs leading-relaxed text-violet-100">{mutator.description}</span>
+        {(() => {
+          const nextMs = getNextEndlessMilestone(state.bestEndlessWave, state.claimedEndlessMilestones);
+          return <span className="mt-1.5 block text-[11px] font-bold text-amber-200/95">
+            {nextMs
+              ? nextMs.wavesRemaining === 0
+                ? `🎁 里程碑「${nextMs.milestone.title}」已达成，可领取！`
+                : `🎯 距「${nextMs.milestone.title}」(第${nextMs.milestone.wave}波) 还差 ${nextMs.wavesRemaining} 波`
+              : '🏆 全部深渊里程碑已领取完毕'}
+          </span>;
+        })()}
         <strong className="mt-3 block text-xs text-cyan-200">{!state.endlessUnlocked ? '🔒 通关 4-4 解锁' : state.endlessWave ? `战斗中 · 第 ${state.endlessWave} 波` : '进入深渊 · 从第 1 波开始  ▶'}</strong>
       </button>
       <EndlessHall entries={state.endlessHall} />
@@ -1484,11 +1494,16 @@ function DailyBounties({ state }: { state: TowerGameState }) {
       const checks = getDailyChecklist(state, localDateKey());
       const doneCount = checks.filter(c => c.done).length;
       return <div className="rounded-xl border border-cyan-300/25 bg-slate-950/70 p-2.5 text-xs">
-        <div className="mb-1.5 flex items-center justify-between gap-1 font-black text-cyan-200">
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 font-black text-cyan-200">
           <span>📋 今日必做清单 ({doneCount}/{checks.length})</span>
-          <button type="button" className="defense-pill" disabled={doneCount >= checks.length || !!state.offline || !!state.trialCampaign}
-            title="一键领补给、抽免费转盘、扫黑市金币货（绝不消耗钻石）"
-            onClick={state.runDailyRoutine}>⚡ 一键办日课</button>
+          <div className="flex items-center gap-1">
+            <button type="button" className="defense-pill" disabled={doneCount >= checks.length || !!state.offline || !!state.trialCampaign}
+              title="一键领补给、抽免费转盘、扫黑市金币货（绝不消耗钻石）"
+              onClick={state.runDailyRoutine}>⚡ 一键办日课</button>
+            <button type="button" className="defense-pill" disabled={!!state.offline || !!state.trialCampaign}
+              title="一键办日课 + 一键全线战力拉满（零钻损耗）"
+              onClick={state.runDailyAndOptimize}>🚀 开机全托管</button>
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
           {checks.map(item => <div key={item.id}
