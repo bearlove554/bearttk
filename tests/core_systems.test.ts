@@ -18,7 +18,7 @@ import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } fr
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
-  getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems, previewGemCombineResult,
+  getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, getNextGemResonanceGoal, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
 import { getDailyMarketOffers, getDailyMarketSummary } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
@@ -7407,5 +7407,34 @@ describe('Z136 weapon codex next-tier gap tracker', () => {
 
     const done = getWeaponCodex({ discoveredWeaponKeys: [], claimedWeaponCodexTiers: WEAPON_CODEX_TIERS.map(t => t.count) });
     assert.isNull(getNextWeaponCodexGoal(done));
+  });
+});
+
+describe('Z137 elemental gem resonance next-tier goal tracker', () => {
+  test('reports missing slots for tier 1, missing total tiers for tier 2, and null at tier 2', () => {
+    const g0 = getNextGemResonanceGoal({ laosi: { type: 'ruby', tier: 1 }, yanxiong: { type: 'sapphire', tier: 1 } });
+    assert.ok(g0);
+    assert.equal(g0!.nextTier, 1);
+    assert.equal(g0!.missingSlots, 3);
+
+    const g1 = getNextGemResonanceGoal({
+      laosi: { type: 'ruby', tier: 2 },
+      yanxiong: { type: 'sapphire', tier: 2 },
+      laopeng: { type: 'emerald', tier: 2 },
+      xiaoshuo: { type: 'amethyst', tier: 2 },
+      wangmengxin: { type: 'topaz', tier: 2 },
+    });
+    assert.ok(g1);
+    assert.equal(g1!.nextTier, 2);
+    assert.equal(g1!.missingTiers, 5);
+
+    const g2 = getNextGemResonanceGoal({
+      laosi: { type: 'ruby', tier: 3 },
+      yanxiong: { type: 'sapphire', tier: 3 },
+      laopeng: { type: 'emerald', tier: 3 },
+      xiaoshuo: { type: 'amethyst', tier: 3 },
+      wangmengxin: { type: 'topaz', tier: 3 },
+    });
+    assert.isNull(g2);
   });
 });

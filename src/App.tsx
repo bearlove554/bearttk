@@ -62,7 +62,7 @@ import { getNextWeaponCodexGoal, getWeaponCodex, weaponKey } from '@/data/weapon
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
-  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, MAX_GEM_TIER,
+  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
@@ -653,6 +653,13 @@ function GemWorkshop({ state, hero, selectHero }: {
       {gemStats.highestTier >= 3 && <span className="ml-1.5 text-slate-300">
         ({([5, 4, 3] as const).filter(t => tierDist[t] > 0).map(t => `T${t}×${tierDist[t]}`).join(' ')})
       </span>}
+      {(() => {
+        const ng = getNextGemResonanceGoal(state.equippedGems);
+        if (!ng) return null;
+        return <div className="mt-0.5 text-[10px] text-slate-300">
+          🎯 距「{ng.nextName}」({ng.rewardLabel})：{ng.missingSlots > 0 ? `还差 ${ng.missingSlots} 个镶嵌槽` : `总阶还差 ${ng.missingTiers} 阶（当前 ${resonance.totalTier}/15）`}
+        </div>;
+      })()}
     </div>
     <div className="gem-slots" role="group" aria-label="干员宝石插槽">
       {UNIT_DEFS.map(({ heroId }) => {

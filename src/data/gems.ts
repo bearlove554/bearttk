@@ -185,6 +185,35 @@ export function getGemResonance(equippedGems: EquippedGems | undefined): GemReso
   };
 }
 
+export interface NextGemResonanceGoal {
+  nextTier: 1 | 2;
+  nextName: string;
+  missingSlots: number;
+  missingTiers: number;
+  rewardLabel: string;
+}
+
+export function getNextGemResonanceGoal(equippedGems: EquippedGems | undefined): NextGemResonanceGoal | null {
+  const cur = getGemResonance(equippedGems);
+  if (cur.tier >= 2) return null;
+  if (cur.tier === 0) {
+    return {
+      nextTier: 1,
+      nextName: '五元素共振',
+      missingSlots: Math.max(0, 5 - cur.socketedCount),
+      missingTiers: 0,
+      rewardLabel: '全队伤害 +10%',
+    };
+  }
+  return {
+    nextTier: 2,
+    nextName: '璀璨星环共振',
+    missingSlots: 0,
+    missingTiers: Math.max(0, 15 - cur.totalTier),
+    rewardLabel: '全队伤害 +20% · 暴击率 +5%',
+  };
+}
+
 const AUTO_SOCKET_HEROES: readonly HeroId[] = ['laosi', 'yanxiong', 'laopeng', 'xiaoshuo', 'wangmengxin'];
 const DPS_GEM_PRIORITY: Record<GemType, number> = { ruby: 5, sapphire: 4, emerald: 3, amethyst: 2, topaz: 1 };
 const GOLD_GEM_PRIORITY: Record<GemType, number> = { topaz: 5, ruby: 4, sapphire: 3, emerald: 2, amethyst: 1 };
