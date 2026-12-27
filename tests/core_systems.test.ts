@@ -6047,3 +6047,14 @@ describe('Z56 build snapshot share formatter', () => {
     assert.include(text, '璀璨星环共振');
   });
 });
+
+describe('Z57 cheapest unit quick upgrade', () => {
+  test('upgradeCheapestUnit upgrades the lowest-cost unlocked hero and rejects when gold is insufficient', () => {
+    setState({ gold: 0 });
+    assert.isFalse(getState().upgradeCheapestUnit());
+    const levelBefore = getState().units.rifleman.level;
+    setState({ gold: 500 });
+    assert.isTrue(getState().upgradeCheapestUnit());
+    assert.equal(getState().units.rifleman.level, levelBefore + 1);
+  });
+});

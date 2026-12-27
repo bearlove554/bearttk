@@ -122,6 +122,7 @@ export interface TowerGameState extends Progress {
   claimBestiary: (id: MobId) => boolean;
   upgradeRelic: (id: RelicId, currency: keyof typeof RELIC_COST) => boolean;
   upgradeCheapestRelic: () => boolean;
+  upgradeCheapestUnit: () => boolean;
   notices: Notice[];
   toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
   advisorCooldowns: Partial<Record<Broadcast, number>>;
@@ -390,6 +391,18 @@ export function cheapestRelicUpgrade(state: TowerGameState) {
     const level = state.relicLevels[def.id];
     if (level >= MAX_RELIC_LEVEL) continue;
     if (!best || level < best.level) best = { def, level, cost: RELIC_COST.shards };
+  }
+  return best;
+}
+
+export function cheapestUnitUpgrade(state: TowerGameState) {
+  if (state.offline || state.trialCampaign) return null;
+  let best: { def: typeof UNIT_DEFS[number]; cost: number } | null = null;
+  for (const def of UNIT_DEFS) {
+    const unit = state.units[def.id];
+    if (!unit?.unlocked) continue;
+    const cost = computeBulkUnitUpgrade(def, unit.level, state.gold, 1).cost;
+    if (cost <= state.gold && (!best || cost < best.cost)) best = { def, cost };
   }
   return best;
 }
@@ -1190,6 +1203,14 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const next = cheapestRelicUpgrade(state);
     if (!next) return false;
     return state.upgradeRelic(next.def.id, 'shards');
+  },
+
+  upgradeCheapestUnit: () => {
+    const state = get();
+    const next = cheapestUnitUpgrade(state);
+    if (!next) return false;
+    state.upgradeUnit(next.def.id, true);
+    return true;
   },
 
   lockHighRarityWeapons: () => {

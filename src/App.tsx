@@ -40,7 +40,7 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
@@ -393,20 +393,27 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
         </div>
       </article>
       <p className="mt-4 text-xs font-bold text-slate-300">普通章节 · 切换防区从第一波开始</p>
-      {['老城', '港口', '炼油厂', '冰封水坝'].map((name, chapter) => <section className="mt-3" key={name}>
-        <h3 className="mb-1.5 text-xs font-bold text-amber-100">{name}</h3>
-        <div className="grid grid-cols-4 gap-2">
-          {STAGE_NAMES.slice(chapter * 4, chapter * 4 + 4).map((stage, offset) => {
-            const index = chapter * 4 + offset;
-            const locked = index > state.highestStageIndex;
-            return <button key={stage} disabled={locked} aria-label={stage} aria-current={!state.endlessWave && state.stageIndex === index ? 'step' : undefined}
-              className="rounded-md border border-teal-200/40 bg-teal-900/40 py-2 text-sm font-black text-teal-100 aria-current:bg-teal-200 aria-current:text-teal-950 disabled:border-white/10 disabled:bg-black/20 disabled:text-slate-500"
-              onClick={() => { state.teleport(index); dialog.current?.close(); }}>
-              {locked && <small>🔒 </small>}{chapter + 1}-{offset + 1}
-            </button>;
-          })}
-        </div>
-      </section>)}
+      {['老城', '港口', '炼油厂', '冰封水坝'].map((name, chapter) => {
+        const boss = BOSS_DEFS[chapter];
+        const ability = getBossAbility(chapter);
+        return <section className="mt-3" key={name}>
+          <h3 className="mb-1.5 flex flex-wrap items-center justify-between gap-1 text-xs font-bold text-amber-100">
+            <span>{name}</span>
+            <small className="font-normal text-rose-200/90" title={ability.counterplay}>⚠️ {boss.name} · {ability.name}</small>
+          </h3>
+          <div className="grid grid-cols-4 gap-2">
+            {STAGE_NAMES.slice(chapter * 4, chapter * 4 + 4).map((stage, offset) => {
+              const index = chapter * 4 + offset;
+              const locked = index > state.highestStageIndex;
+              return <button key={stage} disabled={locked} aria-label={stage} aria-current={!state.endlessWave && state.stageIndex === index ? 'step' : undefined}
+                className="rounded-md border border-teal-200/40 bg-teal-900/40 py-2 text-sm font-black text-teal-100 aria-current:bg-teal-200 aria-current:text-teal-950 disabled:border-white/10 disabled:bg-black/20 disabled:text-slate-500"
+                onClick={() => { state.teleport(index); dialog.current?.close(); }}>
+                {locked && <small>🔒 </small>}{chapter + 1}-{offset + 1}
+              </button>;
+            })}
+          </div>
+        </section>;
+      })}
     </div>
   </dialog>;
 }
@@ -2082,6 +2089,12 @@ export default function App(): ReactElement {
                 <SynergyPanel state={state} />
                 <TargetCommand state={state} />
                 <FormationCommand state={state} />
+                {(() => {
+                  const nextUnit = cheapestUnitUpgrade(state);
+                  return <button type="button" className="defense-pill" disabled={!nextUnit}
+                    title={nextUnit ? `一键升级最划算干员 ${nextUnit.def.name}（🪙${formatNum(nextUnit.cost)}）` : '金币不足以升级干员'}
+                    onClick={() => { if (state.upgradeCheapestUnit()) playSfx('level'); }}>⚡均升</button>;
+                })()}
                 <AutoUpgradeSwitch state={state} compact />
               </>}
             </>}
