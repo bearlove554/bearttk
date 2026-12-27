@@ -11,7 +11,7 @@ import { getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
-import { bossMomentumBonusPct, bossMomentumMultiplier } from '../src/data/bossMomentum';
+import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
 import { getNextStageWeather, getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, recordChronicleEntry } from '../src/data/chronicle';
@@ -7872,5 +7872,13 @@ describe('Z166 boss 50% enrage threshold tracker', () => {
     assert.deepEqual(getBossEnrageProgress(620, 1000), { hpPercent: 62, enraged: false, percentUntilEnrage: 12 });
     assert.deepEqual(getBossEnrageProgress(500, 1000), { hpPercent: 50, enraged: true, percentUntilEnrage: 0 });
     assert.deepEqual(getBossEnrageProgress(200, 1000), { hpPercent: 20, enraged: true, percentUntilEnrage: 0 });
+  });
+});
+
+describe('Z167 boss momentum stack progress tracker', () => {
+  test('tracks current stacks, bonus percent, kills to max and maxed flag', () => {
+    assert.deepEqual(getBossMomentumProgress(0), { stacks: 0, maxStacks: 5, bonusPct: 0, maxBonusPct: 20, maxed: false, killsToMax: 5 });
+    assert.deepEqual(getBossMomentumProgress(3), { stacks: 3, maxStacks: 5, bonusPct: 12, maxBonusPct: 20, maxed: false, killsToMax: 2 });
+    assert.deepEqual(getBossMomentumProgress(7), { stacks: 5, maxStacks: 5, bonusPct: 20, maxBonusPct: 20, maxed: true, killsToMax: 0 });
   });
 });
