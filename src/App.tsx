@@ -87,7 +87,7 @@ import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBountyStatus } from '@/data/bossBounty';
-import { getDailyChecklist } from '@/data/dailyChecklist';
+import { getDailyChecklistProgress } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
@@ -1697,13 +1697,14 @@ function DailyBounties({ state }: { state: TowerGameState }) {
       </div>;
     })()}
     {(() => {
-      const checks = getDailyChecklist(state, localDateKey());
-      const doneCount = checks.filter(c => c.done).length;
+      const progress = getDailyChecklistProgress(state, localDateKey());
       return <div className="rounded-xl border border-cyan-300/25 bg-slate-950/70 p-2.5 text-xs">
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1 font-black text-cyan-200">
-          <span>📋 今日必做清单 ({doneCount}/{checks.length})</span>
+          <span>
+            📋 今日必做清单 ({progress.doneCount}/{progress.totalCount} · {progress.allDone ? '✓ 全清' : `${progress.percent}%`})
+          </span>
           <div className="flex items-center gap-1">
-            <button type="button" className="defense-pill" disabled={doneCount >= checks.length || !!state.offline || !!state.trialCampaign}
+            <button type="button" className="defense-pill" disabled={progress.allDone || !!state.offline || !!state.trialCampaign}
               title="一键领补给、抽免费转盘、扫黑市金币货（绝不消耗钻石）"
               onClick={state.runDailyRoutine}>⚡ 一键办日课</button>
             <button type="button" className="defense-pill" disabled={!!state.offline || !!state.trialCampaign}
@@ -1711,8 +1712,12 @@ function DailyBounties({ state }: { state: TowerGameState }) {
               onClick={state.runDailyAndOptimize}>🚀 开机全托管</button>
           </div>
         </div>
+        <div className="mb-1.5 h-1.5 w-full overflow-hidden rounded-full bg-slate-800" aria-hidden="true">
+          <div className={'h-full rounded-full transition-all ' + (progress.allDone ? 'bg-teal-400' : 'bg-cyan-400')}
+            style={{ width: `${progress.percent}%` }} />
+        </div>
         <div className="grid grid-cols-2 gap-1.5">
-          {checks.map(item => <div key={item.id}
+          {progress.items.map(item => <div key={item.id}
             className={'rounded-lg border px-2 py-1 text-[11px] font-bold ' + (item.done
               ? 'border-teal-300/30 bg-teal-950/40 text-teal-200'
               : 'border-amber-300/30 bg-amber-950/30 text-amber-100')}>

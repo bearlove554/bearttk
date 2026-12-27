@@ -34,3 +34,19 @@ export function getDailyChecklist(state: Progress, today = localDateKey()): Dail
 export function countPendingDailyTasks(state: Progress, today = localDateKey()): number {
   return getDailyChecklist(state, today).filter(item => !item.done).length;
 }
+
+export interface DailyChecklistProgress {
+  items: DailyCheckItem[];
+  doneCount: number;
+  totalCount: number;
+  percent: number;
+  allDone: boolean;
+}
+
+export function getDailyChecklistProgress(state: Progress, today = localDateKey()): DailyChecklistProgress {
+  const items = getDailyChecklist(state, today);
+  const doneCount = items.filter(item => item.done).length;
+  const totalCount = items.length;
+  const percent = totalCount > 0 ? Math.round((doneCount / totalCount) * 100) : 100;
+  return { items, doneCount, totalCount, percent, allDone: doneCount >= totalCount };
+}

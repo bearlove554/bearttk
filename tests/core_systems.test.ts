@@ -28,7 +28,7 @@ import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbil
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
-import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChecklist';
+import { countPendingDailyTasks, getDailyChecklist, getDailyChecklistProgress } from '../src/data/dailyChecklist';
 import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
@@ -8173,5 +8173,31 @@ describe('Z183 power tier DPS gap calculator', () => {
     assert.equal(maxed.dpsNeeded, 0);
     assert.equal(maxed.progressPct, 100);
     assert.isTrue(maxed.isMax);
+  });
+});
+
+describe('Z184 daily checklist progress summary', () => {
+  test('computes completion count, percentage and allDone flag across daily tasks', () => {
+    const today = localDateKey();
+    const initial = getDailyChecklistProgress(getState(), today);
+    assert.equal(initial.doneCount, 0);
+    assert.equal(initial.totalCount, 4);
+    assert.equal(initial.percent, 0);
+    assert.isFalse(initial.allDone);
+
+    getState().claimSupply();
+    setState({ wheelDate: today, freeSpinUsed: true });
+    const half = getDailyChecklistProgress(getState(), today);
+    assert.equal(half.doneCount, 2);
+    assert.equal(half.percent, 50);
+    assert.isFalse(half.allDone);
+
+    setState({ gold: 500_000 });
+    getState().buyAllGoldMarketOffers();
+    setState({ bossBountyDate: today, bossBountyKills: 1, bossBountyClaimed: true });
+    const finished = getDailyChecklistProgress(getState(), today);
+    assert.equal(finished.doneCount, 4);
+    assert.equal(finished.percent, 100);
+    assert.isTrue(finished.allDone);
   });
 });
