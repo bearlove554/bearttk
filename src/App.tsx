@@ -32,6 +32,7 @@ import {
   TALENT_DEFS,
   GAME_SPEED_LABELS,
   countReadySkills,
+  getGoldBoostRemaining,
   getNextComboTier,
   getQuestProgress,
   getSkillSummary,
@@ -1026,8 +1027,13 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
       disabled={state.trialActive || full || state.gems < SHOP_COSTS.repair} label={full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />
     <MetaCard icon="🪙" title="战地金币箱" detail={`5 分钟驻守收益 · +${formatNum(chestGold(state))} 金币`} gems cost={SHOP_COSTS.chest}
       disabled={state.gems < SHOP_COSTS.chest} onClick={() => state.buyItem('chest')} />
-    <MetaCard icon="⚡" title="极速双倍金币卡" detail="双倍掉落 +5 分钟 · 可叠加时长" gems cost={SHOP_COSTS.boost}
-      disabled={state.gems < SHOP_COSTS.boost} onClick={() => state.buyItem('boost')} />
+    {(() => {
+      const gb = getGoldBoostRemaining(state.goldBoostUntil);
+      return <MetaCard icon="⚡" title="极速双倍金币卡"
+        detail={gb.active ? `🔥 生效中（剩余 ${gb.label}）· 点击续杯 +5 分钟` : '双倍掉落 +5 分钟 · 可叠加时长'}
+        gems cost={SHOP_COSTS.boost}
+        disabled={state.gems < SHOP_COSTS.boost} onClick={() => state.buyItem('boost')} />;
+    })()}
     <MetaCard icon="🎇" title="紧急空投信号弹" detail={`🪙 +${formatNum(flareGold(state))} · +3防线 · +25合击 · 随机T1元素宝石`} gems cost={SHOP_COSTS.flare}
       disabled={state.trialActive || state.gems < SHOP_COSTS.flare} onClick={() => state.buyItem('flare')} />
     {(() => {

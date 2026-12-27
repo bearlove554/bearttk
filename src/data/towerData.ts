@@ -441,6 +441,24 @@ export const GAME_SPEED_LABELS = { 1: '标准', 2: '疾行', 3: '极速' } as co
 export function nextGameSpeed(speed: 1 | 2 | 3): 1 | 2 | 3 {
   return speed === 1 ? 2 : speed === 2 ? 3 : 1;
 }
+
+export interface GoldBoostRemaining {
+  active: boolean;
+  secondsLeft: number;
+  label: string;
+}
+
+export function getGoldBoostRemaining(goldBoostUntil: number, now = Date.now()): GoldBoostRemaining {
+  const secondsLeft = Math.max(0, Math.ceil((goldBoostUntil - now) / 1000));
+  if (secondsLeft <= 0) return { active: false, secondsLeft: 0, label: '未激活' };
+  const mins = Math.floor(secondsLeft / 60);
+  const secs = secondsLeft % 60;
+  return {
+    active: true,
+    secondsLeft,
+    label: mins > 0 ? `${mins}分${String(secs).padStart(2, '0')}秒` : `${secs}秒`,
+  };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,

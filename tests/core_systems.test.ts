@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -8050,5 +8050,13 @@ describe('Z177 boss codex summary telemetry', () => {
     assert.equal(mid.totalDefeats, 7);
     assert.equal(mid.claimedCount, 1);
     assert.equal(mid.remainingGems, 3 * CODEX_REWARD);
+  });
+});
+
+describe('Z178 double-gold boost remaining timer formatter', () => {
+  test('formats remaining seconds cleanly and reports inactive when expired', () => {
+    assert.deepEqual(getGoldBoostRemaining(1000, 2000), { active: false, secondsLeft: 0, label: '未激活' });
+    assert.deepEqual(getGoldBoostRemaining(46_000, 1000), { active: true, secondsLeft: 45, label: '45秒' });
+    assert.deepEqual(getGoldBoostRemaining(126_000, 1000), { active: true, secondsLeft: 125, label: '2分05秒' });
   });
 });
