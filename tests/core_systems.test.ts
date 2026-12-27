@@ -7117,3 +7117,39 @@ describe('Z119 equipped gear summary telemetry', () => {
     assert.isAbove(s.avgQualityPct, 0);
   });
 });
+
+describe('Z120 milestone: MVP snapshot & Z101-Z119 integrated telemetry check', () => {
+  test('includes top MVP hero in build snapshot and validates all Z101-Z119 summary engines harmoniously', () => {
+    setState({
+      gold: 300_000,
+      gems: 200,
+      relicShards: 15,
+      highestStageIndex: 15,
+      stageIndex: 15,
+      endlessUnlocked: true,
+      flawlessBossClears: 1,
+      speed3Clears: 1,
+    });
+    getState().forgeWeaponBatch(4);
+    getState().runDailyAndOptimize();
+    assert.isAtLeast(getState().claimAllChallengeMedals(), 2);
+    assert.isAtLeast(getState().claimAllStoryRewards(), 1);
+
+    const state = getState();
+    const shares = computeHeroDpsShare(state);
+    assert.isAtLeast(shares.length, 5);
+    const snapshot = formatBuildSnapshot(state, state.getTotalDps());
+    assert.include(snapshot, 'v6.0');
+    assert.include(snapshot, '核心主力');
+    assert.include(snapshot, shares[0].name);
+
+    assert.isAbove(getFacilitySummary(state.facilityLevels).totalLevels, 0);
+    assert.isAbove(getRelicSummary(state.relicLevels).totalLevels, 0);
+    assert.isAtLeast(getTalentSummary(state.talentLevels).totalLevels, 0);
+    assert.isAtLeast(getSkillSummary(state.skillLevels).totalLevels, 3);
+    assert.isAbove(getCodexOverview(state).totalCollected, 0);
+    assert.isTrue(getChapterClearProgress(3, state.highestStageIndex, state.endlessUnlocked).mastered);
+    assert.isAbove(getEquippedGearSummary(state.equippedWeapons).equippedCount, 0);
+    assert.isAbove(getCosmeticCollectionProgress(state).totalUnlocked, 2);
+  });
+});

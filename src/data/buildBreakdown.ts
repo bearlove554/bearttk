@@ -71,6 +71,7 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
 export function formatBuildSnapshot(state: BuildState & { peakDpsRecord?: number }, dps: number, now = Date.now()): string {
   const build = computeBuildBreakdown(state, now);
   const tier = evaluatePowerTier(dps).current;
+  const topHero = computeHeroDpsShare(state, now)[0];
   const lines = [
     `【五雄末日高楼 v6.0 · ${tier.grade}级 ${tier.title} · 构筑简报】`,
     `⚔️ 理论秒伤：${Math.round(dps).toLocaleString()}　📈 历史峰值：${Math.round(state.peakDpsRecord ?? 0).toLocaleString()}`,
@@ -79,6 +80,9 @@ export function formatBuildSnapshot(state: BuildState & { peakDpsRecord?: number
     `✨ 套装共鸣：${build.resonances.length ? build.resonances.map(r => r.name).join('、') : '未激活'}`,
     `🤝 小队羁绊：${build.synergies.length ? build.synergies.map(s => s.name).join('、') : '未激活'}`,
   ];
+  if (topHero) {
+    lines.push(`👑 核心主力：${topHero.name} Lv.${topHero.level}（理论贡献 ${Math.round(topHero.share * 100)}%）`);
+  }
   return lines.join('\n');
 }
 
