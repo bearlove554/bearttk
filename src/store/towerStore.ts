@@ -23,6 +23,7 @@ import { AMMO_OVERCLOCK, computeGoldenRaiderGold, type FieldEventId } from '@/da
 import { getUnlockedTitles } from '@/data/careerProfile';
 import { CHALLENGE_MEDALS, type MedalId } from '@/data/medals';
 import { isThemeUnlocked } from '@/data/themes';
+import { isWallSkinUnlocked } from '@/data/wallSkins';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
 import { calculateOfflineEarnings, defenseGold, defenseGoldRate, loadGame, MAX_OFFLINE_SECONDS, newGame, saveGame, type Progress } from '@/engine/save';
@@ -166,6 +167,7 @@ export interface TowerGameState extends Progress {
 
   registerEngine: (engine: TowerGameState['engine']) => void;
   setThemeId: (id: Progress['themeId']) => boolean;
+  setWallSkinId: (id: Progress['wallSkinId']) => boolean;
   equipTitle: (id: Progress['equippedTitleId']) => boolean;
   setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'damageNumberMode' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
   restoreProgress: (progress: Progress) => boolean;
@@ -547,6 +549,11 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   setThemeId: themeId => {
     if (!isThemeUnlocked(themeId, get())) return false;
     set({ themeId });
+    return true;
+  },
+  setWallSkinId: wallSkinId => {
+    if (!isWallSkinUnlocked(wallSkinId, get())) return false;
+    set({ wallSkinId });
     return true;
   },
   equipTitle: equippedTitleId => {
@@ -1489,7 +1496,7 @@ useTowerStore.subscribe((state, prev) => {
     saveGame(state, loadGame().savedAt);
     return;
   }
-  if (state.themeId !== prev.themeId || state.equippedTitleId !== prev.equippedTitleId ||
+  if (state.themeId !== prev.themeId || state.wallSkinId !== prev.wallSkinId || state.equippedTitleId !== prev.equippedTitleId ||
       state.damageNumberMode !== prev.damageNumberMode || state.claimedMedals !== prev.claimedMedals ||
       state.bossBreaks !== prev.bossBreaks || state.meteorsIntercepted !== prev.meteorsIntercepted ||
       state.flawlessBossClears !== prev.flawlessBossClears || state.speed3Clears !== prev.speed3Clears ||

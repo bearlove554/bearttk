@@ -22,6 +22,7 @@ import { getSkillRuneModifiers, runeEffects } from '@/data/skillRunes';
 import { battleWave, isEliteWave, waveSpawnPace } from '@/data/stages';
 import { pickFieldEvent } from '@/data/fieldEvents';
 import type { ThemeId } from '@/data/themes';
+import { WALL_SKINS } from '@/data/wallSkins';
 import { nextStory } from '@/data/storyComics';
 import { applyStatusDamage, synergyBonuses } from '@/data/synergies';
 import { chipBonuses } from '@/data/tacticalChips';
@@ -61,7 +62,6 @@ const nextFieldDelay = () => 75 + Math.random() * 20;
 const STRIKE_WIDTH = (W - WALL_RIGHT) / 4;
 const PX_PER_METER = 10.6; // 30m = 318px tall!
 
-const CONTAINER_COLORS = [0x2c6e91, 0x2f7d57, 0x623b82, 0xb88628, 0x993232, 0xc26327, 0x2b5d8a, 0x3b7a4f, 0x733b7a, 0xb36b24, 0x2e6f73];
 const CHAPTERS = [
   { background: 'bg_oldtown', sheet: 'boss_ch1_hd', flip: false, weather: 'embers', moonX: 366, moonY: 110 },
   { background: 'bg_harbor', sheet: 'boss_ch2_hd', flip: true, weather: 'rain', moonX: 374, moonY: 208 },
@@ -404,6 +404,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.CREATE, syncPause);
     this.events.on(Phaser.Scenes.Events.WAKE, syncPause);
     const unsubscribe = useTowerStore.subscribe((state, previous) => {
+      if (state.wallSkinId !== previous.wallSkinId) this.paintContainerWall();
       if (state.engine !== engine) return;
       if (state.battlePaused !== previous.battlePaused) syncPause();
       if (state.battlePaused && state.facilityLevels !== previous.facilityLevels) {
@@ -863,42 +864,64 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private rebuildContainerWall(): void {
+    this.energyGfx.clear();
+    this.nextEnergyFrame = this.nextFacilityFrame = 0;
+    this.paintContainerWall();
     const state = useTowerStore.getState();
+    this.drawSpotlights(state.themeId, state.graphicsQuality === 'smooth' ? 0 : this.sceneTime / 1000);
+    this.rebuildRoofSquad();
+  }
+
+  private paintContainerWall(): void {
+    const state = useTowerStore.getState();
+    const skin = WALL_SKINS.find(entry => entry.id === state.wallSkinId) ?? WALL_SKINS[0];
+    const classic = skin.id === 'classic';
     const meters = wallHeightMeters(state.wallLevel);
     const roofY = this.getRoofY();
     const wallPx = GROUND_Y - roofY;
     const tier = getWallVisualTier(state.wallLevel);
 
     this.wallGfx.clear();
-    this.energyGfx.clear();
-    this.nextEnergyFrame = this.nextFacilityFrame = 0;
     this.rulerTexts.forEach((t) => t.destroy());
     this.rulerTexts = [];
 
-    // Stack bright colorful industrial shipping containers!
     const containerCount = Math.max(2, state.wallLevel);
     const ch = wallPx / containerCount;
     for (let i = 0; i < containerCount; i += 1) {
       const cy = GROUND_Y - (i + 1) * ch;
-      const color = CONTAINER_COLORS[i % CONTAINER_COLORS.length];
+      const color = skin.bodyColors[i % skin.bodyColors.length];
       this.wallGfx.fillStyle(color, 1).fillRect(TOWER_LEFT, cy, TOWER_W, ch - 1);
       // Corrugated metal vertical ribs
-      this.wallGfx.fillStyle(0x000000, 0.16);
+      this.wallGfx.fillStyle(skin.ribColor, classic ? 0.16 : 0.32);
       for (let rx = TOWER_LEFT + 6; rx < WALL_RIGHT - 4; rx += 8) {
         this.wallGfx.fillRect(rx, cy + 2, 2, ch - 5);
       }
       this.wallGfx.lineStyle(1, 0x0f172a, 0.7).strokeRect(TOWER_LEFT, cy, TOWER_W, ch - 1);
+      if (skin.seamColor !== null) {
+        const seam = skin.id === 'cyber-neon' && i % 2 ? skin.hazardColor : skin.seamColor;
+        this.wallGfx.fillStyle(seam, 0.22).fillRect(TOWER_LEFT, cy, TOWER_W, 4);
+        this.wallGfx.fillStyle(seam).fillRect(TOWER_LEFT, cy, TOWER_W, 1.5);
+        this.wallGfx.fillStyle(skin.trimColor).fillRect(TOWER_LEFT, cy, 2, ch - 1);
+        this.wallGfx.fillStyle(skin.hazardColor).fillRect(WALL_RIGHT - 2, cy, 2, ch - 1);
+      } else if (skin.id === 'obsidian') {
+        this.wallGfx.fillStyle(skin.trimColor, 0.8).fillRect(TOWER_LEFT, cy, TOWER_W, 1);
+        this.wallGfx.fillStyle(skin.hazardColor);
+        for (let left = TOWER_LEFT + 10; left < TOWER_LEFT + 34; left += 8) {
+          this.wallGfx.fillTriangle(left, cy + 6, left + 4, cy + 1, left + 8, cy + 1);
+          this.wallGfx.fillTriangle(left, cy + 6, left + 4, cy + 6, left + 8, cy + 1);
+        }
+      }
       if (tier >= 2) {
         for (const edge of [TOWER_LEFT, WALL_RIGHT]) {
           const plate = edge === TOWER_LEFT ? edge - 2 : edge - 6;
           this.wallGfx.fillStyle(0x192433).fillRect(edge - 2, cy, 4, ch - 1);
           for (const top of [cy, cy + ch - 7]) {
             this.wallGfx.fillStyle(0x303e50).fillRect(plate, top, 8, 6);
-            this.wallGfx.lineStyle(1, 0x8394a4, 0.85).lineBetween(plate, top, plate + 8, top);
+            this.wallGfx.lineStyle(1, skin.trimColor, 0.85).lineBetween(plate, top, plate + 8, top);
             this.wallGfx.fillStyle(0xb7c2cb).fillCircle(plate + 4, top + 3, 1.2);
           }
           if (tier === 3) {
-            const conduit = edge === TOWER_LEFT ? 0xffba40 : 0x58f6ff;
+            const conduit = edge === TOWER_LEFT ? (classic ? 0xffba40 : skin.hazardColor) : (classic ? 0x58f6ff : skin.trimColor);
             this.wallGfx.fillStyle(conduit, 0.24).fillRect(edge - 3, cy + 2, 6, ch - 5);
             this.wallGfx.fillStyle(conduit).fillRect(edge - 1, cy + 4, 2, ch - 9);
           }
@@ -929,20 +952,19 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.rulerTexts.push(label);
     }
 
-    // Yellow rooftop construction crane beam + guardrail platform!
     const platformLeft = this.getPlatformLeft();
     this.wallGfx.fillStyle(0x11151e).fillRect(platformLeft, roofY - 5, WALL_RIGHT + 6 - platformLeft, 7);
-    this.wallGfx.fillStyle(0xffcf34);
+    this.wallGfx.fillStyle(skin.hazardColor);
     for (let left = platformLeft + 1; left < WALL_RIGHT; left += 12) {
       this.wallGfx.fillTriangle(left, roofY + 1, left + 5, roofY - 4, left + 10, roofY - 4);
       this.wallGfx.fillTriangle(left, roofY + 1, left + 5, roofY + 1, left + 10, roofY - 4);
     }
     if (tier === 1) {
-      this.wallGfx.lineStyle(2.5, 0xf59e0b, 0.95);
+      this.wallGfx.lineStyle(2.5, classic ? 0xf59e0b : skin.trimColor, 0.95);
       this.wallGfx.lineBetween(platformLeft + 6, roofY - 5, platformLeft + 6, roofY - 30);
       this.wallGfx.lineBetween(platformLeft + 2, roofY - 30, WALL_RIGHT + 6, roofY - 30);
     } else {
-      const trim = tier === 3 ? 0x66f9ff : 0xffca51;
+      const trim = classic ? (tier === 3 ? 0x66f9ff : 0xffca51) : skin.trimColor;
       this.wallGfx.fillStyle(0x162130).fillRect(platformLeft, roofY - 14, WALL_RIGHT + 6 - platformLeft, 9);
       for (let left = platformLeft; left < WALL_RIGHT; left += 17) {
         this.wallGfx.fillStyle(0x43546a).fillRect(left, roofY - 18, 14, 12);
@@ -952,9 +974,6 @@ export class ZombieTowerScene extends Phaser.Scene {
       if (state.wallLevel >= 10) this.wallGfx.lineBetween(platformLeft + 3, roofY + 2, TOWER_LEFT, roofY + 24);
       this.wallGfx.fillStyle(0xfff2bd).fillRect(WALL_RIGHT + 3, roofY - 14, 5, 8);
     }
-
-    this.drawSpotlights(state.themeId, state.graphicsQuality === 'smooth' ? 0 : this.sceneTime / 1000);
-    this.rebuildRoofSquad();
   }
 
   private drawSpotlights(themeId: ThemeId, seconds: number): void {

@@ -19,6 +19,7 @@ import { isChipId, type ChipId } from '@/data/tacticalChips';
 import { isThemeUnlocked, type ThemeId } from '@/data/themes';
 import { resolveTutorialDone } from '@/data/tutorial';
 import { clampUltimateEnergy } from '@/data/ultimate';
+import { isWallSkinUnlocked, type WallSkinId } from '@/data/wallSkins';
 import { discoverWeapon, WEAPON_CODEX_KEYS, WEAPON_CODEX_TIERS } from '@/data/weaponCodex';
 import { isWeapon, WEAPON_CAPACITY, type Armory, type AutoSalvageFilter, type EquippedWeapons, type Weapon } from '@/data/weapons';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_DEFS, type BossId, type RelicLevels } from '@/data/relics';
@@ -95,6 +96,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   graphicsQuality: 'smooth' | 'high';
   damageNumberMode: DamageNumberMode;
   themeId: ThemeId;
+  wallSkinId: WallSkinId;
   equippedTitleId: CommanderTitleId;
   muted: boolean;
   volume: number;
@@ -128,7 +130,7 @@ function levels<Id extends string>(defs: readonly { id: Id }[], saved: Record<Id
 type SaveData = Progress & { savedAt: number };
 
 const defaultMusic = { bgmEnabled: true, bgmVolume: 0.35, bgmTrackMode: 'auto' } as const;
-const defaultCosmetics = { themeId: 'cyber-night', equippedTitleId: 'rookie' } as const;
+const defaultCosmetics = { themeId: 'cyber-night', wallSkinId: 'classic', equippedTitleId: 'rookie' } as const;
 const defaultTactics = { advisorEnabled: true, endlessUnlocked: false, endlessWave: 0, bestEndlessWave: 0 };
 const damageSources = [...UNIT_DEFS, ...FACILITY_DEFS.filter(def => def.id !== 'repairDrone'), { id: 'ultimate' }];
 
@@ -253,6 +255,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
   const bestEndlessWave = endlessUnlocked ? integer(saved.bestEndlessWave, 0) : 0;
   const armory = normalizeArmory(saved);
   const records = {
+    wallLevel: integer(saved.wallLevel, 2, 1, MAX_WALL_LEVEL),
     highestStageIndex, bestEndlessWave, bestTrialDamage: integer(saved.bestTrialDamage, 0),
     totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
     flawlessBossClears: integer(saved.flawlessBossClears, 0), meteorsIntercepted: integer(saved.meteorsIntercepted, 0),
@@ -286,6 +289,8 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     claimedMedals: CHALLENGE_MEDALS.filter(({ id, counter, target }) => records[counter] >= target &&
       Array.isArray(saved.claimedMedals) && saved.claimedMedals.includes(id)).map(medal => medal.id),
     themeId: typeof saved.themeId === 'string' && isThemeUnlocked(saved.themeId, records) ? saved.themeId : defaultCosmetics.themeId,
+    wallSkinId: typeof saved.wallSkinId === 'string' && isWallSkinUnlocked(saved.wallSkinId, records)
+      ? saved.wallSkinId : defaultCosmetics.wallSkinId,
     equippedTitleId: getUnlockedTitles(records).find(title => title.id === saved.equippedTitleId)?.id ?? defaultCosmetics.equippedTitleId,
     skipTitleSplash: saved.skipTitleSplash === true,
     autoSalvageBelow: saved.autoSalvageBelow === 'common' || saved.autoSalvageBelow === 'rare' ? saved.autoSalvageBelow : 'off',
@@ -300,7 +305,6 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
       Array.isArray(saved.claimedTrialMilestones) && saved.claimedTrialMilestones.includes(id)),
     endlessWave: endlessUnlocked ? integer(saved.endlessWave, 0, 0, bestEndlessWave + 1) : 0,
     advisorEnabled: saved.advisorEnabled !== false,
-    wallLevel: integer(saved.wallLevel, 2, 1, MAX_WALL_LEVEL),
     units: Object.fromEntries(UNIT_DEFS.map(({ id }, index) => {
       const min = index === 0 ? 1 : 0;
       return [id, unitAtLevel(id, integer(saved.units?.[id]?.level, min, min, 1000))];
@@ -350,7 +354,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     autoPickChips: state.autoPickChips, tutorialDone: state.tutorialDone,
     skipTitleSplash: state.skipTitleSplash,
     autoSalvageBelow: state.autoSalvageBelow,
-    themeId: state.themeId, equippedTitleId: state.equippedTitleId,
+    themeId: state.themeId, wallSkinId: state.wallSkinId, equippedTitleId: state.equippedTitleId,
     seenStoryIds: state.seenStoryIds, claimedStoryRewards: state.claimedStoryRewards,
     dailyBountyDate: state.dailyBountyDate, dailyBountyProgress: state.dailyBountyProgress,
     claimedBounties: state.claimedBounties, claimedBountyChest: state.claimedBountyChest,

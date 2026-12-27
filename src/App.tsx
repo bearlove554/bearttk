@@ -65,6 +65,7 @@ import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/d
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
+import { isWallSkinUnlocked, WALL_SKINS } from '@/data/wallSkins';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import CareerProfile from '@/components/CareerProfile';
 import DefensePower from '@/components/BuildBreakdown';
@@ -758,6 +759,26 @@ function ThemeSelector({ state }: { state: TowerGameState }) {
   </fieldset>;
 }
 
+function WallSkinSelector({ state }: { state: TowerGameState }) {
+  return <fieldset className="mb-3 min-w-0">
+    <legend className="mb-2 font-black hud-accent">🏗️ 集装箱高楼涂装</legend>
+    <div className="grid grid-cols-2 gap-1.5">
+      {WALL_SKINS.map(skin => {
+        const unlocked = isWallSkinUnlocked(skin, state);
+        const selected = state.wallSkinId === skin.id;
+        return <button key={skin.id} type="button" className="theme-card wall-skin-card"
+          disabled={!unlocked} aria-pressed={selected} onClick={() => state.setWallSkinId(skin.id)}>
+          <span className="wall-swatches" aria-hidden="true">
+            {skin.swatches.map(color => <span key={color} style={{ backgroundColor: color }} />)}
+          </span>
+          <strong>{skin.icon} {skin.name}</strong>
+          <small>{selected ? '✓ 使用中' : unlocked ? '点击切换' : `🔒 ${skin.hint}`}</small>
+        </button>;
+      })}
+    </div>
+  </fieldset>;
+}
+
 function Settings({ state }: { state: TowerGameState }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [action, setAction] = useState<'export' | 'import' | 'reset' | 'confirm' | null>(null);
@@ -799,7 +820,12 @@ function Settings({ state }: { state: TowerGameState }) {
           <button className="size-8 rounded-full border border-amber-200/30 bg-black/30 text-xl text-amber-100" aria-label="关闭设置"
             onClick={() => dialog.current?.close()}>×</button>
         </div>
-        {open && <><QuickGuide /><ThemeSelector state={state} /><CareerProfile stats={state} /></>}
+        {open && <>
+          <QuickGuide />
+          <ThemeSelector state={state} />
+          <WallSkinSelector state={state} />
+          <CareerProfile stats={state} />
+        </>}
         <div className="mt-3">
           <AutoSalvageSelector state={state} />
           <p className="mt-1 text-xs text-slate-300">仅过滤战斗掉落，跳过空槽英雄、史诗和传奇。背包满时仍按评分处理。</p>

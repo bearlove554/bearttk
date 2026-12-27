@@ -10,6 +10,7 @@ import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIM
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
 import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
+import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
@@ -72,6 +73,82 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z37 shipping container paint', () => {
+  test('four palettes expose industrial body, rib, trim, hazard and preview colors', () => {
+    assert.deepEqual(WALL_SKINS.map(skin => [skin.id, skin.icon, skin.name]), [
+      ['classic', '🏗️', '工业彩漆'], ['obsidian', '🖤', '暗黑重甲'],
+      ['crimson-forge', '🔥', '炽焰熔炉'], ['cyber-neon', '💎', '极光赛博'],
+    ]);
+    for (const skin of WALL_SKINS) {
+      assert.isAbove(new Set<number>(skin.bodyColors).size, 1);
+      for (const color of [...skin.bodyColors, skin.ribColor, skin.trimColor, skin.hazardColor]) {
+        assert.isTrue(Number.isInteger(color) && color >= 0 && color <= 0xffffff);
+      }
+      assert.isAtLeast(skin.swatches.length, 3);
+      for (const color of skin.swatches) assert.match(color, /^#[0-9a-f]{6}$/i);
+    }
+    assert.deepEqual(WALL_SKINS.filter(skin => isWallSkinUnlocked(skin, newGame())).map(skin => skin.id), ['classic']);
+  });
+
+  test.each([
+    ['obsidian', 'wallLevel', 5], ['obsidian', 'highestStageIndex', 4],
+    ['crimson-forge', 'bossKills', 3], ['crimson-forge', 'highestStageIndex', 8],
+    ['cyber-neon', 'prestigeCount', 1], ['cyber-neon', 'bestEndlessWave', 5], ['cyber-neon', 'bestTrialDamage', 50_000],
+  ] as const)('%s unlocks independently at %s = %i', (skin, stat, threshold) => {
+    const initial = newGame();
+    assert.isFalse(isWallSkinUnlocked(skin, { ...initial, [stat]: threshold - 1 }));
+    assert.isTrue(isWallSkinUnlocked(skin, { ...initial, [stat]: threshold }));
+  });
+
+  test('only unlocked paint changes immediately, without restarting combat or upgrading the wall', () => {
+    const onRestart = vi.fn();
+    const onWallUpgraded = vi.fn();
+    setState({ engine: { onRestart, onWallUpgraded }, waveIndex: 3 });
+    const { setWallSkinId } = getState();
+    for (const skin of WALL_SKINS.slice(1)) assert.isFalse(setWallSkinId(skin.id));
+    assert.equal(getState().wallSkinId, 'classic');
+    setState({ wallLevel: 5 });
+    assert.isTrue(setWallSkinId('obsidian'));
+    assert.isFalse(setWallSkinId('cyber-neon'));
+    assert.equal(getState().wallSkinId, 'obsidian');
+    assert.equal(loadGame().wallSkinId, 'obsidian');
+    setState({ totalKills: 3, bossKills: 3, bestTrialDamage: 50_000 });
+    for (const id of ['crimson-forge', 'cyber-neon', 'classic'] as const) {
+      assert.isTrue(setWallSkinId(id));
+      assert.equal(loadGame().wallSkinId, id);
+      assert.equal(importGame(exportGame(getState()))?.wallSkinId, id);
+    }
+    assert.equal(getState().waveIndex, 3);
+    assert.lengthOf(onRestart.mock.calls, 0);
+    assert.lengthOf(onWallUpgraded.mock.calls, 0);
+  });
+
+  test('Prestige resets wall level but keeps the paint equipped and saved', () => {
+    setState({ stageIndex: 7, highestStageIndex: 7, wallLevel: 5 });
+    assert.isTrue(getState().setWallSkinId('obsidian'));
+    assert.isTrue(getState().executePrestige());
+    assert.equal(getState().wallLevel, 1);
+    assert.equal(getState().wallSkinId, 'obsidian');
+    assert.equal(loadGame().wallSkinId, 'obsidian');
+    assert.equal(importGame(exportGame(getState()))?.wallSkinId, 'obsidian');
+    assert.isTrue(getState().setWallSkinId('cyber-neon'));
+  });
+
+  test('legacy saves default to classic; locked and unknown paint cannot be imported', () => {
+    const legacy = JSON.parse(exportGame(newGame()));
+    delete legacy.wallSkinId;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+    assert.equal(loadGame().wallSkinId, 'classic');
+    assert.deepEqual(importGame(JSON.stringify(legacy)), newGame());
+    for (const wallSkinId of ['obsidian', 'unknown']) {
+      const invalid = JSON.stringify({ ...legacy, wallSkinId });
+      localStorage.setItem(SAVE_KEY, invalid);
+      assert.equal(loadGame().wallSkinId, 'classic');
+      assert.isNull(importGame(invalid));
+    }
+  });
 });
 
 describe('Z36 weapon codex', () => {
