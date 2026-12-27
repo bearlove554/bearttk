@@ -13,7 +13,7 @@ import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
 import { formatAffix, weaponLabel } from '@/data/weapons';
 import { weaponCodexCritPercent } from '@/data/weaponCodex';
-import { cheapestFacilityUpgrade, cheapestTalentUpgrade, getActivityPlan, type TowerGameState } from '@/store/towerStore';
+import { cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestTalentUpgrade, getActivityPlan, type TowerGameState } from '@/store/towerStore';
 
 const mult = (value: number) => `×${value.toFixed(2)}`;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -26,12 +26,14 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
     claimableActivities: getActivityPlan(state, localDateKey()).claimedCount,
     hasCheapestFacility: Boolean(cheapestFacilityUpgrade(state)),
     hasCheapestTalent: Boolean(cheapestTalentUpgrade(state)),
+    hasCheapestRelic: Boolean(cheapestRelicUpgrade(state)),
   });
   const runTip = (id: AdvisorActionId) => {
     if (id === 'claim-activity') state.claimAllActivityRewards();
     else if (id === 'combine-gems') state.combineAllGems();
     else if (id === 'socket-gems') state.autoSocketBestGems('dps');
     else if (id === 'equip-weapons') state.autoEquipBestWeapons();
+    else if (id === 'upgrade-relic') state.upgradeCheapestRelic();
     else if (id === 'upgrade-facility') state.upgradeCheapestFacility();
     else if (id === 'upgrade-talent') state.upgradeCheapestTalent();
   };

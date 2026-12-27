@@ -8,6 +8,7 @@ export type AdvisorActionId =
   | 'combine-gems'
   | 'socket-gems'
   | 'equip-weapons'
+  | 'upgrade-relic'
   | 'upgrade-facility'
   | 'upgrade-talent';
 
@@ -24,14 +25,11 @@ export interface AdvisorInput {
   claimableActivities: number;
   hasCheapestFacility: boolean;
   hasCheapestTalent: boolean;
+  hasCheapestRelic?: boolean;
 }
 
-export function evaluateBuildTips({
-  state,
-  claimableActivities,
-  hasCheapestFacility,
-  hasCheapestTalent,
-}: AdvisorInput): BuildAdviceTip[] {
+export function evaluateBuildTips(input: AdvisorInput): BuildAdviceTip[] {
+  const { state, claimableActivities, hasCheapestFacility, hasCheapestTalent } = input;
   const tips: BuildAdviceTip[] = [];
 
   if (claimableActivities > 0) {
@@ -77,6 +75,16 @@ export function evaluateBuildTips({
       title: '背包里有更高评分的专属武器',
       detail: '一键换上当前最强武装提升战力',
       actionLabel: '最强换装',
+    });
+  }
+
+  if (input.hasCheapestRelic) {
+    tips.push({
+      id: 'upgrade-relic',
+      icon: '🏺',
+      title: '遗物碎片足够锻造传奇遗物',
+      detail: '优先补齐最低级遗物激活更多套装共鸣',
+      actionLabel: '碎片锻造',
     });
   }
 

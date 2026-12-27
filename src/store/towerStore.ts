@@ -40,7 +40,7 @@ import { setHapticsEnabled, triggerHaptic } from '@/engine/haptics';
 import { battleWave, BOSS_INTERVAL, FINAL_STAGE } from '@/data/stages';
 import { getDailyMutator, type DailyMutator } from '@/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked, type StoryId } from '@/data/storyComics';
-import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_STEP, type BossId, type RelicId } from '@/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, RELIC_STEP, type BossId, type RelicId } from '@/data/relics';
 import { scheduleNotice, type Broadcast, type Notice } from '@/data/advisors';
 import { runeEffects, type BuffRuneEffects } from '@/data/skillRunes';
 import { chipBonuses, chipById, pickBestChip, rollChipOptions, type ChipId } from '@/data/tacticalChips';
@@ -121,6 +121,7 @@ export interface TowerGameState extends Progress {
   encounterMob: (id: MobId) => void;
   claimBestiary: (id: MobId) => boolean;
   upgradeRelic: (id: RelicId, currency: keyof typeof RELIC_COST) => boolean;
+  upgradeCheapestRelic: () => boolean;
   notices: Notice[];
   toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
   advisorCooldowns: Partial<Record<Broadcast, number>>;
@@ -378,6 +379,17 @@ export function cheapestSkillUpgrade(state: TowerGameState) {
     if (level >= MAX_SKILL_LEVEL) continue;
     const cost = skillUpgradeCost(level);
     if (cost <= state.gems && (!best || cost < best.cost)) best = { id: buff.id, name: buff.buffTitle, cost };
+  }
+  return best;
+}
+
+export function cheapestRelicUpgrade(state: TowerGameState) {
+  if (state.offline || state.trialCampaign || state.relicShards < RELIC_COST.shards) return null;
+  let best: { def: typeof RELIC_DEFS[number]; level: number; cost: number } | null = null;
+  for (const def of RELIC_DEFS) {
+    const level = state.relicLevels[def.id];
+    if (level >= MAX_RELIC_LEVEL) continue;
+    if (!best || level < best.level) best = { def, level, cost: RELIC_COST.shards };
   }
   return best;
 }
@@ -1171,6 +1183,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!next) return false;
     state.upgradeSkill(next.id);
     return true;
+  },
+
+  upgradeCheapestRelic: () => {
+    const state = get();
+    const next = cheapestRelicUpgrade(state);
+    if (!next) return false;
+    return state.upgradeRelic(next.def.id, 'shards');
   },
 
   lockHighRarityWeapons: () => {

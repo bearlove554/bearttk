@@ -5983,3 +5983,24 @@ describe('Z52 endless wave milestones', () => {
     assert.deepEqual(importGame(JSON.stringify(legacy))?.claimedEndlessMilestones, []);
   });
 });
+
+describe('Z53 cheapest relic forge & build advisor relic tip', () => {
+  test('upgradeCheapestRelic upgrades the lowest-level relic using shards and integrates with advisor', () => {
+    setState({ relicShards: 0 });
+    assert.isFalse(getState().upgradeCheapestRelic());
+
+    setState({ relicShards: 10 });
+    const tips = evaluateBuildTips({
+      state: getState(),
+      claimableActivities: 0,
+      hasCheapestFacility: false,
+      hasCheapestTalent: false,
+      hasCheapestRelic: true,
+    });
+    assert.deepEqual(tips.map(t => t.id), ['upgrade-relic']);
+
+    assert.isTrue(getState().upgradeCheapestRelic());
+    const totalRelicLevels = Object.values(getState().relicLevels).reduce((sum, lvl) => sum + lvl, 0);
+    assert.equal(totalRelicLevels, 1);
+  });
+});

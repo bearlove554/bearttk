@@ -40,7 +40,7 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
@@ -627,7 +627,7 @@ function WeaponArmory({ state, hero, selectHero }: {
   return <section className="weapon-armory" aria-label="英雄武器库">
     <BuildLoadoutBar state={state} />
     <div className="resonance-strip">
-      <strong>✨ 套装共鸣 {active.length}/{RESONANCE_DEFS.length}</strong>
+      <strong>✨ 套装共鸣 {active.length}/{RESONANCE_DEFS.length} · 武装总评 {Object.values(equippedWeapons).reduce((s, w) => s + (w ? weaponPowerScore(w) : 0), 0)}</strong>
       <span>◆ 碎片 {formatNum(state.relicShards)}　💎 {formatNum(state.gems)}</span>
     </div>
     <AutoSalvageSelector state={state} />
@@ -697,10 +697,18 @@ function WeaponArmory({ state, hero, selectHero }: {
 }
 
 function RelicArmory({ state }: { state: TowerGameState }) {
+  const nextRelic = cheapestRelicUpgrade(state);
   return <section className="relic-armory" aria-labelledby="relic-title">
-    <div className="flex items-center justify-between text-sm font-black text-amber-100">
+    <div className="flex flex-wrap items-center justify-between gap-1 text-sm font-black text-amber-100">
       <h2 id="relic-title">传奇遗物军械库</h2>
-      <span className="text-xs text-amber-300">◆ 碎片 × {formatNum(state.relicShards)}</span>
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-amber-300">◆ 碎片 × {formatNum(state.relicShards)}</span>
+        <button type="button" className="defense-pill" disabled={!nextRelic}
+          title={nextRelic ? `用碎片优先锻造 ${nextRelic.def.name}（◆${nextRelic.cost}）` : '碎片不足或全部遗物已满级'}
+          onClick={() => { if (state.upgradeCheapestRelic()) playSfx('anvil'); }}>
+          ⚡ 一键碎片锻造
+        </button>
+      </div>
     </div>
     <p className="mt-1 text-[11px] text-slate-300">击败首领必得 1 枚碎片 · 任选一种货币定向锻造</p>
     {RELIC_DEFS.map(({ id, name, summary }) => {
