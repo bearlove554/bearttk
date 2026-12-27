@@ -6394,3 +6394,16 @@ describe('Z74 bulk facility upgrade & visual/audio settings reset', () => {
     assert.isTrue(getState().hapticsEnabled);
   });
 });
+
+describe('Z75 bulk relic shard forging', () => {
+  test('upgradeAllAffordableRelics upgrades lowest-level relics evenly until shards run out', () => {
+    setState({ relicShards: 0 });
+    assert.equal(getState().upgradeAllAffordableRelics(), 0);
+
+    setState({ relicShards: 18 });
+    const gained = getState().upgradeAllAffordableRelics();
+    assert.isAtLeast(gained, 3);
+    const totalLevels = Object.values(getState().relicLevels).reduce((s, n) => s + n, 0);
+    assert.equal(totalLevels, gained);
+  });
+});

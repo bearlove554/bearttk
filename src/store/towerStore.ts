@@ -124,6 +124,7 @@ export interface TowerGameState extends Progress {
   claimBestiary: (id: MobId) => boolean;
   upgradeRelic: (id: RelicId, currency: keyof typeof RELIC_COST) => boolean;
   upgradeCheapestRelic: () => boolean;
+  upgradeAllAffordableRelics: () => number;
   upgradeCheapestUnit: () => boolean;
   upgradeWallMax: () => number;
   unlockAllAffordableUnits: () => number;
@@ -1405,6 +1406,16 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return state.upgradeRelic(next.def.id, 'shards');
   },
 
+  upgradeAllAffordableRelics: () => {
+    let count = 0;
+    while (get().upgradeCheapestRelic()) count++;
+    if (count > 0) {
+      set({ toast: supplyToast(`🏺 已用碎片一键连锻传奇遗物共 +${count} 级！`) });
+      playSfx('anvil');
+    }
+    return count;
+  },
+
   upgradeCheapestUnit: () => {
     const state = get();
     const next = cheapestUnitUpgrade(state);
@@ -1451,10 +1462,12 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const gemsCombined = get().optimizeAllGems('dps').combined;
     get().autoEquipBestWeapons();
     const weaponsEnhanced = get().enhanceAllEquippedWeapons();
-    const totalOps = activities + unlockedUnits + gemsCombined + weaponsEnhanced;
+    const relicsUpgraded = get().upgradeAllAffordableRelics();
+    const facilitiesUpgraded = get().upgradeAllAffordableFacilities();
+    const totalOps = activities + unlockedUnits + gemsCombined + weaponsEnhanced + relicsUpgraded + facilitiesUpgraded;
     if (totalOps > 0) {
       set({
-        toast: supplyToast(`🚀 一键战力拉满！领奖${activities} · 集结${unlockedUnits} · 合成${gemsCombined} · 强化+${weaponsEnhanced}`),
+        toast: supplyToast(`🚀 一键战力拉满！领奖${activities} · 集结${unlockedUnits} · 合成${gemsCombined} · 强化+${weaponsEnhanced} · 遗物+${relicsUpgraded} · 城防+${facilitiesUpgraded}`),
       });
       playSfx('level');
     }

@@ -762,8 +762,11 @@ function RelicArmory({ state }: { state: TowerGameState }) {
         <button type="button" className="defense-pill" disabled={!nextRelic}
           title={nextRelic ? `用碎片优先锻造 ${nextRelic.def.name}（◆${nextRelic.cost}）` : '碎片不足或全部遗物已满级'}
           onClick={() => { if (state.upgradeCheapestRelic()) playSfx('anvil'); }}>
-          ⚡ 一键碎片锻造
+          ⚡ 碎片锻造
         </button>
+        <button type="button" className="defense-pill" disabled={!nextRelic}
+          title="用剩余碎片按最低级优先一口气连锻全部可升级传奇遗物"
+          onClick={state.upgradeAllAffordableRelics}>全锻</button>
       </div>
     </div>
     <p className="mt-1 text-[11px] text-slate-300">击败首领必得 1 枚碎片 · 任选一种货币定向锻造</p>
