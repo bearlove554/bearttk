@@ -30,9 +30,11 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
     hasCheapestFacility: Boolean(cheapestFacilityUpgrade(state)),
     hasCheapestTalent: Boolean(cheapestTalentUpgrade(state)),
     hasCheapestRelic: Boolean(cheapestRelicUpgrade(state)),
+    hasUnlockableUnits: UNIT_DEFS.some(def => !state.units[def.id]?.unlocked && state.gold >= def.baseCost),
   });
   const runTip = (id: AdvisorActionId) => {
-    if (id === 'claim-activity') state.claimAllActivityRewards();
+    if (id === 'unlock-units') state.unlockAllAffordableUnits();
+    else if (id === 'claim-activity') state.claimAllActivityRewards();
     else if (id === 'combine-gems') state.combineAllGems();
     else if (id === 'socket-gems') state.autoSocketBestGems('dps');
     else if (id === 'equip-weapons') state.autoEquipBestWeapons();

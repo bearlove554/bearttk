@@ -4,6 +4,7 @@ import { weaponPowerDelta } from './weapons';
 import type { Progress } from '@/engine/save';
 
 export type AdvisorActionId =
+  | 'unlock-units'
   | 'claim-activity'
   | 'combine-gems'
   | 'socket-gems'
@@ -26,11 +27,25 @@ export interface AdvisorInput {
   hasCheapestFacility: boolean;
   hasCheapestTalent: boolean;
   hasCheapestRelic?: boolean;
+  hasUnlockableUnits?: boolean;
 }
 
 export function evaluateBuildTips(input: AdvisorInput): BuildAdviceTip[] {
   const { state, claimableActivities, hasCheapestFacility, hasCheapestTalent } = input;
   const tips: BuildAdviceTip[] = [];
+
+  if (input.hasUnlockableUnits) {
+    const unlockableUnits = UNIT_DEFS.filter(def => !state.units[def.id]?.unlocked && state.gold >= def.baseCost).length;
+    if (unlockableUnits > 0) {
+      tips.push({
+        id: 'unlock-units',
+        icon: '🦸',
+        title: `可立即解锁 ${unlockableUnits} 位五雄干员`,
+        detail: '解锁全队激活羁绊并大幅拉升总秒伤',
+        actionLabel: '一键集结',
+      });
+    }
+  }
 
   if (claimableActivities > 0) {
     tips.push({

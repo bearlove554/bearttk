@@ -6283,3 +6283,25 @@ describe('Z68 gem collection stats', () => {
     assert.deepEqual(stats, { totalGems: 6, highestTier: 5, equippedTierTotal: 8 });
   });
 });
+
+describe('Z69 unlockAllAffordableUnits & advisor unlock tip', () => {
+  test('unlocks all affordable locked heroes in one action and surfaces advisor tip when gold suffices', () => {
+    setState({ gold: 0 });
+    assert.equal(getState().unlockAllAffordableUnits(), 0);
+
+    setState({ gold: 100_000 });
+    const tips = evaluateBuildTips({
+      state: getState(),
+      claimableActivities: 0,
+      hasCheapestFacility: false,
+      hasCheapestTalent: false,
+      hasUnlockableUnits: true,
+    });
+    assert.equal(tips[0]?.id, 'unlock-units');
+
+    const unlocked = getState().unlockAllAffordableUnits();
+    assert.equal(unlocked, 4);
+    assert.isTrue(UNIT_DEFS.every(def => getState().units[def.id].unlocked));
+    assert.equal(getState().unlockAllAffordableUnits(), 0);
+  });
+});

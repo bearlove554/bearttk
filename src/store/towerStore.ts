@@ -126,6 +126,7 @@ export interface TowerGameState extends Progress {
   upgradeCheapestRelic: () => boolean;
   upgradeCheapestUnit: () => boolean;
   upgradeWallMax: () => number;
+  unlockAllAffordableUnits: () => number;
   notices: Notice[];
   toast: { message: string; portrait: 'whale_excited'; expiresAt: number } | null;
   advisorCooldowns: Partial<Record<Broadcast, number>>;
@@ -1394,6 +1395,24 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!quote.canAfford || quote.levels <= 0) return 0;
     state.upgradeWall();
     return Math.max(0, get().wallLevel - before);
+  },
+
+  unlockAllAffordableUnits: () => {
+    const state = get();
+    if (state.offline || state.trialCampaign) return 0;
+    let unlockedCount = 0;
+    for (const def of UNIT_DEFS) {
+      const cur = get();
+      if (cur.units[def.id]?.unlocked) continue;
+      if (cur.gold < def.baseCost) continue;
+      cur.upgradeUnit(def.id, true);
+      if (get().units[def.id]?.unlocked) unlockedCount++;
+    }
+    if (unlockedCount > 0) {
+      set({ toast: supplyToast(`🎉 五雄集结！已一键解锁 ${unlockedCount} 位新干员`) });
+      playSfx('level');
+    }
+    return unlockedCount;
   },
 
   lockHighRarityWeapons: () => {
