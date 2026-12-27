@@ -33,7 +33,7 @@ import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getTitleCollect
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
-import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
+import { calculateMvp, getDefeatAdvice, rankDamageSources } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
@@ -7855,5 +7855,13 @@ describe('Z164 tactical supply flare live gold yield helper', () => {
     setState({ stageIndex: 12 });
     const g12 = flareGold(getState());
     assert.isAbove(g12, g0);
+  });
+});
+
+describe('Z165 live damage meter descending ranking', () => {
+  test('ranks damage sources highest-first while preserving original order on ties', () => {
+    const sources = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }];
+    const ranked = rankDamageSources(sources, { a: 500, b: 1800, c: 500, d: 0 });
+    assert.deepEqual(ranked.map(s => s.id), ['b', 'a', 'c', 'd']);
   });
 });

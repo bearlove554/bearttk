@@ -21,6 +21,13 @@ export function calculateMvp(unitDamageLog: Readonly<Record<string, number>>) {
   return { ...best, name: HERO_NAMES[best.heroId], share: Math.round(best.damage / total * 100) };
 }
 
+export function rankDamageSources<T extends { id: string }>(
+  sources: readonly T[],
+  damageLog: Readonly<Record<string, number>>,
+): T[] {
+  return [...sources].sort((a, b) => (damageLog[b.id] ?? 0) - (damageLog[a.id] ?? 0));
+}
+
 type DefeatContext = Pick<Progress,
   'wallLevel' | 'gold' | 'gems' | 'units' | 'relicShards' | 'relicLevels' | 'talentLevels'>;
 

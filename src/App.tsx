@@ -76,7 +76,7 @@ import { endlessWaveConfig, getChapterClearProgress, getStageWaveProgress } from
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
-import { calculateMvp, getDefeatAdvice } from '@/data/defeatAdvice';
+import { calculateMvp, getDefeatAdvice, rankDamageSources } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, type FacilityId } from '@/data/facilities';
@@ -1442,11 +1442,12 @@ function DamageMeter({ state }: { state: TowerGameState }) {
       小队总伤害 · {formatNum(total)}
       {!state.trialActive && <button className="rounded-md bg-white/10 px-2 py-1 text-[11px]" onClick={state.resetDamageLog}>清零统计</button>}
     </div>
-    {squads.map(def => {
+    {rankDamageSources(squads, damageLog).map((def, idx) => {
       const damage = damageLog[def.id] ?? 0;
       const share = total ? damage / total * 100 : 0;
       return <div key={def.id} className="mt-1.5 grid grid-cols-[auto_1fr_3rem_4.5rem] items-center gap-2 text-[11px] tabular-nums">
         <span className="flex items-center gap-1" style={{ color: def.color }}>
+          {idx === 0 && damage > 0 && <span aria-label="当前MVP">👑</span>}
           {'heroId' in def ? <>
             <img src={heroPortrait(def.heroId)} alt="" className="size-5 rounded-full object-cover" />
             {def.name.split(' · ')[1]}
