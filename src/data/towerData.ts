@@ -362,6 +362,18 @@ export function getQuestProgress(questKills: number, questTarget: number): Quest
     ready: current >= target,
   };
 }
+
+export interface NextUnitTrait {
+  trait: UnitTrait;
+  levelsRemaining: number;
+}
+
+export function getNextUnitTrait(unitId: UnitId, level: number): NextUnitTrait | null {
+  const lv = Math.max(0, Math.floor(level) || 0);
+  const next = (UNIT_TRAITS[unitId] ?? []).find(t => lv < t.level);
+  if (!next) return null;
+  return { trait: next, levelsRemaining: next.level - lv };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,

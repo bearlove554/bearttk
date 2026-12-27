@@ -12,7 +12,7 @@ import { getNextResonanceGoal, RESONANCE_DEFS } from '@/data/resonances';
 import { activeSpec, getSpecCompletionSummary, SPECIALIZATIONS } from '@/data/specializations';
 import { getNextSynergyGoal, SYNERGIES } from '@/data/synergies';
 import { chipSummary, getChipLoadoutSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
-import { formatNum, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
+import { formatNum, getNextUnitTrait, HERO_BUFF_SKILLS, TALENT_DEFS, UNIT_DEFS, UNIT_TRAITS } from '@/data/towerData';
 import { formatAffix, weaponLabel } from '@/data/weapons';
 import { weaponCodexCritPercent } from '@/data/weaponCodex';
 import { cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestTalentUpgrade, getActivityPlan, type TowerGameState } from '@/store/towerStore';
@@ -194,6 +194,12 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
           {spec && <div>{spec.name} · {spec.description}</div>}
           {UNIT_TRAITS[id].filter(trait => trait.level <= state.units[id].level).map(trait =>
             <div key={trait.level}>{trait.name} · {trait.description}</div>)}
+          {(() => {
+            const nt = getNextUnitTrait(id, state.units[id].level);
+            return nt
+              ? <div className="text-amber-200/90">🎯 下一特性 (Lv.{nt.trait.level} · 差{nt.levelsRemaining}级)：{nt.trait.name} · {nt.trait.description}</div>
+              : <div className="text-teal-300/90">🏆 全部特性已觉醒</div>;
+          })()}
         </div>;
       })}
     </details>
