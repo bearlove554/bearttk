@@ -41,6 +41,37 @@ export function getEquippedTitle(state: Pick<Progress, 'equippedTitleId'>) {
   return COMMANDER_TITLES.find(title => title.id === state.equippedTitleId) ?? COMMANDER_TITLES[0];
 }
 
+export interface NextTitleProgress {
+  title: typeof COMMANDER_TITLES[number];
+  current: number;
+  target: number;
+  percent: number;
+  label: string;
+}
+
+export function getNextTitleProgress(state: TitleStats): NextTitleProgress | null {
+  const next = COMMANDER_TITLES.find(title => !title.unlocked(state));
+  if (!next) return null;
+  if (next.id === 'reaper') {
+    const cur = Math.min(500, Math.max(0, state.totalKills));
+    return { title: next, current: cur, target: 500, percent: Math.round((cur / 500) * 100), label: `${cur}/500 击杀` };
+  }
+  if (next.id === 'slayer') {
+    const cur = Math.min(5, Math.max(0, state.bossKills));
+    return { title: next, current: cur, target: 5, percent: Math.round((cur / 5) * 100), label: `${cur}/5 首领` };
+  }
+  if (next.id === 'berserker') {
+    const cur = Math.min(50, Math.max(0, state.maxComboRecord));
+    return { title: next, current: cur, target: 50, percent: Math.round((cur / 50) * 100), label: `${cur}/50 连杀` };
+  }
+  if (next.id === 'gunner') {
+    const cur = Math.min(50_000, Math.max(0, state.bestTrialDamage));
+    return { title: next, current: cur, target: 50_000, percent: Math.round((cur / 50_000) * 100), label: `${cur.toLocaleString()}/50,000 试炼伤` };
+  }
+  const cur = Math.min(5, Math.max(0, state.bestEndlessWave));
+  return { title: next, current: cur, target: 5, percent: Math.round((cur / 5) * 100), label: `无尽 ${cur}/5 波（或重部署 1 次）` };
+}
+
 export interface CareerStats {
   highestStageIndex: number;
   bestEndlessWave: number;

@@ -29,7 +29,7 @@ import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUl
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChecklist';
-import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
+import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
@@ -7940,5 +7940,21 @@ describe('Z170 milestone: save health telemetry & Z151-Z169 integrated check', (
     assert.equal(getBossEnrageProgress(500, 1000).enraged, true);
     assert.equal(getBossMomentumProgress(5).maxed, true);
     assert.equal(nextGameSpeed(3), 1);
+  });
+});
+
+describe('Z171 next commander title progress tracker', () => {
+  test('reports exact current/target progress for next locked title and returns null when all unlocked', () => {
+    const t1 = getNextTitleProgress({ totalKills: 250, bossKills: 0, maxComboRecord: 0, bestTrialDamage: 0, bestEndlessWave: 0, prestigeCount: 0 });
+    assert.ok(t1);
+    assert.equal(t1!.title.id, 'reaper');
+    assert.equal(t1!.percent, 50);
+
+    const t2 = getNextTitleProgress({ totalKills: 500, bossKills: 3, maxComboRecord: 0, bestTrialDamage: 0, bestEndlessWave: 0, prestigeCount: 0 });
+    assert.equal(t2!.title.id, 'slayer');
+    assert.equal(t2!.percent, 60);
+
+    const allDone = getNextTitleProgress({ totalKills: 500, bossKills: 5, maxComboRecord: 50, bestTrialDamage: 50_000, bestEndlessWave: 5, prestigeCount: 1 });
+    assert.isNull(allDone);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
+import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
 import { computeAccountScore, evaluateAccountGrade } from '@/data/accountScore';
 import { getOverallCompletion } from '@/data/completion';
 import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
@@ -147,6 +147,12 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
       <legend className="mb-2 text-xs font-bold text-slate-300">
         指挥官称号 ({titleProgress.unlocked}/{titleProgress.total}) · <span className="hud-accent">{equipped.icon} {equipped.name}</span>
       </legend>
+      {(() => {
+        const ntp = getNextTitleProgress(stats);
+        return ntp && <p className="mb-1.5 text-[10px] font-bold text-cyan-200/85">
+          🎯 下一称号「{ntp.title.icon} {ntp.title.name}」：{ntp.label} ({ntp.percent}%)
+        </p>;
+      })()}
       <div className="grid grid-cols-2 gap-1.5">
         {COMMANDER_TITLES.map(title => {
           const locked = !unlocked.includes(title);
