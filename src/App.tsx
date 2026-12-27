@@ -81,7 +81,7 @@ import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
-import { canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
+import { canClaimBossBounty, getDailyBossBountyStatus } from '@/data/bossBounty';
 import { getDailyChecklist } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
@@ -1621,11 +1621,8 @@ function DailyBounties({ state }: { state: TowerGameState }) {
     </div>
     {(() => {
       const today = localDateKey();
-      const target = getDailyBossBounty(today);
-      const kills = state.bossBountyDate === today ? state.bossBountyKills : 0;
-      const ready = canClaimBossBounty(state, today);
-      const claimed = state.bossBountyDate === today && state.bossBountyClaimed;
-      const unlockedStage = state.highestStageIndex >= target.stageIndex;
+      const { status, target, kills, stagesUntilUnlock } = getDailyBossBountyStatus(state, today);
+      const ready = status === 'ready';
       return <div className="achievement" data-ready={ready}>
         <span className="grid size-8 place-items-center rounded-lg bg-rose-950/80 text-base">🎯</span>
         <div className="min-w-0 flex-1">
@@ -1635,10 +1632,10 @@ function DailyBounties({ state }: { state: TowerGameState }) {
           <div className="my-1 text-[11px] text-slate-300">击败【{target.bossName}】({target.stageLabel}) · {target.tip}</div>
           <span className="text-violet-200">💎 +{target.rewardGems}</span>　<span className="text-amber-200">◆ +{target.rewardShards}</span>　<span className="text-teal-200">💎 T2无瑕宝石 ×1</span>
         </div>
-        {claimed || ready || !unlockedStage ? <button className="reward-label w-16" disabled={!ready}
-          onClick={() => state.claimBossBounty()}>
-          {claimed ? '已领取' : ready ? '领取' : '待解锁'}
-        </button> : <button className="reward-label w-16" onClick={() => state.teleport(target.stageIndex)}>前往讨伐</button>}
+        {status === 'hunt' ? <button className="reward-label w-16" onClick={() => state.teleport(target.stageIndex)}>前往讨伐</button>
+          : <button className="reward-label w-16" disabled={!ready} onClick={() => state.claimBossBounty()}>
+            {status === 'claimed' ? '已领取' : ready ? '领取' : `差${stagesUntilUnlock}关`}
+          </button>}
       </div>;
     })()}
     {(() => {

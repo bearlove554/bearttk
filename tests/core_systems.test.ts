@@ -27,7 +27,7 @@ import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
-import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '../src/data/bossBounty';
+import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChecklist';
 import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
@@ -7785,5 +7785,25 @@ describe('Z160 claimAllEndlessMilestones one-tap collector', () => {
     assert.equal(getState().gems, 10 + 18 + 28);
     assert.equal(getState().relicShards, 1 + 2 + 3);
     assert.equal(getState().claimAllEndlessMilestones(), 0);
+  });
+});
+
+describe('Z161 daily boss bounty status & stages-until-unlock tracker', () => {
+  test('distinguishes locked (with exact stage gap), hunt, ready, and claimed states cleanly', () => {
+    const today = '2026-06-01';
+    const target = getDailyBossBounty(today);
+    const locked = getDailyBossBountyStatus({ bossBountyDate: '', bossBountyKills: 0, bossBountyClaimed: false, highestStageIndex: 0 }, today);
+    assert.equal(locked.status, 'locked');
+    assert.equal(locked.stagesUntilUnlock, target.stageIndex);
+
+    const hunt = getDailyBossBountyStatus({ bossBountyDate: '', bossBountyKills: 0, bossBountyClaimed: false, highestStageIndex: target.stageIndex }, today);
+    assert.equal(hunt.status, 'hunt');
+    assert.equal(hunt.stagesUntilUnlock, 0);
+
+    const ready = getDailyBossBountyStatus({ bossBountyDate: today, bossBountyKills: 1, bossBountyClaimed: false, highestStageIndex: target.stageIndex }, today);
+    assert.equal(ready.status, 'ready');
+
+    const claimed = getDailyBossBountyStatus({ bossBountyDate: today, bossBountyKills: 1, bossBountyClaimed: true, highestStageIndex: target.stageIndex }, today);
+    assert.equal(claimed.status, 'claimed');
   });
 });

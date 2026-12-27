@@ -79,3 +79,26 @@ export function freshBossBounty() {
 export function canClaimBossBounty(state: { bossBountyDate: string; bossBountyKills: number; bossBountyClaimed: boolean }, today = localDateKey()): boolean {
   return state.bossBountyDate === today && state.bossBountyKills >= 1 && !state.bossBountyClaimed;
 }
+
+export type DailyBossBountyState = 'claimed' | 'ready' | 'locked' | 'hunt';
+
+export interface DailyBossBountyStatus {
+  status: DailyBossBountyState;
+  target: DailyBossBounty;
+  kills: number;
+  stagesUntilUnlock: number;
+}
+
+export function getDailyBossBountyStatus(
+  state: { bossBountyDate: string; bossBountyKills: number; bossBountyClaimed: boolean; highestStageIndex: number },
+  today = localDateKey(),
+): DailyBossBountyStatus {
+  const target = getDailyBossBounty(today);
+  const kills = state.bossBountyDate === today ? state.bossBountyKills : 0;
+  const claimed = state.bossBountyDate === today && state.bossBountyClaimed;
+  const stagesUntilUnlock = Math.max(0, target.stageIndex - state.highestStageIndex);
+  if (claimed) return { status: 'claimed', target, kills, stagesUntilUnlock: 0 };
+  if (kills >= 1) return { status: 'ready', target, kills, stagesUntilUnlock: 0 };
+  if (stagesUntilUnlock > 0) return { status: 'locked', target, kills, stagesUntilUnlock };
+  return { status: 'hunt', target, kills, stagesUntilUnlock: 0 };
+}
