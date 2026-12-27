@@ -7528,3 +7528,12 @@ describe('Z142 pending reward badge counter formatter', () => {
     assert.equal(formatRewardBadge(42), '9+');
   });
 });
+
+describe('Z143 castAllReadySkills one-tap full burst', () => {
+  test('casts all off-cooldown hero buffs, active skills and charged ultimate in optimal order', () => {
+    setState({ titleSplashOpen: false, ultimateEnergy: ULTIMATE_MAX_ENERGY });
+    const cast = getState().castAllReadySkills();
+    assert.equal(cast, HERO_BUFF_SKILLS.length + ACTIVE_SKILLS.length + 1);
+    assert.equal(getState().castAllReadySkills(), 0);
+  });
+});

@@ -277,6 +277,7 @@ export interface TowerGameState extends Progress {
   castUltimate: () => boolean;
   castSkill: (skillId: ActiveSkillDef['id']) => boolean;
   castHeroBuff: (heroBuffId: HeroActiveBuffDef['id']) => boolean;
+  castAllReadySkills: () => number;
   getTotalDps: () => number;
   optimizeAndRetry: () => void;
   restartGame: () => void;
@@ -2323,6 +2324,18 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     triggerHaptic('skill');
     playSfx(def.id === 'laosi' ? 'barrage' : def.id === 'laopeng' ? 'frost' : 'ult');
     return true;
+  },
+
+  castAllReadySkills: () => {
+    let castCount = 0;
+    for (const buff of HERO_BUFF_SKILLS) {
+      if (get().castHeroBuff(buff.id)) castCount += 1;
+    }
+    for (const skill of ACTIVE_SKILLS) {
+      if (get().castSkill(skill.id)) castCount += 1;
+    }
+    if (get().castUltimate()) castCount += 1;
+    return castCount;
   },
 
   getCombatTime: () => {

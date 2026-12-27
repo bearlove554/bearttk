@@ -1071,6 +1071,7 @@ function QuickGuide() {
       <dt><kbd>1/2/3</kbd></dt><dd>主动技能</dd>
       <dt><kbd>Q/W/E</kbd></dt><dd>英雄大招</dd>
       <dt><kbd>R</kbd></dt><dd>五雄合击 · 能量满时释放</dd>
+      <dt><kbd>A</kbd></dt><dd>一键全爆发 · 依次施放全部就绪增益、技能与合击</dd>
       <dt><kbd>T</kbd></dt><dd>小队索敌 · 前排 → 首领 → 防空</dd>
       <dt><kbd>F</kbd></dt><dd>战术阵型 · 均衡 → 狂攻 → 铁壁</dd>
       <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
@@ -2125,11 +2126,12 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h' && key !== 's' && key !== 'd' && key !== 'c' && key !== 'v') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'a' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h' && key !== 's' && key !== 'd' && key !== 'c' && key !== 'v') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
       else if (buff) current.castHeroBuff(buff.id);
+      else if (key === 'a') current.castAllReadySkills();
       else if (key === ' ') cycleSpeed(current);
       else if (key === 'p') current.toggleBattlePause();
       else if (key === 't' && !current.trialActive) current.cycleTargetPriority();
@@ -2503,6 +2505,16 @@ export default function App(): ReactElement {
             >
               <span>自动</span>
               <span>{state.autoCast ? '开启' : '关闭'}</span>
+            </button>
+            <button
+              type="button"
+              aria-keyshortcuts="A"
+              title="一键全爆发 · 依次施放全部就绪的英雄增益、主动技能与五雄合击 (快捷键 A)"
+              onClick={() => state.castAllReadySkills()}
+              className="flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border border-amber-300/50 bg-amber-950/50 text-[10px] font-black leading-tight text-amber-100 transition hover:bg-amber-900/60"
+            >
+              <span>💥</span>
+              <span className="text-[9px]">齐射</span>
             </button>
 
             <div className="flex items-center gap-1.5">
