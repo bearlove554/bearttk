@@ -48,7 +48,7 @@ import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
-import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
+import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
@@ -7956,5 +7956,14 @@ describe('Z171 next commander title progress tracker', () => {
 
     const allDone = getNextTitleProgress({ totalKills: 500, bossKills: 5, maxComboRecord: 50, bestTrialDamage: 50_000, bestEndlessWave: 5, prestigeCount: 1 });
     assert.isNull(allDone);
+  });
+});
+
+describe('Z172 overall 16-stage campaign progress summary', () => {
+  test('tracks cleared stages, completion percent and completed flag across all 16 stages', () => {
+    assert.deepEqual(getCampaignProgressSummary(0, false), { clearedStages: 0, totalStages: 16, percent: 0, completed: false });
+    assert.deepEqual(getCampaignProgressSummary(8, false), { clearedStages: 8, totalStages: 16, percent: 50, completed: false });
+    assert.deepEqual(getCampaignProgressSummary(15, false), { clearedStages: 15, totalStages: 16, percent: 94, completed: false });
+    assert.deepEqual(getCampaignProgressSummary(15, true), { clearedStages: 16, totalStages: 16, percent: 100, completed: true });
   });
 });

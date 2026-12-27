@@ -74,7 +74,7 @@ import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket'
 import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
-import { endlessWaveConfig, getChapterClearProgress, getStageWaveProgress } from '@/data/stages';
+import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
@@ -451,8 +451,13 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
           <button className="trial-action" onClick={() => { if (state.startDpsTrial()) dialog.current?.close(); }}>▶ 开始试炼</button>
         </div>
       </article>
-      <div className="mt-4 flex items-center justify-between gap-2">
-        <p className="text-xs font-bold text-slate-300">普通章节 · 切换防区从第一波开始</p>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        {(() => {
+          const cp = getCampaignProgressSummary(state.highestStageIndex, state.endlessUnlocked);
+          return <p className="text-xs font-bold text-slate-300">
+            普通章节 · {cp.completed ? <span className="text-teal-300">🏆 16/16 全通关</span> : <span>已通关 <b className="text-amber-200">{cp.clearedStages}/{cp.totalStages}</b> ({cp.percent}%)</span>}
+          </p>;
+        })()}
         {(state.endlessWave > 0 || state.stageIndex !== state.highestStageIndex) && <button type="button" className="defense-pill"
           onClick={() => { state.teleport(state.highestStageIndex); dialog.current?.close(); }}>
           🚀 回最高防区 ({STAGE_NAMES[state.highestStageIndex]})

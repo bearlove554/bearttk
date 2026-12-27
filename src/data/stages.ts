@@ -102,3 +102,26 @@ export function getStageWaveProgress(waveIndex: number, endlessWave = 0): StageW
     label: isBossWave ? '💀 第 5/5 波 · 章节首领降临' : `第 ${waveNumber}/5 波 · 距首领还差 ${wavesUntilBoss} 波`,
   };
 }
+
+export interface CampaignProgressSummary {
+  clearedStages: number;
+  totalStages: number;
+  percent: number;
+  completed: boolean;
+}
+
+export function getCampaignProgressSummary(
+  highestStageIndex: number,
+  endlessUnlocked: boolean,
+): CampaignProgressSummary {
+  const totalStages = STAGE_NAMES.length;
+  const clearedStages = endlessUnlocked
+    ? totalStages
+    : Math.min(totalStages, Math.max(0, Math.floor(highestStageIndex) || 0));
+  return {
+    clearedStages,
+    totalStages,
+    percent: Math.round((clearedStages / totalStages) * 100),
+    completed: clearedStages >= totalStages,
+  };
+}
