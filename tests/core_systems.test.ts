@@ -17,7 +17,7 @@ import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId, recommendFormation } from '../src/data/formations';
 import {
-  countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
+  countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemCraftAffordability, getGemKey,
   getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, getNextGemResonanceGoal, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
 import { getDailyMarketOffers, getDailyMarketSummary } from '../src/data/blackMarket';
@@ -8109,5 +8109,28 @@ describe('Z180 milestone: active buffs summary and Z171-Z180 telemetry integrati
     assert.isFalse(getWallRepairNeed(10, 20).full);
     assert.isTrue(getGoldBoostRemaining(now + 60_000, now).active);
     assert.include(getAutoSalvageDescription('rare'), '稀有');
+  });
+});
+
+describe('Z181 gem craft affordability preview', () => {
+  test('computes single/5-pull craft counts and shard shortages accurately', () => {
+    assert.deepEqual(getGemCraftAffordability(0), {
+      singleCount: 0,
+      batch5Count: 0,
+      shardsToSingle: GEM_CRAFT_SHARD_COST,
+      shardsToBatch5: GEM_CRAFT_SHARD_COST * 5,
+    });
+    assert.deepEqual(getGemCraftAffordability(5), {
+      singleCount: 2,
+      batch5Count: 0,
+      shardsToSingle: 0,
+      shardsToBatch5: 5,
+    });
+    assert.deepEqual(getGemCraftAffordability(23), {
+      singleCount: 11,
+      batch5Count: 2,
+      shardsToSingle: 0,
+      shardsToBatch5: 0,
+    });
   });
 });

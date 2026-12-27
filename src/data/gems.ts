@@ -322,3 +322,21 @@ export function previewGemCombineResult(inventory: GemInventory): {
   produced.sort((a, b) => b.tier - a.tier || GEM_TYPES.indexOf(a.type) - GEM_TYPES.indexOf(b.type));
   return { totalCombines, produced };
 }
+
+export interface GemCraftAffordability {
+  singleCount: number;
+  batch5Count: number;
+  shardsToSingle: number;
+  shardsToBatch5: number;
+}
+
+export function getGemCraftAffordability(relicShards: number): GemCraftAffordability {
+  const safe = Math.max(0, Math.floor(relicShards));
+  const batchCost = GEM_CRAFT_SHARD_COST * 5;
+  return {
+    singleCount: Math.floor(safe / GEM_CRAFT_SHARD_COST),
+    batch5Count: Math.floor(safe / batchCost),
+    shardsToSingle: Math.max(0, GEM_CRAFT_SHARD_COST - safe),
+    shardsToBatch5: Math.max(0, batchCost - safe),
+  };
+}

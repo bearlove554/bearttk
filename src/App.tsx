@@ -68,7 +68,7 @@ import { getNextWeaponCodexGoal, getWeaponCodex, weaponKey } from '@/data/weapon
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
-  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
+  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemCraftAffordability, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
@@ -649,6 +649,7 @@ function GemWorkshop({ state, hero, selectHero }: {
   const globalGold = getGlobalGemGoldBonus(state.equippedGems);
   const resonance = getGemResonance(state.equippedGems);
   const gemStats = getGemCollectionStats(state.gemInventory, state.equippedGems);
+  const gemCraft = getGemCraftAffordability(state.relicShards);
   const tierDist = getGemTierDistribution(state.gemInventory, state.equippedGems);
   const ownedEntries: { type: GemType; tier: GemTier; count: number }[] = [];
   for (let i = GEM_TIERS.length - 1; i >= 0; i--) {
@@ -679,10 +680,14 @@ function GemWorkshop({ state, hero, selectHero }: {
           onClick={() => state.combineAllGems()}>
           ✨ 一键合成{combinable > 0 ? ` (${combinable})` : ''}
         </button>
-        <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST} onClick={() => state.craftRandomGem()}>
+        <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST}
+          title={gemCraft.singleCount > 0 ? `当前遗物碎片可单抽 ${gemCraft.singleCount} 颗宝石` : `还差 ${gemCraft.shardsToSingle} 枚遗物碎片`}
+          onClick={() => state.craftRandomGem()}>
           🔨 {GEM_CRAFT_SHARD_COST}碎片锻造
         </button>
-        <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST * 5} onClick={() => state.craftGemBatch(5)}>
+        <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST * 5}
+          title={gemCraft.batch5Count > 0 ? `当前遗物碎片可 5 连锻造 ${gemCraft.batch5Count} 次` : `还差 ${gemCraft.shardsToBatch5} 枚遗物碎片`}
+          onClick={() => state.craftGemBatch(5)}>
           🔨 5连 ({GEM_CRAFT_SHARD_COST * 5}碎片)
         </button>
         <button type="button" disabled={resonance.socketedCount === 0} onClick={() => state.unsocketAllGems()}>
