@@ -12,7 +12,7 @@ import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
-  countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemKey,
+  countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
   getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems,
 } from '../src/data/gems';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
@@ -6270,5 +6270,16 @@ describe('Z67 squad power tier badge & upgradeWallMax', () => {
     const gained = getState().upgradeWallMax();
     assert.isAbove(gained, 0);
     assert.equal(getState().wallLevel, 2 + gained);
+  });
+});
+
+describe('Z68 gem collection stats', () => {
+  test('tallies total gems, highest tier, and equipped tier sum across bag and sockets', () => {
+    assert.deepEqual(getGemCollectionStats({}, {}), { totalGems: 0, highestTier: 0, equippedTierTotal: 0 });
+    const stats = getGemCollectionStats(
+      { 'ruby:2': 3, 'topaz:4': 1 },
+      { laosi: { type: 'ruby', tier: 5 }, yanxiong: { type: 'sapphire', tier: 3 } },
+    );
+    assert.deepEqual(stats, { totalGems: 6, highestTier: 5, equippedTierTotal: 8 });
   });
 });

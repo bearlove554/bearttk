@@ -54,7 +54,7 @@ import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
-  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
+  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
   type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus, previewOfflineYields } from '@/engine/save';
@@ -555,6 +555,7 @@ function GemWorkshop({ state, hero, selectHero }: {
   const combinable = countCombinableGems(state.gemInventory);
   const globalGold = getGlobalGemGoldBonus(state.equippedGems);
   const resonance = getGemResonance(state.equippedGems);
+  const gemStats = getGemCollectionStats(state.gemInventory, state.equippedGems);
   const ownedEntries: { type: GemType; tier: GemTier; count: number }[] = [];
   for (let i = GEM_TIERS.length - 1; i >= 0; i--) {
     const tier = GEM_TIERS[i];
@@ -565,7 +566,7 @@ function GemWorkshop({ state, hero, selectHero }: {
   }
   return <section className="gem-workshop" aria-label="元素宝石工坊">
     <div className="gem-head">
-      <strong>💎 元素宝石工坊{globalGold > 0 ? ` · 全队金币 +${globalGold}%` : ''}</strong>
+      <strong>💎 元素宝石工坊{gemStats.totalGems > 0 ? ` · ${gemStats.totalGems}颗(最高T${gemStats.highestTier})` : ''}{globalGold > 0 ? ` · 金币+${globalGold}%` : ''}</strong>
       <div className="gem-actions">
         <button type="button" disabled={ownedEntries.length === 0 && resonance.socketedCount === 0}
           onClick={() => state.optimizeAllGems('dps')}>
@@ -951,6 +952,7 @@ function QuickGuide() {
       <dt><kbd>T</kbd></dt><dd>小队索敌 · 前排 → 首领 → 防空</dd>
       <dt><kbd>F</kbd></dt><dd>战术阵型 · 均衡 → 狂攻 → 铁壁</dd>
       <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
+      <dt><kbd>G</kbd></dt><dd>一键均升 · 强化当前最划算干员</dd>
       <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
       <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
     </dl>
@@ -1855,7 +1857,7 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
@@ -1865,6 +1867,7 @@ export default function App(): ReactElement {
       else if (key === 't' && !current.trialActive) current.cycleTargetPriority();
       else if (key === 'f') current.cycleFormation();
       else if (key === 'm') current.setSettings({ muted: !current.muted });
+      else if (key === 'g' && !current.trialActive) { if (current.upgradeCheapestUnit()) playSfx('level'); }
       else if (key === 'r') current.castUltimate();
     };
     window.addEventListener('keydown', onKey);

@@ -232,3 +232,22 @@ export function planAutoSocketGems(
   }
   return { gemInventory: nextInv, equippedGems: nextEquipped, changed };
 }
+
+export function getGemCollectionStats(gemInventory: GemInventory, equippedGems: EquippedGems) {
+  let totalGems = 0;
+  let highestTier = 0;
+  let equippedTierTotal = 0;
+  for (const [key, count] of Object.entries(gemInventory)) {
+    const parsed = parseGemKey(key);
+    if (!parsed || count <= 0) continue;
+    totalGems += count;
+    if (parsed.tier > highestTier) highestTier = parsed.tier;
+  }
+  for (const gem of Object.values(equippedGems)) {
+    if (!gem) continue;
+    totalGems += 1;
+    equippedTierTotal += gem.tier;
+    if (gem.tier > highestTier) highestTier = gem.tier;
+  }
+  return { totalGems, highestTier, equippedTierTotal };
+}
