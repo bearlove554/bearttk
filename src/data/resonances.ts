@@ -58,3 +58,28 @@ export function aggregateResonanceBonuses(activeResonances: readonly ResonanceDe
 export function resonanceBonuses(equippedWeapons?: EquippedWeapons, relicLevels?: RelicLevels) {
   return aggregateResonanceBonuses(getActiveResonances(equippedWeapons, relicLevels));
 }
+
+export interface NextResonanceGoal {
+  resonance: ResonanceDef;
+  needsWeapon: boolean;
+  needsRelic: boolean;
+}
+
+export function getNextResonanceGoal(
+  equippedWeapons: EquippedWeapons = {},
+  relicLevels: Partial<RelicLevels> = {},
+): NextResonanceGoal | null {
+  let fallback: NextResonanceGoal | null = null;
+  for (const resonance of RESONANCE_DEFS) {
+    const weapon = equippedWeapons[resonance.heroId];
+    const hasWeapon = Boolean(
+      weapon?.heroId === resonance.heroId && (weapon.rarity === 'epic' || weapon.rarity === 'legendary'),
+    );
+    const hasRelic = (relicLevels[resonance.relicId] ?? 0) >= 1;
+    if (hasWeapon && hasRelic) continue;
+    const goal: NextResonanceGoal = { resonance, needsWeapon: !hasWeapon, needsRelic: !hasRelic };
+    if (hasWeapon || hasRelic) return goal;
+    if (!fallback) fallback = goal;
+  }
+  return fallback;
+}

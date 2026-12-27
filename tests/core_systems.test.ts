@@ -45,7 +45,7 @@ import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/he
 import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
-import { aggregateResonanceBonuses, getActiveResonances, RESONANCE_DEFS } from '../src/data/resonances';
+import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
@@ -6991,5 +6991,25 @@ describe('Z112 next squad synergy unlock tracker', () => {
 
     const allLv25 = Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 25)]));
     assert.isNull(getNextSynergyGoal(allLv25));
+  });
+});
+
+describe('Z113 next weapon+relic resonance goal tracker', () => {
+  test('prioritizes 1-piece-away resonances over 2-piece-away ones and returns null when all 5 are active', () => {
+    const empty = getNextResonanceGoal({}, {});
+    assert.ok(empty);
+    assert.isTrue(empty!.needsWeapon && empty!.needsRelic);
+
+    const almost = getNextResonanceGoal({}, { tome: 1 });
+    assert.ok(almost);
+    assert.equal(almost!.resonance.relicId, 'tome');
+    assert.isTrue(almost!.needsWeapon);
+    assert.isFalse(almost!.needsRelic);
+
+    const allWeapons = Object.fromEntries(
+      RESONANCE_DEFS.map(r => [r.heroId, { ...rollWeapon({ heroId: r.heroId, minRarity: 'epic' }), rarity: 'epic' as const }]),
+    );
+    const allRelics = Object.fromEntries(RESONANCE_DEFS.map(r => [r.relicId, 1]));
+    assert.isNull(getNextResonanceGoal(allWeapons, allRelics));
   });
 });

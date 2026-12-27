@@ -7,7 +7,7 @@ import { formatGemBonus, formatGemLabel } from '@/data/gems';
 import { medalCritPercent } from '@/data/medals';
 import { getPrestigeBonuses } from '@/data/prestige';
 import { RELIC_DEFS } from '@/data/relics';
-import { RESONANCE_DEFS } from '@/data/resonances';
+import { getNextResonanceGoal, RESONANCE_DEFS } from '@/data/resonances';
 import { activeSpec, SPECIALIZATIONS } from '@/data/specializations';
 import { getNextSynergyGoal, SYNERGIES } from '@/data/synergies';
 import { chipSummary, TACTICAL_CHIPS } from '@/data/tacticalChips';
@@ -24,6 +24,7 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   const build = computeBuildBreakdown(state, now);
   const heroShares = computeHeroDpsShare(state, now);
   const nextSynergy = getNextSynergyGoal(state.units);
+  const nextResonance = getNextResonanceGoal(state.equippedWeapons, state.relicLevels);
   const sources = build.attackSources;
   const powerTier = evaluatePowerTier(dps);
   const tips = evaluateBuildTips({
@@ -148,6 +149,19 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
         还差 <b className="text-cyan-200">{nextSynergy.missingCount}/{nextSynergy.totalRequired}</b> 名干员{nextSynergy.synergy.minLevel > 1 ? `达到 Lv.${nextSynergy.synergy.minLevel}` : '解锁上阵'} · 激活后：{nextSynergy.synergy.description}
       </div>
     </div>}
+    {nextResonance && (() => {
+      const heroName = UNIT_DEFS.find(u => u.heroId === nextResonance.resonance.heroId)?.name ?? nextResonance.resonance.heroId;
+      const relicName = RELIC_DEFS.find(r => r.id === nextResonance.resonance.relicId)?.name ?? nextResonance.resonance.relicId;
+      const missing: string[] = [];
+      if (nextResonance.needsWeapon) missing.push(`${heroName}史诗+专属武器`);
+      if (nextResonance.needsRelic) missing.push(`遗物「${relicName}」`);
+      return <div className="mb-2.5 rounded-xl border border-violet-300/25 bg-violet-950/25 px-3 py-2 text-xs">
+        <div className="font-black text-violet-200">✨ 下一武器共鸣 · {nextResonance.resonance.name}</div>
+        <div className="mt-0.5 text-[11px] text-slate-300">
+          缺 <b className="text-amber-200">{missing.join(' + ')}</b> · 激活后：{nextResonance.resonance.description}
+        </div>
+      </div>;
+    })()}
     <details><summary>全队效果与技能冷却</summary>
       {effects.map(effect => <div key={effect}>{effect}</div>)}
       <div>含技能等级：{build.cooldowns.map(skill => `${skill.name} ${skill.seconds.toFixed(1)} 秒`).join(' · ')}</div>
