@@ -20,3 +20,22 @@ export function selectTargetZombie<T extends {
   }
   return preferred ?? front;
 }
+
+export interface TargetPriorityRecommendation {
+  id: TargetPriority;
+  reason: string;
+}
+
+export function recommendTargetPriority(context: {
+  isBossWave: boolean;
+  stageIndex: number;
+  endlessWave?: number;
+}): TargetPriorityRecommendation {
+  if (context.isBossWave) {
+    return { id: 'boss-elite', reason: '首领波优先集火首领与精英' };
+  }
+  if ((context.endlessWave ?? 0) === 0 && context.stageIndex >= 12) {
+    return { id: 'ranged-flyer', reason: '第四章极寒水坝飞尸密集，推荐防空点杀' };
+  }
+  return { id: 'front', reason: '常规尸潮优先清理贴脸前排' };
+}

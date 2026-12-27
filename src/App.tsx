@@ -7,7 +7,7 @@ import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonu
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
-import { TARGET_PRIORITIES } from '@/data/targeting';
+import { recommendTargetPriority, TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef, recommendFormation } from '@/data/formations';
 import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
 import { bossMomentumBonusPct } from '@/data/bossMomentum';
@@ -1066,8 +1066,16 @@ function AutoUpgradeSwitch({ state, compact = false }: { state: TowerGameState; 
 
 function TargetCommand({ state }: { state: TowerGameState }) {
   const mode = TARGET_PRIORITIES.find(item => item.id === state.targetPriority)!;
+  const wp = getStageWaveProgress(state.waveIndex, state.endlessWave);
+  const rec = recommendTargetPriority({
+    isBossWave: wp.isBossWave,
+    stageIndex: state.stageIndex,
+    endlessWave: state.endlessWave,
+  });
+  const recMode = TARGET_PRIORITIES.find(item => item.id === rec.id)!;
+  const hint = rec.id !== mode.id ? ` ｜ 💡 推荐切${recMode.pill}：${rec.reason}` : '';
   return <button type="button" className="defense-pill target-command" aria-keyshortcuts="T"
-    aria-label={`切换小队索敌 · ${mode.name}`} title={`${mode.name} · ${mode.description}（T）`}
+    aria-label={`切换小队索敌 · ${mode.name}`} title={`${mode.name} · ${mode.description}（T）${hint}`}
     onClick={state.cycleTargetPriority}>{mode.pill}</button>;
 }
 

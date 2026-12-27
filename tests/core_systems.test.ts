@@ -1,6 +1,6 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
-import { selectTargetZombie } from '../src/data/targeting';
+import { recommendTargetPriority, selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
@@ -7592,5 +7592,14 @@ describe('Z147 tactical formation situational recommender', () => {
     assert.equal(recommendFormation({ breachHp: 10, breachMaxHp: 20, isBossWave: true }).id, 'bastion');
     assert.equal(recommendFormation({ breachHp: 18, breachMaxHp: 20, isBossWave: true }).id, 'assault');
     assert.equal(recommendFormation({ breachHp: 18, breachMaxHp: 20, isBossWave: false }).id, 'balanced');
+  });
+});
+
+describe('Z148 squad targeting situational recommender', () => {
+  test('recommends boss-elite on boss waves, ranged-flyer in Chapter 4, and front otherwise', () => {
+    assert.equal(recommendTargetPriority({ isBossWave: true, stageIndex: 0 }).id, 'boss-elite');
+    assert.equal(recommendTargetPriority({ isBossWave: false, stageIndex: 13 }).id, 'ranged-flyer');
+    assert.equal(recommendTargetPriority({ isBossWave: false, stageIndex: 5 }).id, 'front');
+    assert.equal(recommendTargetPriority({ isBossWave: true, stageIndex: 13, endlessWave: 5 }).id, 'boss-elite');
   });
 });
