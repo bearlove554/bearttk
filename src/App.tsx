@@ -58,7 +58,7 @@ import {
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
-import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
+import { getNextWeaponCodexGoal, getWeaponCodex, weaponKey } from '@/data/weaponCodex';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
@@ -1658,6 +1658,16 @@ function WeaponCodex({ state, codex }: { state: TowerGameState; codex: ReturnTyp
         <h3 className="text-sm text-amber-100">⚔️ 专属武器图鉴 ({collected}/{total})</h3>
         <strong className="text-cyan-200">暴击率 +{critPercent}%</strong>
       </div>
+      {(() => {
+        const ng = getNextWeaponCodexGoal(codex);
+        return <p className="mt-1 text-[11px] font-bold text-amber-200/90">
+          {!ng
+            ? '🏆 全图鉴 20 件专属武器奖励已领完！'
+            : ng.ready
+              ? `🎁 ${ng.targetCount} 件档已达成，立即领取 +2% 暴击率与 💎${ng.gems}！`
+              : `🎯 距下一档 ${ng.targetCount} 件（+2% 暴击 · 💎${ng.gems}）还差 ${ng.missingCount} 件`}
+        </p>;
+      })()}
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/50" role="progressbar" aria-label="武器收集进度" aria-valuenow={collected} aria-valuemax={total}>
         <div className="h-full bg-gradient-to-r from-amber-600 to-amber-200" style={{ width: `${100 * collected / total}%` }} />
       </div>

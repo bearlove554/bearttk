@@ -27,3 +27,23 @@ export function getWeaponCodex(state: { discoveredWeaponKeys: readonly string[];
   });
   return { collected, total: WEAPON_CODEX_KEYS.length, tiers, critPercent: weaponCodexCritPercent(state.claimedWeaponCodexTiers) };
 }
+
+export interface NextWeaponCodexGoal {
+  targetCount: number;
+  gems: number;
+  shards: number;
+  missingCount: number;
+  ready: boolean;
+}
+
+export function getNextWeaponCodexGoal(codex: ReturnType<typeof getWeaponCodex>): NextWeaponCodexGoal | null {
+  const next = codex.tiers.find(tier => !tier.claimed);
+  if (!next) return null;
+  return {
+    targetCount: next.count,
+    gems: next.gems,
+    shards: next.shards,
+    missingCount: Math.max(0, next.count - codex.collected),
+    ready: next.claimable,
+  };
+}

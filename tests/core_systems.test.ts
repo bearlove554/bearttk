@@ -56,7 +56,7 @@ import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, syne
 import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
-import { getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
+import { getNextWeaponCodexGoal, getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
@@ -7384,5 +7384,28 @@ describe('Z135 collection mastery next-tier item gap tracker', () => {
 
     const allClaimed = getCollectionMastery({ ...newGame(), claimedMasteryTiers: [20, 40, 60, 80, 100] });
     assert.isNull(getNextMasteryGoal(allClaimed));
+  });
+});
+
+describe('Z136 weapon codex next-tier gap tracker', () => {
+  test('computes missing weapon discoveries for next unclaimed codex tier and returns null when complete', () => {
+    const start = getWeaponCodex({ discoveredWeaponKeys: ['laosi:rare', 'yanxiong:rare'], claimedWeaponCodexTiers: [] });
+    const g1 = getNextWeaponCodexGoal(start);
+    assert.ok(g1);
+    assert.equal(g1!.targetCount, 5);
+    assert.equal(g1!.missingCount, 3);
+    assert.isFalse(g1!.ready);
+
+    const ready = getWeaponCodex({
+      discoveredWeaponKeys: ['laosi:rare', 'laosi:epic', 'laosi:legendary', 'yanxiong:rare', 'yanxiong:epic'],
+      claimedWeaponCodexTiers: [],
+    });
+    const g2 = getNextWeaponCodexGoal(ready);
+    assert.ok(g2);
+    assert.equal(g2!.missingCount, 0);
+    assert.isTrue(g2!.ready);
+
+    const done = getWeaponCodex({ discoveredWeaponKeys: [], claimedWeaponCodexTiers: WEAPON_CODEX_TIERS.map(t => t.count) });
+    assert.isNull(getNextWeaponCodexGoal(done));
   });
 });
