@@ -279,6 +279,40 @@ export function getSkillSummary(levels: Record<SkillId, number>): TreeProgressSu
   const maxTotalLevels = ACTIVE_SKILLS.length * MAX_SKILL_LEVEL;
   return { totalLevels, maxTotalLevels, maxedCount, completionPct: Math.round((totalLevels / maxTotalLevels) * 100) };
 }
+
+export interface WallUpgradeSummary {
+  level: number;
+  maxLevel: number;
+  maxed: boolean;
+  progressPct: number;
+  affordableLevels: number;
+  totalAffordableCost: number;
+}
+
+export function getWallUpgradeSummary(wallLevel: number, gold: number): WallUpgradeSummary {
+  const level = Math.min(MAX_WALL_LEVEL, Math.max(1, Math.floor(wallLevel) || 1));
+  const maxed = level >= MAX_WALL_LEVEL;
+  let affordableLevels = 0;
+  let totalAffordableCost = 0;
+  let budget = Math.max(0, gold);
+  let cur = level;
+  while (cur < MAX_WALL_LEVEL) {
+    const cost = wallUpgradeCost(cur);
+    if (budget < cost) break;
+    budget -= cost;
+    totalAffordableCost += cost;
+    affordableLevels += 1;
+    cur += 1;
+  }
+  return {
+    level,
+    maxLevel: MAX_WALL_LEVEL,
+    maxed,
+    progressPct: Math.round((level / MAX_WALL_LEVEL) * 100),
+    affordableLevels,
+    totalAffordableCost,
+  };
+}
 export const maxBreach = (levels: TalentLevels, relics?: RelicLevels) =>
   20 + levels.wallArmor * 2 + (relics?.bowl ?? 0) * RELIC_STEP.wall;
 export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 25 : kills >= 20 ? 10 : 0;

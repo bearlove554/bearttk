@@ -32,6 +32,7 @@ import {
   TALENT_DEFS,
   getSkillSummary,
   getTalentSummary,
+  getWallUpgradeSummary,
   talentUpgradeCost,
   UNIT_DEFS,
   UNIT_TRAITS,
@@ -2534,13 +2535,23 @@ export default function App(): ReactElement {
                   </div>
                 </div>
               </div>
-              <UpgradeButton
-                disabled={inTrial || wallMaxed || state.gold < wallCost}
-                onClick={() => state.upgradeWall()}
-                className="purchase"
-              >
-                {wallMaxed ? '已满级' : `🪙 ${formatNum(wallCost)}`}
-              </UpgradeButton>
+              {(() => {
+                const ws = getWallUpgradeSummary(state.wallLevel, state.gold);
+                return <div className="flex shrink-0 items-center gap-1">
+                  <UpgradeButton
+                    disabled={inTrial || wallMaxed || state.gold < wallCost}
+                    onClick={() => state.upgradeWall()}
+                    className="purchase"
+                  >
+                    {wallMaxed ? '已满级' : `🪙 ${formatNum(wallCost)}`}
+                  </UpgradeButton>
+                  {!wallMaxed && ws.affordableLevels >= 2 && <button type="button" disabled={inTrial}
+                    className="defense-pill" title={`一口气连升 +${ws.affordableLevels} 级（共 🪙${formatNum(ws.totalAffordableCost)}）`}
+                    onClick={() => { if (state.upgradeWallMax() > 0) playSfx('wall'); }}>
+                    +{ws.affordableLevels}
+                  </button>}
+                </div>;
+              })()}
             </div>
 
             <FacilityPanel state={state} />

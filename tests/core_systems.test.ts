@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, getSkillSummary, getTalentSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, getSkillSummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -7215,5 +7215,22 @@ describe('Z123 7-day supply remaining haul summary', () => {
     assert.equal(done.remainingGold, 0);
     assert.equal(done.remainingGems, 0);
     assert.isTrue(done.completed);
+  });
+});
+
+describe('Z124 container tower wall upgrade summary', () => {
+  test('forecasts multi-level affordable wall upgrades and reports maxed progress cleanly', () => {
+    const poor = getWallUpgradeSummary(1, 0);
+    assert.equal(poor.affordableLevels, 0);
+    assert.isFalse(poor.maxed);
+
+    const rich = getWallUpgradeSummary(1, 100_000);
+    assert.isAtLeast(rich.affordableLevels, 3);
+    assert.isAbove(rich.totalAffordableCost, 0);
+
+    const maxed = getWallUpgradeSummary(MAX_WALL_LEVEL, 999_999);
+    assert.isTrue(maxed.maxed);
+    assert.equal(maxed.progressPct, 100);
+    assert.equal(maxed.affordableLevels, 0);
   });
 });
