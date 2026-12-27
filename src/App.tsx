@@ -42,6 +42,7 @@ import {
 } from '@/data/towerData';
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
+  remainingAchievementGems, sortAchievementsByPriority,
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
@@ -1748,9 +1749,11 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
           </div>
         </div>}
         {page === '永久成就' && <>
-          <p className="my-3 text-center text-xs text-slate-300">每项永久提升 3% 攻击 · 已领 {state.claimedAchievements.length}/{achievements.length}</p>
+          <p className="my-3 text-center text-xs text-slate-300">
+            每项 +3% 攻击（当前 <b className="text-amber-200">+{bonus}%</b>）· 已领 {state.claimedAchievements.length}/{achievements.length} · 剩余 <b className="text-cyan-200">💎{remainingAchievementGems(state.claimedAchievements)}</b>
+          </p>
           <div className="space-y-2 overflow-y-auto overscroll-contain">
-            {achievements.map(({ def, progress, claimed, ready }) => {
+            {sortAchievementsByPriority(achievements).map(({ def, progress, claimed, ready }) => {
               const offset = def.metric === 'highestStageIndex' ? 1 : 0;
               const unlocked = claimed || ready;
               const badge = unlocked ? def.badge.unlocked : def.badge.locked;

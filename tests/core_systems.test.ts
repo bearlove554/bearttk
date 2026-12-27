@@ -36,7 +36,7 @@ import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilestone } from '../src/data/endlessMilestones';
-import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
+import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
@@ -6867,5 +6867,22 @@ describe('Z105 unified codex overview summary', () => {
     assert.equal(mid.mobs.done, 3);
     assert.equal(mid.totalCollected, 8);
     assert.equal(mid.percent, Math.round((8 / mid.totalEntries) * 100));
+  });
+});
+
+describe('Z106 priority achievement sorting and remaining gem tracker', () => {
+  test('places ready achievements first, then in-progress by completion ratio, then claimed at bottom', () => {
+    const [a, b, c, d] = ACHIEVEMENT_DEFS;
+    const sorted = sortAchievementsByPriority([
+      { def: a, progress: a.target, claimed: true, ready: false },
+      { def: b, progress: Math.floor(b.target * 0.2), claimed: false, ready: false },
+      { def: c, progress: Math.floor(c.target * 0.8), claimed: false, ready: false },
+      { def: d, progress: d.target, claimed: false, ready: true },
+    ]);
+    assert.deepEqual(sorted.map(x => x.def.id), [d.id, c.id, b.id, a.id]);
+
+    const totalAll = remainingAchievementGems([]);
+    assert.equal(remainingAchievementGems([a.id]), totalAll - a.gems);
+    assert.equal(remainingAchievementGems(ACHIEVEMENT_DEFS.map(x => x.id)), 0);
   });
 });

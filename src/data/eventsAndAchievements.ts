@@ -88,3 +88,26 @@ export function achievementProgress(state: Progress, def: AchievementDef): numbe
 export function achievementMultiplier(claimedAchievements: string[]): number {
   return 1 + claimedAchievements.length * 0.03;
 }
+
+export function sortAchievementsByPriority<T extends { def: AchievementDef; progress: number; claimed: boolean; ready: boolean }>(
+  items: readonly T[],
+): T[] {
+  const rank = (item: T) => (item.ready ? 0 : item.claimed ? 2 : 1);
+  return [...items].sort((a, b) => {
+    const r = rank(a) - rank(b);
+    if (r !== 0) return r;
+    if (rank(a) === 1) {
+      const ratioA = a.def.target > 0 ? a.progress / a.def.target : 0;
+      const ratioB = b.def.target > 0 ? b.progress / b.def.target : 0;
+      if (ratioB !== ratioA) return ratioB - ratioA;
+    }
+    return 0;
+  });
+}
+
+export function remainingAchievementGems(claimedAchievements: readonly string[]): number {
+  return ACHIEVEMENT_DEFS.reduce(
+    (sum, def) => (claimedAchievements.includes(def.id) ? sum : sum + def.gems),
+    0,
+  );
+}
