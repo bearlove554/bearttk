@@ -7741,3 +7741,19 @@ describe('Z157 claimAllAchievements one-tap collector', () => {
     assert.equal(getState().claimAllAchievements(), 0);
   });
 });
+
+describe('Z158 claimAllDailyBounties one-tap collector', () => {
+  test('claims all completed daily bounties and automatically unlocks + claims the bounty chest', () => {
+    setState({
+      ...freshBounties(),
+      dailyBountyProgress: { kills: 120, casts: 4, upgrades: 6, drops: 1 },
+      gems: 0,
+      relicShards: 0,
+    });
+    const claimed = getState().claimAllDailyBounties();
+    assert.equal(claimed, 5);
+    assert.equal(getState().gems, 34);
+    assert.equal(getState().relicShards, 1);
+    assert.equal(getState().claimAllDailyBounties(), 0);
+  });
+});

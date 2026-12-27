@@ -102,6 +102,7 @@ export interface TowerGameState extends Progress {
   claimBounty: (id: BountyId) => boolean;
   claimBountyChest: () => boolean;
   claimBossBounty: () => boolean;
+  claimAllDailyBounties: () => number;
   claimEndlessMilestone: (wave: number) => boolean;
   claimPassTier: (tier: number) => boolean;
   claimAllPassTiers: () => boolean;
@@ -1013,6 +1014,15 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       relicShards: state.relicShards + BOUNTY_CHEST.relicShards,
     });
     return true;
+  },
+  claimAllDailyBounties: () => {
+    let claimed = 0;
+    for (const def of BOUNTIES) {
+      if (get().claimBounty(def.id)) claimed += 1;
+    }
+    if (get().claimBountyChest()) claimed += 1;
+    if (get().claimBossBounty()) claimed += 1;
+    return claimed;
   },
 
   claimPassTier: tier => Number.isInteger(tier) && claimPassRewards(get(), set, tier),

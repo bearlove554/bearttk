@@ -1566,13 +1566,21 @@ function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<
 function DailyBounties({ state }: { state: TowerGameState }) {
   const chestReady = canClaimBountyChest(state);
   const bountySummary = getDailyBountySummary(state);
+  const anyBountyReady =
+    chestReady ||
+    BOUNTIES.some(def => canClaimBounty(state, def.id)) ||
+    canClaimBossBounty(state, localDateKey());
   return <div className="space-y-2 overflow-y-auto overscroll-contain pt-3">
-    <p className="text-center text-xs text-slate-300">
-      每日 0 点重置 · 已领 <b className="text-amber-200">{bountySummary.claimedCount}/{bountySummary.totalCount}</b>
-      {bountySummary.remainingGems > 0
-        ? <> · 余奖 <b className="text-cyan-200">💎{bountySummary.remainingGems}</b>{bountySummary.remainingShards > 0 && <b className="text-amber-200"> ◆{bountySummary.remainingShards}</b>}</>
-        : ' · 🏆 今日悬赏已全部领完！'}
-    </p>
+    <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
+      <span>
+        每日 0 点重置 · 已领 <b className="text-amber-200">{bountySummary.claimedCount}/{bountySummary.totalCount}</b>
+        {bountySummary.remainingGems > 0
+          ? <> · 余奖 <b className="text-cyan-200">💎{bountySummary.remainingGems}</b>{bountySummary.remainingShards > 0 && <b className="text-amber-200"> ◆{bountySummary.remainingShards}</b>}</>
+          : ' · 🏆 今日悬赏已全部领完！'}
+      </span>
+      {anyBountyReady && <button type="button" className="defense-pill"
+        onClick={() => { if (state.claimAllDailyBounties() > 0) playSfx('coin'); }}>⚡ 领全悬赏</button>}
+    </div>
     {BOUNTIES.map(def => {
       const progress = state.dailyBountyProgress[def.id];
       const claimed = state.claimedBounties.includes(def.id);
