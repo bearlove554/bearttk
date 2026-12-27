@@ -31,7 +31,7 @@ import { SupplyDrop } from './SupplyDrop';
 import { RooftopBanter } from './RooftopBanter';
 import { BossMeteor } from './BossMeteor';
 import { drawDrone, drawGrid, drawTurret } from './facilityVisuals';
-import { getProjectileVisualTier, getWallVisualTier, PROJECTILE_COLORS, SKILL_CALLOUTS } from './combatVisuals';
+import { formatCompactDamage, getProjectileVisualTier, getWallVisualTier, PROJECTILE_COLORS, SKILL_CALLOUTS } from './combatVisuals';
 
 export { getProjectileVisualTier, SKILL_CALLOUTS } from './combatVisuals';
 
@@ -1167,6 +1167,9 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private setBossPhase(boss: Boss, phase: Boss['phase'], duration = 0, text = '', color = '#ffda79'): void {
+    if (phase === 'weakened' || phase === 'shattered') {
+      useTowerStore.setState(state => ({ bossBreaks: state.bossBreaks + 1 }));
+    }
     boss.phase = phase;
     boss.phaseMs = duration;
     boss.telegraph ??= this.add.text(0, 0, '', {
@@ -1246,14 +1249,15 @@ export class ZombieTowerScene extends Phaser.Scene {
     this.setBossPhase(boss, 'idle');
     this.playSkillFx('missile', x, y, 124);
     if (shattered) {
-      useTowerStore.setState({ gold: state.gold + gold, ultimateEnergy: clampUltimateEnergy(state.ultimateEnergy + energy) });
+      useTowerStore.setState({ gold: state.gold + gold, ultimateEnergy: clampUltimateEnergy(state.ultimateEnergy + energy),
+        meteorsIntercepted: state.meteorsIntercepted + 1 });
       this.spawnPopup(x, y, `击碎！🪙 +${gold}  ⚡ +${energy}`, '#ffdf75', 16);
       playSfx('coin');
     } else if (state.wallAegisUntil > state.getCombatTime()) {
       this.spawnPopup(x, y, '🛡️ 陨石抵挡', '#7dfaff', 16);
     } else {
       state.damageBreach(breachDamage);
-      this.spawnPopup(x, y, `🔥 陨石命中 -${breachDamage}`, '#ff815f', 16);
+      this.spawnPopup(x, y, state.damageNumberMode === 'off' ? '🔥 陨石命中' : `🔥 陨石命中 -${breachDamage}`, '#ff815f', 16);
       this.impact(0.004);
     }
   }
@@ -1431,7 +1435,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     if (!state.facilityLevels.sentryTurret && !this.roofHeroes.some(actor => actor.fireTimer <= 0)) return;
     const now = state.getCombatTime();
     const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, now,
-      state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
+      state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs, state.claimedMedals);
 
     if (state.facilityLevels.sentryTurret) this.fireTurret(primaryTarget, roofY, dt, state.facilityLevels.sentryTurret, stats);
     const golden = state.activeBuffs.some(buff => buff.id === 'laosi' && buff.expiresAt > now);
@@ -1784,7 +1788,7 @@ export class ZombieTowerScene extends Phaser.Scene {
         this.removeZombie(z);
         state.damageBreach(loss);
         this.impact(z.isBoss ? 0.005 : 0.002);
-        this.spawnPopup(WALL_RIGHT + 12, roofY, `⚠️ 突破防线 -${loss}`, '#fb7185', 13);
+        this.spawnPopup(WALL_RIGHT + 12, roofY, state.damageNumberMode === 'off' ? '⚠️ 突破防线' : `⚠️ 突破防线 -${loss}`, '#fb7185', 13);
         if (useTowerStore.getState().gameOver) break;
         continue;
       }
@@ -1877,6 +1881,7 @@ export class ZombieTowerScene extends Phaser.Scene {
         damage = hit.damage;
         boss.shieldHp = hit.shieldHp;
         if (!boss.shieldHp) {
+          if (effect === 'normal') effect = 'slayer';
           this.setBossPhase(boss, 'shattered', 1500, '💥 破盾虚弱！', '#8cfcff');
           this.playSkillFx('frost', boss.x, boss.y, 184);
         }
@@ -2175,7 +2180,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     const damage = Math.round(state.getTotalDps() * skillMultiplier(skillId, state.skillLevels[skillId]));
     const { missile, lightning, barrage } = getSkillRuneModifiers(state.skillLevels, state.heroBuffLevels);
     const { knockback, critChance, critDamage } = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, state.getCombatTime(),
-      state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
+      state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs, state.claimedMedals);
     playSfx(skillId);
 
     if (skillId === 'missile') {
@@ -2405,6 +2410,8 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private showDamage(target: Zombie, damage: number, effect: HitEffect, critical: boolean): void {
+    const mode = useTowerStore.getState().damageNumberMode;
+    if (mode === 'off' || (mode === 'crit-only' && !critical && effect === 'normal')) return;
     const heavy = effect === 'execute' || effect === 'slayer';
     const chilled = Math.max(target.slowUntil, target.chillUntil) > this.statusTime;
     const color = heavy ? '#ff4261' : effect === 'zap' ? '#419aff' : critical ? (chilled ? '#79faff' : '#ffc337') : '#fff5df';
@@ -2414,7 +2421,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     const left = this.damageLane(target.x, top, width, POPUP_PRIORITY[kind]);
     if (left === undefined) return;
     const prefix = critical ? '⚡暴击 ' : effect === 'execute' ? '处决 ' : effect === 'zap' ? 'ϟ ' : '';
-    this.spawnPopup(left, top, `${prefix}${formatNum(damage)}`,
+    this.spawnPopup(left, top, `${prefix}${formatCompactDamage(damage)}`,
       color, critical ? 16 : heavy ? 14 : effect === 'zap' ? 13 : 12, kind, critical);
   }
 

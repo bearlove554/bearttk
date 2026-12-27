@@ -45,7 +45,7 @@ import {
   FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
   MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponLabel, weaponPowerDelta, weaponPowerScore, type Weapon,
 } from '@/data/weapons';
-import { exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
+import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers } from '@/data/blackMarket';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
@@ -760,6 +760,12 @@ function Settings({ state }: { state: TowerGameState }) {
             className="rounded-md py-2 font-black text-slate-400 aria-pressed:bg-amber-200 aria-pressed:text-amber-950"
             onClick={() => state.setSettings({ graphicsQuality })}>{graphicsQuality === 'smooth' ? '流畅省电' : '华丽全开'}</button>)}
         </div>
+        <h3 className="mt-4 mb-2 font-bold">💥 伤害跳字</h3>
+        <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-1 rounded-full bg-black/35 p-1" role="group" aria-label="伤害跳字">
+          {DAMAGE_NUMBER_MODES.map(([damageNumberMode, label]) => <button type="button" key={damageNumberMode}
+            aria-pressed={state.damageNumberMode === damageNumberMode} onClick={() => state.setSettings({ damageNumberMode })}
+            className="rounded-full py-2 text-xs font-bold text-slate-300 aria-pressed:bg-amber-200 aria-pressed:text-amber-950">{label}</button>)}
+        </div>
         <h3 className="mt-5 mb-2 border-t border-white/10 pt-4 font-bold">本机存档</h3>
         <div className="grid grid-cols-2 gap-2 text-teal-100">
           <button className={button} onClick={copySave}>导出存档 JSON</button>
@@ -1458,7 +1464,7 @@ export default function App(): ReactElement {
   const aegisLeft = inTrial ? 0 : Math.max(0, state.wallAegisUntil - combatNow);
   const advisor = inTrial ? null : notice?.event === 'aegis' ? broadcasts.aegis : toast ?? (notice && broadcasts[notice.event]);
   const totalDps = state.getTotalDps();
-  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, combatNow, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
+  const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, combatNow, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs, state.claimedMedals);
   const wallMaxed = state.wallLevel >= MAX_WALL_LEVEL;
   const wallCost = wallUpgradeCost(state.wallLevel);
   const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > combatNow && buff.heroId);

@@ -1,4 +1,5 @@
 import { achievementMultiplier } from '@/data/eventsAndAchievements';
+import { medalCritPercent, type MedalId } from '@/data/medals';
 import type { DailyMutator } from '@/data/mutators';
 import { RELIC_STEP, type RelicLevels } from '@/data/relics';
 import { resonanceBonuses } from '@/data/resonances';
@@ -254,7 +255,7 @@ export const masteryAttackPercent = (claimed: readonly number[]) => claimed.leng
 export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt: number; runes?: BuffRuneEffects }[] = [],
   claimedAchievements: string[] = [], now = Date.now(), relics?: RelicLevels, chips: ChipId[] = [], units?: SynergyUnits,
   equippedWeapons?: EquippedWeapons, mutator: DailyMutator | null = null, claimedMasteryTiers: readonly number[] = [],
-  prestigeMedals = 0, heroSpecs?: HeroSpecs) {
+  prestigeMedals = 0, heroSpecs?: HeroSpecs, claimedMedals: readonly MedalId[] = []) {
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const modifiers = mutator?.modifiers;
@@ -284,7 +285,7 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
     knockback: (1 + levels.knockback * 0.12) * (yanxiong ? 2 : 1) * (1 + synergy.knockback),
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
       + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0) + (laosi?.runes?.critBonus ?? 0),
-    critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0),
+    critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0) + medalCritPercent(claimedMedals) / 100,
   };
 }
 

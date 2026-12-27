@@ -17,6 +17,7 @@ import { getClaimablePassTiers, MAX_PASS_XP, PASS_XP } from '@/data/battlePass';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
 import { AMMO_OVERCLOCK, computeGoldenRaiderGold, type FieldEventId } from '@/data/fieldEvents';
 import { getUnlockedTitles } from '@/data/careerProfile';
+import { CHALLENGE_MEDALS, type MedalId } from '@/data/medals';
 import { isThemeUnlocked } from '@/data/themes';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
@@ -159,7 +160,7 @@ export interface TowerGameState extends Progress {
   registerEngine: (engine: TowerGameState['engine']) => void;
   setThemeId: (id: Progress['themeId']) => boolean;
   equipTitle: (id: Progress['equippedTitleId']) => boolean;
-  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
+  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'damageNumberMode' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
   restoreProgress: (progress: Progress) => boolean;
   addUnitDamage: (damage: Record<string, number>) => void;
   resetDamageLog: () => void;
@@ -172,6 +173,7 @@ export interface TowerGameState extends Progress {
   claimQuest: () => void;
   claimSupply: () => boolean;
   claimAchievement: (id: string) => boolean;
+  claimMedal: (id: MedalId) => boolean;
   claimMasteryTier: (percent: number) => boolean;
   addGoldAndKill: (gold: number | 'golden-raider', countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean,
     attack?: Pick<ReturnType<typeof unitAttack>, 'killEnergy' | 'critKillGold'>, critical?: boolean) => number;
@@ -212,7 +214,7 @@ const withoutOverclock = (buffs: ActiveBuffBanner[]) => buffs.filter(buff => buf
 
 function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null, now = Date.now()) {
   const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, now, state.relicLevels,
-    state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
+    state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs, state.claimedMedals);
   let total = 0;
   for (const def of UNIT_DEFS) {
     const unit = state.units[def.id];
@@ -876,6 +878,14 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  claimMedal: (id) => {
+    const state = get();
+    const medal = CHALLENGE_MEDALS.find(item => item.id === id);
+    if (!medal || state.offline || state.claimedMedals.includes(id) || state[medal.counter] < medal.target) return false;
+    set({ gems: state.gems + medal.gems, claimedMedals: [...state.claimedMedals, id] });
+    return true;
+  },
+
   claimMasteryTier: (percent) => {
     const state = get();
     const tier = getCollectionMastery(state).tiers.find(item => item.percent === percent);
@@ -969,6 +979,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       ...(raider && { gems: state.gems + 2 }),
       ...(countKill && { comboCount, comboExpiresAt: now + comboWindow, maxComboRecord: Math.max(state.maxComboRecord, comboCount) }),
       ...(boss && {
+        flawlessBossClears: state.flawlessBossClears + Number(!state.endlessWave && state.breachHp === state.breachMaxHp),
         relicShards: state.relicShards + 1,
         bossDefeatCounts: { ...state.bossDefeatCounts, [boss.id]: state.bossDefeatCounts[boss.id] + 1 },
       }),
@@ -1006,6 +1017,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       gems: state.gems + (milestone && endlessWave > bestEndlessWave ? 10 : 0),
     } : {
       stageIndex, highestStageIndex: Math.max(state.highestStageIndex, stageIndex),
+      speed3Clears: state.speed3Clears + Number(state.gameSpeed === 3),
       endlessUnlocked: state.endlessUnlocked || state.stageIndex === FINAL_STAGE,
       gold: state.gold + rewardGold(state, 260 * (state.stageIndex + 1)),
       gems: state.gems + 10,
@@ -1349,6 +1361,9 @@ useTowerStore.subscribe((state, prev) => {
     return;
   }
   if (state.themeId !== prev.themeId || state.equippedTitleId !== prev.equippedTitleId ||
+      state.damageNumberMode !== prev.damageNumberMode || state.claimedMedals !== prev.claimedMedals ||
+      state.bossBreaks !== prev.bossBreaks || state.meteorsIntercepted !== prev.meteorsIntercepted ||
+      state.flawlessBossClears !== prev.flawlessBossClears || state.speed3Clears !== prev.speed3Clears ||
       state.graphicsQuality !== prev.graphicsQuality || state.muted !== prev.muted || state.volume !== prev.volume ||
       state.skipTitleSplash !== prev.skipTitleSplash || state.seenStoryIds !== prev.seenStoryIds || state.dailyBountyDate !== prev.dailyBountyDate ||
       state.dailyBountyProgress.casts !== prev.dailyBountyProgress.casts ||

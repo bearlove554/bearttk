@@ -9,6 +9,7 @@ import { TRIAL_MILESTONES } from '@/data/dpsTrial';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
 import { LOADOUT_SLOTS, type BuildLoadout } from '@/data/loadouts';
+import { CHALLENGE_MEDALS, type MedalId } from '@/data/medals';
 import { FINAL_STAGE } from '@/data/stages';
 import { AEGIS_KILLS, validSpec, type HeroSpecs } from '@/data/specializations';
 import { STORY_COMICS, storyUnlocked, type StoryId } from '@/data/storyComics';
@@ -24,6 +25,8 @@ import {
 } from '@/data/towerData';
 
 export const SAVE_KEY = 'zombie-tower-save-v1';
+export const DAMAGE_NUMBER_MODES = [['full', '全部显示'], ['crit-only', '仅暴击与特效'], ['off', '关闭']] as const;
+export type DamageNumberMode = typeof DAMAGE_NUMBER_MODES[number][0];
 
 export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   gold: number;
@@ -61,6 +64,11 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   claimedBestiaryIds: MobId[];
   totalKills: number;
   bossKills: number;
+  flawlessBossClears: number;
+  meteorsIntercepted: number;
+  bossBreaks: number;
+  speed3Clears: number;
+  claimedMedals: MedalId[];
   eliteKills: number;
   fieldEventsTriggered: number;
   maxComboRecord: number;
@@ -81,6 +89,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   autoUpgradeEnabled: boolean;
   gameSpeed: 1 | 2 | 3;
   graphicsQuality: 'smooth' | 'high';
+  damageNumberMode: DamageNumberMode;
   themeId: ThemeId;
   equippedTitleId: CommanderTitleId;
   muted: boolean;
@@ -223,6 +232,8 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
   const records = {
     highestStageIndex, bestEndlessWave, bestTrialDamage: integer(saved.bestTrialDamage, 0),
     totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
+    flawlessBossClears: integer(saved.flawlessBossClears, 0), meteorsIntercepted: integer(saved.meteorsIntercepted, 0),
+    bossBreaks: integer(saved.bossBreaks, 0), speed3Clears: integer(saved.speed3Clears, 0),
     maxComboRecord: integer(saved.maxComboRecord, 0), prestigeCount: integer(saved.prestigeCount, 0),
   };
   const questTarget = integer(saved.questTarget, 25, 1);
@@ -244,6 +255,8 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     claimedMarketIds: saved.dailyMarketDate === marketDate && Array.isArray(saved.claimedMarketIds)
       ? getDailyMarketOffers(marketDate).map(offer => offer.id).filter(id => saved.claimedMarketIds!.includes(id)) : [],
     ...records,
+    claimedMedals: CHALLENGE_MEDALS.filter(({ id, counter, target }) => records[counter] >= target &&
+      Array.isArray(saved.claimedMedals) && saved.claimedMedals.includes(id)).map(medal => medal.id),
     themeId: typeof saved.themeId === 'string' && isThemeUnlocked(saved.themeId, records) ? saved.themeId : defaultCosmetics.themeId,
     equippedTitleId: getUnlockedTitles(records).find(title => title.id === saved.equippedTitleId)?.id ?? defaultCosmetics.equippedTitleId,
     skipTitleSplash: saved.skipTitleSplash === true,
@@ -273,6 +286,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     autoCast: typeof saved.autoCast === 'boolean' ? saved.autoCast : true,
     gameSpeed: saved.gameSpeed === 2 || saved.gameSpeed === 3 ? saved.gameSpeed : 1,
     graphicsQuality: saved.graphicsQuality === 'smooth' ? 'smooth' : 'high',
+    damageNumberMode: DAMAGE_NUMBER_MODES.find(([mode]) => mode === saved.damageNumberMode)?.[0] ?? 'full',
     muted: saved.muted === true,
     volume: typeof saved.volume === 'number' && saved.volume >= 0 && saved.volume <= 1 ? saved.volume : 1,
     bgmEnabled: typeof saved.bgmEnabled === 'boolean' ? saved.bgmEnabled : defaultMusic.bgmEnabled,
@@ -295,6 +309,9 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
   return JSON.stringify({
     heroSpecs: state.heroSpecs, buildLoadouts: state.buildLoadouts, aegisKills: state.aegisKills,
     eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
+    damageNumberMode: state.damageNumberMode, claimedMedals: state.claimedMedals,
+    flawlessBossClears: state.flawlessBossClears, meteorsIntercepted: state.meteorsIntercepted,
+    bossBreaks: state.bossBreaks, speed3Clears: state.speed3Clears,
     fieldEventsTriggered: state.fieldEventsTriggered,
     runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
     ultimateEnergy: state.trialCampaign?.ultimateEnergy ?? state.ultimateEnergy,
@@ -336,6 +353,7 @@ export function importGame(json: string): Progress | null {
     const daily = freshBounties();
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
+      damageNumberMode: 'full', claimedMedals: [], flawlessBossClears: 0, meteorsIntercepted: 0, bossBreaks: 0, speed3Clears: 0,
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {}, buildLoadouts: normalizeLoadouts(),

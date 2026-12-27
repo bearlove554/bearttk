@@ -1,5 +1,12 @@
 import { comboBonus, type BuffId, type HeroId, type SkillId } from '@/data/towerData';
 
+export function formatCompactDamage(value: number): string {
+  const damage = Math.round(value);
+  if (damage < 10_000) return String(damage);
+  if (damage < 100_000_000) return `${Math.round(damage / 1_000) / 10}万`;
+  return `${(Math.round(damage / 1_000_000) / 100).toFixed(2)}亿`;
+}
+
 export function getComboVisualTier(comboCount: number): 0 | 1 | 2 | 3 {
   const bonus = comboBonus(comboCount);
   return bonus === 50 ? 3 : bonus === 25 ? 2 : bonus === 10 ? 1 : 0;

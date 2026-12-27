@@ -18,6 +18,7 @@ import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStat
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
+import { CHALLENGE_MEDALS } from '../src/data/medals';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
@@ -41,7 +42,7 @@ import {
 } from '../src/data/towerData';
 import { calculateOfflineEarnings, exportGame, importGame, loadGame, newGame, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
-import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
+import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
 import { computePendingPrestigeMedals, getPrestigeBonuses } from '../src/data/prestige';
@@ -68,6 +69,137 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z34 compact damage and challenge medals', () => {
+  test('damage uses integer, 万 and 亿 precision with half-up rounding at the unit boundaries', () => {
+    assert.deepEqual([0, 850, 9420, 9999, 10000, 10499, 10500, 12000, 100000, 254000].map(formatCompactDamage),
+      ['0', '850', '9420', '9999', '1万', '1万', '1.1万', '1.2万', '10万', '25.4万']);
+    assert.deepEqual([99_999_999, 100_000_000, 100_500_000, 125_000_000, 125_500_000].map(formatCompactDamage),
+      ['10000万', '1.00亿', '1.01亿', '1.25亿', '1.26亿']);
+  });
+
+  test('settings immediately filter only damage, before lane allocation, and persist each switch', () => {
+    const scene = new ZombieTowerScene();
+    const spawnPopup = vi.fn();
+    const damageLane = vi.fn(() => 100);
+    Object.assign(scene, { spawnPopup, damageLane, zombies: [{ x: 100, y: 250, slowUntil: 0, chillUntil: 0 }] });
+    const target = scene['zombies'][0];
+    for (const damageNumberMode of ['full', 'crit-only', 'off', 'full'] as const) {
+      getState().setSettings({ damageNumberMode });
+      getState().save();
+      assert.equal(loadGame().damageNumberMode, damageNumberMode);
+      spawnPopup.mockClear();
+      damageLane.mockClear();
+      for (const effect of ['normal', 'zap', 'execute', 'slayer'] as const) scene['showDamage'](target, 12000, effect, false);
+      scene['showDamage'](target, 125_000_000, 'normal', true);
+      const special = ['ϟ 1.2万', '处决 1.2万', '1.2万', '⚡暴击 1.25亿'];
+      const expected = damageNumberMode === 'full' ? ['1.2万', ...special] : damageNumberMode === 'crit-only' ? special : [];
+      assert.deepEqual(spawnPopup.mock.calls.map(call => call[2]), expected);
+      assert.lengthOf(damageLane.mock.calls, expected.length);
+    }
+  });
+
+  test('legacy local and imported saves default to full numbers and no challenge progress', () => {
+    const legacy = JSON.parse(exportGame({ ...newGame(), gems: 91 }));
+    delete legacy.damageNumberMode;
+    delete legacy.claimedMedals;
+    for (const medal of CHALLENGE_MEDALS) delete legacy[medal.counter];
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const progress of [loadGame(), importGame(json)!]) {
+      assert.equal(progress.gems, 91);
+      assert.equal(progress.damageNumberMode, 'full');
+      assert.isEmpty(progress.claimedMedals);
+      assert.deepEqual(CHALLENGE_MEDALS.map(medal => progress[medal.counter]), [0, 0, 0, 0]);
+    }
+    assert.isNull(importGame(JSON.stringify({ ...legacy, damageNumberMode: 'unknown' })));
+    assert.isNull(importGame(JSON.stringify({ ...legacy, bossBreaks: -1 })));
+    assert.isNull(importGame(JSON.stringify({ ...legacy, claimedMedals: ['meteor-ace'] })));
+  });
+
+  test('checks wall HP at the boss kill, not after stage repair, and speed only at regular clears', () => {
+    const { addGoldAndKill, advanceStage, breachMaxHp, setGameSpeed } = getState();
+    addGoldAndKill(1);
+    addGoldAndKill(1, false, true);
+    setState({ breachHp: breachMaxHp - 1 });
+    addGoldAndKill(1, true, true);
+    advanceStage();
+    assert.equal(getState().flawlessBossClears, 0);
+    assert.equal(getState().speed3Clears, 0);
+    setState({ chipOptions: [] });
+    addGoldAndKill(1, true, true);
+    assert.equal(getState().flawlessBossClears, 1);
+    setGameSpeed(3);
+    advanceStage();
+    setState({ endlessWave: 5, chipOptions: [] });
+    advanceStage();
+    assert.equal(getState().speed3Clears, 1);
+  });
+
+  test('only actual midair shatters, charge interruptions and shield breaks count, even with damage off', () => {
+    vi.stubGlobal('document', { hidden: false, querySelector: () => null });
+    setState({ seenStoryIds: ['ch1'], damageNumberMode: 'off' });
+    const scene = new ZombieTowerScene();
+    const spawnPopup = vi.fn();
+    const boss = {
+      kind: 'boss', isBoss: true, alive: true, hp: 10000, maxHp: 10000, x: 200, y: 300,
+      telegraph: { setText: vi.fn().mockReturnThis(), setColor: vi.fn().mockReturnThis(), setVisible: vi.fn() },
+      ability: BOSS_ABILITIES[2], phase: 'meteor', shieldHp: 0,
+    };
+    Object.assign(scene, { boss, zombies: [boss], spawnPopup, syncBossHud: vi.fn(), playSkillFx: vi.fn(), impact: vi.fn() });
+    for (const shattered of [false, true, true, true]) {
+      Object.assign(boss, { meteor: { x: 100, y: 200, destroy: vi.fn() } });
+      scene['resolveMeteor'](shattered);
+      scene['resolveMeteor'](true);
+    }
+    assert.equal(getState().meteorsIntercepted, 3);
+    assert.equal(spawnPopup.mock.calls[0][2], '🔥 陨石命中');
+    assert.include(spawnPopup.mock.calls[1][2], '🪙 +25');
+    for (let charge = 0; charge < 2; charge++) {
+      Object.assign(boss, { ability: BOSS_ABILITIES[0], phase: 'charging' });
+      scene['interruptCharge']();
+      scene['interruptCharge']();
+    }
+    assert.equal(getState().bossBreaks, 2);
+    Object.assign(boss, { ability: BOSS_ABILITIES[3], phase: 'shielded', shieldHp: 100 });
+    scene['hitZombie'](scene['zombies'][0], 'rifleman', 50, 0);
+    assert.equal(getState().bossBreaks, 2);
+    scene['hitZombie'](scene['zombies'][0], 'rifleman', 50, 0);
+    scene['hitZombie'](scene['zombies'][0], 'rifleman', 50, 0);
+    assert.equal(getState().bossBreaks, 3);
+    assert.equal(loadGame().bossBreaks, 3);
+    assert.equal(loadGame().meteorsIntercepted, 3);
+  });
+
+  test('each medal pays once and adds four crit damage points across saves and redeployment', () => {
+    const { gems, claimMedal, setSettings } = getState();
+    setSettings({ damageNumberMode: 'crit-only' });
+    setState({ stageIndex: 7, highestStageIndex: 7, flawlessBossClears: 0, meteorsIntercepted: 2, bossBreaks: 2 });
+    for (const { id } of CHALLENGE_MEDALS) assert.isFalse(claimMedal(id));
+    setState({ flawlessBossClears: 1, meteorsIntercepted: 4, bossBreaks: 3, speed3Clears: 1 });
+    assert.equal(computeBuildBreakdown(getState()).critDamage, 2);
+    for (const [index, { id }] of CHALLENGE_MEDALS.entries()) {
+      const before = getState().gems;
+      assert.isTrue(claimMedal(id));
+      assert.isFalse(claimMedal(id));
+      assert.equal(getState().gems - before, id === 'speed-demon' ? 10 : 15);
+      const state = getState();
+      const stats = combatStats(state.talentLevels, [], [], Date.now(), state.relicLevels, [], state.units,
+        state.equippedWeapons, null, [], 0, state.heroSpecs, state.claimedMedals);
+      assert.closeTo(stats.critDamage, 2 + (index + 1) * 0.04, 1e-10);
+      assert.equal(computeBuildBreakdown(state).critDamage, stats.critDamage);
+    }
+    assert.isTrue(getState().executePrestige());
+    for (const state of [getState(), loadGame(), importGame(exportGame(getState()))!]) {
+      assert.equal(state.gems, gems + 55);
+      assert.equal(state.damageNumberMode, 'crit-only');
+      assert.deepEqual(state.claimedMedals, CHALLENGE_MEDALS.map(medal => medal.id));
+      assert.deepEqual(CHALLENGE_MEDALS.map(medal => state[medal.counter]), [1, 4, 3, 1]);
+      assert.equal(computeBuildBreakdown(state).critDamage, 2.16);
+    }
+    assert.isFalse(claimMedal('flawless-boss'));
+  });
 });
 
 describe('Z33 upgrade controls and combo fever', () => {

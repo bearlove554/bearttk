@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { computeBuildBreakdown } from '@/data/buildBreakdown';
+import { medalCritPercent } from '@/data/medals';
 import { getPrestigeBonuses } from '@/data/prestige';
 import { RELIC_DEFS } from '@/data/relics';
 import { RESONANCE_DEFS } from '@/data/resonances';
@@ -43,6 +44,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
     }),
   ];
   if (state.prestigeMedals) effects.push(`军功勋章 · 金币 ${mult(getPrestigeBonuses(state.prestigeMedals).goldMult)}`);
+  if (state.claimedMedals.length) effects.push(`荣誉挑战勋章 ×${state.claimedMedals.length} · 全队暴击伤害 +${medalCritPercent(state.claimedMedals)}%`);
   if (build.doubled) effects.push('双倍金币生效中 · 金币卡与冰霜领域不叠加');
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);
   if (build.mutator) effects.push(`${build.mutator.name} · ${build.mutator.description}`);

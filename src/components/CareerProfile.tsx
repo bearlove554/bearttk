@@ -2,7 +2,42 @@ import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getUnlockedTitles } from '@/data/careerProfile';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
+import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent } from '@/data/medals';
+import { playSfx } from '@/engine/sfx';
 import type { TowerGameState } from '@/store/towerStore';
+
+function ChallengeMedals({ stats }: { stats: TowerGameState }) {
+  return <section className="mb-3">
+    <div className="flex items-center justify-between font-black text-amber-200">
+      <h4>🎖️ 荣誉挑战勋章</h4>
+      <span className="text-xs tabular-nums">{stats.claimedMedals.length}/{CHALLENGE_MEDALS.length}</span>
+    </div>
+    <p className="mt-0.5 mb-2 text-[11px] text-slate-300">每领取一枚，全队暴击伤害永久 +{MEDAL_CRIT_PERCENT}% · 当前 <b className="hud-accent">+{medalCritPercent(stats.claimedMedals)}%</b></p>
+    <div className="grid grid-cols-2 gap-1.5">
+      {CHALLENGE_MEDALS.map(({ id, icon, name, description, counter, target, gems }) => {
+        const progress = Math.min(stats[counter], target);
+        const claimed = stats.claimedMedals.includes(id);
+        const ready = progress === target && !claimed;
+        return <article key={id} className={'flex flex-col rounded-xl border p-2 ' + (claimed ? 'border-teal-300/30 bg-teal-300/5'
+          : ready ? 'border-amber-300/60 bg-amber-300/10' : 'border-white/10 bg-slate-950/60')}>
+          <h5 className="text-xs font-black text-slate-100">{icon} {name}</h5>
+          <p className="my-1 flex-1 text-[11px] leading-4 text-slate-300">{description}</p>
+          <div className="mb-1 flex items-center gap-2 text-[11px] text-slate-200 tabular-nums">
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-slate-700">
+              <div className={ready ? 'h-full bg-amber-300' : 'h-full hud-fill'} style={{ width: `${progress / target * 100}%` }} />
+            </div>
+            {progress}/{target}
+          </div>
+          <button type="button" disabled={!ready || !!stats.offline} aria-label={`${name} · ${claimed ? '已领取' : `领奖 +${gems}💎`}`}
+            className={'rounded-lg py-2 text-xs font-black ' + (claimed ? 'text-teal-200' : 'bg-amber-200 text-amber-950 disabled:bg-white/5 disabled:text-slate-400')}
+            onClick={() => { if (stats.claimMedal(id)) playSfx('coin'); }}>
+            {claimed ? `✓ 已领取 · 暴伤 +${MEDAL_CRIT_PERCENT}%` : `领奖 +${gems}💎`}
+          </button>
+        </article>;
+      })}
+    </div>
+  </section>;
+}
 
 export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   const [manualReport, setManualReport] = useState('');
@@ -56,6 +91,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     <div className="mb-3 h-1.5 overflow-hidden rounded bg-slate-800" role="progressbar" aria-label="军衔晋升进度" aria-valuenow={percent}>
       <div className="h-full hud-fill" style={{ width: `${rank.progress * 100}%` }} />
     </div>
+    <ChallengeMedals stats={stats} />
     <fieldset className="mb-3">
       <legend className="mb-2 text-xs font-bold text-slate-300">指挥官称号 · <span className="hud-accent">{equipped.icon} {equipped.name}</span></legend>
       <div className="grid grid-cols-2 gap-1.5">
