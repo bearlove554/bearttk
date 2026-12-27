@@ -4,7 +4,7 @@ import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, formatBuildSnapshot } from '../src/data/buildBreakdown';
-import { computeAccountScore } from '../src/data/accountScore';
+import { computeAccountScore, evaluateAccountGrade } from '../src/data/accountScore';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
@@ -6671,5 +6671,14 @@ describe('Z94 title collection progress & ascendable weapon filter', () => {
       { ...base, id: 'l', rarity: 'legendary' as const },
     ];
     assert.deepEqual(filterWeaponsByRarity(bag, 'ascendable').map(w => w.id), ['r', 'e']);
+  });
+});
+
+describe('Z95 account career grade badge', () => {
+  test('evaluateAccountGrade maps career score across C..EX tiers cleanly', () => {
+    assert.equal(evaluateAccountGrade(100).grade, 'C');
+    assert.equal(evaluateAccountGrade(4_500).grade, 'S');
+    assert.equal(evaluateAccountGrade(13_000).grade, 'SSS');
+    assert.equal(evaluateAccountGrade(20_000).grade, 'EX');
   });
 });
