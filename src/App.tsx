@@ -64,7 +64,7 @@ import {
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
-import { getDailyMarketOffers } from '@/data/blackMarket';
+import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket';
 import { SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
@@ -916,13 +916,19 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
       <header className="flex flex-wrap items-center justify-between gap-1">
         <h3 id="market-title" className="text-sm font-black text-amber-100">🕶️ 今日黑市特惠</h3>
         <div className="flex items-center gap-1.5">
-          <small className="text-[11px] text-amber-200/80">每日限购 1 次</small>
           {(() => {
-            const canSweep = getDailyMarketOffers(state.dailyMarketDate, state.highestStageIndex)
-              .some(o => o.currency === 'gold' && !state.claimedMarketIds.includes(o.id) && state.gold >= o.cost);
-            return <button type="button" className="defense-pill" disabled={!canSweep || !!state.offline || !!state.trialCampaign}
-              title="一键购买今日黑市所有金币特惠项（不消耗钻石）"
-              onClick={state.buyAllGoldMarketOffers}>⚡ 扫金币货</button>;
+            const summary = getDailyMarketSummary(state.dailyMarketDate, state.highestStageIndex, state.claimedMarketIds, state.gold);
+            return <>
+              <small className="text-[11px] text-amber-200/80">
+                {summary.remainingCount === 0 ? '✓ 今日已售罄' : `余 ${summary.remainingCount}/${summary.totalCount}`}
+              </small>
+              <button type="button" className="defense-pill"
+                disabled={summary.affordableGoldOffers === 0 || !!state.offline || !!state.trialCampaign}
+                title="一键购买今日黑市所有金币特惠项（不消耗钻石）"
+                onClick={state.buyAllGoldMarketOffers}>
+                ⚡ 扫金币货{summary.goldOffersRemaining > 0 ? ` 🪙${formatNum(summary.goldOffersTotalCost)}` : ''}
+              </button>
+            </>;
           })()}
         </div>
       </header>

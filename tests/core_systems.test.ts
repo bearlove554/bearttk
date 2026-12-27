@@ -19,7 +19,7 @@ import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemKey,
   getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
-import { getDailyMarketOffers } from '../src/data/blackMarket';
+import { getDailyMarketOffers, getDailyMarketSummary } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
 import { triggerHaptic } from '../src/engine/haptics';
@@ -6945,5 +6945,25 @@ describe('Z109 DPS trial reachability forecast', () => {
     const allDone = estimateTrialTierProgress(500_000, 30_000_000, TRIAL_MILESTONES.map(t => t.id));
     assert.isNull(allDone.nextTier);
     assert.isFalse(allDone.likelyReachable);
+  });
+});
+
+describe('Z110 daily black market inventory summary', () => {
+  test('tracks remaining offers, gold offer cost and gold sweep affordability', () => {
+    const offers = getDailyMarketOffers('2026-06-01', 4);
+    const goldOffer = offers.find(o => o.currency === 'gold')!;
+    const low = getDailyMarketSummary('2026-06-01', 4, [], goldOffer.cost - 1);
+    assert.equal(low.remainingCount, offers.length);
+    assert.equal(low.goldOffersRemaining, 1);
+    assert.equal(low.goldOffersTotalCost, goldOffer.cost);
+    assert.equal(low.affordableGoldOffers, 0);
+
+    const rich = getDailyMarketSummary('2026-06-01', 4, ['shard'], goldOffer.cost);
+    assert.equal(rich.remainingCount, offers.length - 1);
+    assert.equal(rich.affordableGoldOffers, 1);
+
+    const soldOut = getDailyMarketSummary('2026-06-01', 4, offers.map(o => o.id), 99_999);
+    assert.equal(soldOut.remainingCount, 0);
+    assert.equal(soldOut.goldOffersRemaining, 0);
   });
 });

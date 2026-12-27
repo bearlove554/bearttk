@@ -9,3 +9,44 @@ export function getDailyMarketOffers(dateStr: string, highestStageIndex = 0) {
 }
 
 export type MarketOfferId = ReturnType<typeof getDailyMarketOffers>[number]['id'];
+
+export interface DailyMarketSummary {
+  remainingCount: number;
+  totalCount: number;
+  goldOffersRemaining: number;
+  goldOffersTotalCost: number;
+  affordableGoldOffers: number;
+}
+
+export function getDailyMarketSummary(
+  dateStr: string,
+  highestStageIndex: number,
+  claimedIds: readonly string[],
+  gold: number,
+): DailyMarketSummary {
+  const offers = getDailyMarketOffers(dateStr, highestStageIndex);
+  let remainingCount = 0;
+  let goldOffersRemaining = 0;
+  let goldOffersTotalCost = 0;
+  let affordableGoldOffers = 0;
+  let budget = Math.max(0, gold);
+  for (const offer of offers) {
+    if (claimedIds.includes(offer.id)) continue;
+    remainingCount += 1;
+    if (offer.currency === 'gold') {
+      goldOffersRemaining += 1;
+      goldOffersTotalCost += offer.cost;
+      if (budget >= offer.cost) {
+        affordableGoldOffers += 1;
+        budget -= offer.cost;
+      }
+    }
+  }
+  return {
+    remainingCount,
+    totalCount: offers.length,
+    goldOffersRemaining,
+    goldOffersTotalCost,
+    affordableGoldOffers,
+  };
+}
