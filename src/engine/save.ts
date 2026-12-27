@@ -10,6 +10,7 @@ import { TRIAL_MILESTONES } from '@/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '@/data/endlessHall';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, localDateKey } from '@/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, type FacilityLevels } from '@/data/facilities';
+import { isGemTier, isGemType, parseGemKey, type EquippedGems, type GemInventory } from '@/data/gems';
 import { LOADOUT_SLOTS, type BuildLoadout } from '@/data/loadouts';
 import { CHALLENGE_MEDALS, type MedalId } from '@/data/medals';
 import { FINAL_STAGE } from '@/data/stages';
@@ -115,6 +116,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   claimedMasteryTiers: number[];
   discoveredWeaponKeys: string[];
   claimedWeaponCodexTiers: number[];
+  gemInventory: GemInventory;
+  equippedGems: EquippedGems;
 }
 
 const integer = (value: unknown, fallback: number, min = 0, max = Number.MAX_SAFE_INTEGER) =>
@@ -195,6 +198,26 @@ function normalizeLoadouts(slots?: Progress['buildLoadouts']): Progress['buildLo
     if (!Object.entries(weaponIds).every(([hero, weapon]) => typeof weapon === 'string' && weapon.length && UNIT_DEFS.some(({ heroId }) => heroId === hero))) return null;
     return slot;
   });
+}
+
+function normalizeGems(saved: Partial<Progress>) {
+  const gemInventory: GemInventory = {};
+  if (saved.gemInventory && typeof saved.gemInventory === 'object' && !Array.isArray(saved.gemInventory)) {
+    for (const [key, count] of Object.entries(saved.gemInventory)) {
+      const validCount = integer(count, 0, 1);
+      if (parseGemKey(key) && validCount > 0) gemInventory[key] = validCount;
+    }
+  }
+  const equippedGems: EquippedGems = {};
+  if (saved.equippedGems && typeof saved.equippedGems === 'object' && !Array.isArray(saved.equippedGems)) {
+    for (const { heroId } of UNIT_DEFS) {
+      const gem = saved.equippedGems[heroId];
+      if (gem && isGemType(gem.type) && isGemTier(gem.tier)) {
+        equippedGems[heroId] = { type: gem.type, tier: gem.tier };
+      }
+    }
+  }
+  return { gemInventory, equippedGems };
 }
 
 function normalizeArmory(saved: Partial<Progress>) {
@@ -278,6 +301,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     heroSpecs,
     buildLoadouts: normalizeLoadouts(saved.buildLoadouts),
     ...armory,
+    ...normalizeGems(saved),
     ...normalizeWeaponCodex(saved, armory),
     endlessHall: normalizeEndlessHall(saved.endlessHall),
     ...normalizeBestiary(saved),
@@ -365,6 +389,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     dailyBountyDate: state.dailyBountyDate, dailyBountyProgress: state.dailyBountyProgress,
     claimedBounties: state.claimedBounties, claimedBountyChest: state.claimedBountyChest,
     equippedWeapons: state.equippedWeapons, weaponInventory: state.weaponInventory,
+    gemInventory: state.gemInventory, equippedGems: state.equippedGems,
     facilityLevels: state.facilityLevels,
     relicLevels: state.relicLevels, relicShards: state.relicShards, bossDefeatCounts: state.bossDefeatCounts,
     encounteredBosses: state.encounteredBosses, claimedBossCodex: state.claimedBossCodex,
@@ -399,7 +424,7 @@ export function importGame(json: string): Progress | null {
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       ...freshSupplyWheel(daily.dailyBountyDate),
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
-      claimedWeaponCodexTiers: [], endlessHall: [],
+      claimedWeaponCodexTiers: [], endlessHall: [], gemInventory: {}, equippedGems: {},
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {}, buildLoadouts: normalizeLoadouts(),
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeBestiary(input), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
@@ -425,6 +450,14 @@ export function importGame(json: string): Progress | null {
       } else if (key === 'equippedWeapons' || key === 'heroSpecs') {
         const slots = saved[key];
         if (!slots || typeof slots !== 'object' || Array.isArray(slots) || Object.keys(slots).length !== Object.keys(value).length) return null;
+      } else if (key === 'equippedGems') {
+        const slots = saved.equippedGems;
+        if (!slots || typeof slots !== 'object' || Array.isArray(slots) || Object.keys(slots).length !== Object.keys(value).length) return null;
+        if (Object.entries(value as EquippedGems).some(([hero, gem]) => slots[hero]?.type !== gem?.type || slots[hero]?.tier !== gem?.tier)) return null;
+      } else if (key === 'gemInventory') {
+        const inv = saved.gemInventory;
+        if (!inv || typeof inv !== 'object' || Array.isArray(inv) || Object.keys(inv).length !== Object.keys(value).length) return null;
+        if (Object.entries(value as GemInventory).some(([gemKey, count]) => inv[gemKey] !== count)) return null;
       } else if (key === 'runDamageLog') {
         const log = saved.runDamageLog;
         if (!log || typeof log !== 'object' || Array.isArray(log) || Object.keys(log).length !== Object.keys(value).length) return null;

@@ -48,6 +48,11 @@ import {
   weaponPowerDelta, weaponPowerScore, weaponRarities, type Weapon,
 } from '@/data/weapons';
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
+import {
+  countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
+  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemKey, getGlobalGemGoldBonus, MAX_GEM_TIER,
+  type GemTier, type GemType,
+} from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers } from '@/data/blackMarket';
@@ -498,6 +503,67 @@ function BuildLoadoutBar({ state }: { state: TowerGameState }) {
   </section>;
 }
 
+function GemWorkshop({ state, hero, selectHero }: {
+  state: TowerGameState; hero: HeroId | null; selectHero: (hero: HeroId | null) => void;
+}) {
+  const targetHero: HeroId = hero ?? 'laosi';
+  const combinable = countCombinableGems(state.gemInventory);
+  const globalGold = getGlobalGemGoldBonus(state.equippedGems);
+  const ownedEntries: { type: GemType; tier: GemTier; count: number }[] = [];
+  for (let i = GEM_TIERS.length - 1; i >= 0; i--) {
+    const tier = GEM_TIERS[i];
+    for (const type of GEM_TYPES) {
+      const count = state.gemInventory[getGemKey(type, tier)] ?? 0;
+      if (count > 0) ownedEntries.push({ type, tier, count });
+    }
+  }
+  return <section className="gem-workshop" aria-label="元素宝石工坊">
+    <div className="gem-head">
+      <strong>💎 元素宝石工坊{globalGold > 0 ? ` · 全队金币 +${globalGold}%` : ''}</strong>
+      <div className="gem-actions">
+        <button type="button" disabled={combinable <= 0} onClick={() => state.combineAllGems()}>
+          ✨ 一键合成{combinable > 0 ? ` (${combinable})` : ''}
+        </button>
+        <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST} onClick={() => state.craftRandomGem()}>
+          🔨 {GEM_CRAFT_SHARD_COST}碎片锻造
+        </button>
+      </div>
+    </div>
+    <div className="gem-slots" role="group" aria-label="干员宝石插槽">
+      {UNIT_DEFS.map(({ heroId }) => {
+        const socketed = state.equippedGems[heroId];
+        const def = socketed && GEM_DEFS[socketed.type];
+        const selected = targetHero === heroId;
+        return <div key={heroId} className="gem-slot" data-selected={selected}>
+          <button type="button" className="gem-slot-main" aria-pressed={selected} onClick={() => selectHero(heroId)}>
+            <span>{heroNames[heroId]}</span>
+            {socketed && def
+              ? <small style={{ color: def.color }}>{def.icon} T{socketed.tier}</small>
+              : <small className="text-slate-400">空槽</small>}
+          </button>
+          {socketed && <button type="button" className="gem-unsocket" title={`卸下${heroNames[heroId]}的宝石`}
+            onClick={() => state.unsocketGem(heroId)}>卸下</button>}
+        </div>;
+      })}
+    </div>
+    {ownedEntries.length > 0 ? <div className="gem-bag">
+      {ownedEntries.map(({ type, tier, count }) => {
+        const def = GEM_DEFS[type];
+        const canCombine = tier < MAX_GEM_TIER && count >= GEM_COMBINE_COUNT;
+        return <div key={getGemKey(type, tier)} className="gem-chip" style={{ borderColor: `${def.color}66` }}>
+          <button type="button" className="gem-chip-use" title={`点击镶嵌到 ${heroNames[targetHero]}（免费替换）`}
+            onClick={() => state.socketGem(targetHero, type, tier)}>
+            <span style={{ color: def.color }}>{def.icon} {GEM_TIER_NAMES[tier]}{def.shortName}</span>
+            <small>{formatGemBonus(type, tier)} · ×{count} → 装给{heroNames[targetHero]}</small>
+          </button>
+          {canCombine && <button type="button" className="gem-combine"
+            onClick={() => state.combineGems(type, tier)}>3合1</button>}
+        </div>;
+      })}
+    </div> : <p className="gem-empty">击败首领必掉 T1 元素宝石，精英怪 35% 概率掉落，或消耗 2 碎片锻造 · 3 颗同级可免费晋升</p>}
+  </section>;
+}
+
 function WeaponArmory({ state, hero, selectHero }: {
   state: TowerGameState; hero: HeroId | null; selectHero: (hero: HeroId | null) => void;
 }) {
@@ -571,6 +637,7 @@ function WeaponArmory({ state, hero, selectHero }: {
     {!inventory.length && <p className="weapon-empty">
       {hero ? `${heroNames[hero]}暂无备用武器` : '背包暂无武器'} · 击败首领或锻造必得稀有及以上武器
     </p>}
+    <GemWorkshop state={state} hero={hero} selectHero={selectHero} />
   </section>;
 }
 

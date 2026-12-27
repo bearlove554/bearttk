@@ -7,7 +7,7 @@ import {
   SHOP_COSTS, TALENT_DEFS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, buffDuration, combatStats,
   computeBulkUnitUpgrade, computeBulkWallUpgrade, goldMultiplier, maxBreach, skillCooldown, skillUpgradeCost,
   talentUpgradeCost, unitAtLevel, type BuyMode, type ShopItem, type TalentDef, type TalentId, type SkillId, type BuffId,
-  comboBonus, hasDoubleGold, heroBuffCooldown, type UnitId, type ActiveSkillDef,
+  comboBonus, hasDoubleGold, heroBuffCooldown, type HeroId, type UnitId, type ActiveSkillDef,
   type HeroActiveBuffDef,
 } from '@/data/towerData';
 
@@ -26,6 +26,10 @@ import { isThemeUnlocked } from '@/data/themes';
 import { isWallSkinUnlocked } from '@/data/wallSkins';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
+import {
+  formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST, GEM_TYPES, getGemKey, MAX_GEM_TIER,
+  rollRandomGemType, type GemTier, type GemType,
+} from '@/data/gems';
 import { calculateOfflineEarnings, defenseGold, defenseGoldRate, loadGame, MAX_OFFLINE_SECONDS, newGame, saveGame, type Progress } from '@/engine/save';
 import { playSfx } from '@/engine/sfx';
 import { setHapticsEnabled, triggerHaptic } from '@/engine/haptics';
@@ -130,6 +134,12 @@ export interface TowerGameState extends Progress {
   applyBuildLoadout: (slotIndex: LoadoutSlot) => boolean;
   applySmartArchetype: (archetypeId: ArchetypeId) => boolean;
   salvageUnusedWeapons: () => boolean;
+  grantGem: (type: GemType, tier?: GemTier, count?: number) => void;
+  socketGem: (heroId: HeroId, type: GemType, tier: GemTier) => boolean;
+  unsocketGem: (heroId: HeroId) => boolean;
+  combineGems: (type: GemType, tier: GemTier) => boolean;
+  combineAllGems: () => number;
+  craftRandomGem: () => boolean;
   enterEndless: () => void;
   trialActive: boolean;
   trialTimeLeft: number;
@@ -229,7 +239,7 @@ const withoutOverclock = (buffs: ActiveBuffBanner[]) => buffs.filter(buff => buf
 function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null, now = Date.now()) {
   const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, now, state.relicLevels,
     state.activeChips, state.units, state.equippedWeapons, mutator, state.claimedMasteryTiers, state.prestigeMedals,
-    state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers);
+    state.heroSpecs, state.claimedMedals, state.claimedWeaponCodexTiers, state.equippedGems);
   let total = 0;
   for (const def of UNIT_DEFS) {
     const unit = state.units[def.id];
@@ -245,7 +255,7 @@ function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: Dail
 }
 
 const rewardGold = (state: Progress, amount: number) =>
-  Math.round(amount * goldMultiplier(state.talentLevels, undefined, state.equippedWeapons, state.prestigeMedals));
+  Math.round(amount * goldMultiplier(state.talentLevels, undefined, state.equippedWeapons, state.prestigeMedals, undefined, state.equippedGems));
 
 export const canClaimBossCodex = (state: Progress, id: BossId) =>
   state.bossDefeatCounts[id] > 0 && !state.claimedBossCodex.includes(id);
@@ -858,6 +868,118 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  grantGem: (type, tier = 1, count = 1) => {
+    if (!Number.isSafeInteger(count) || count <= 0) return;
+    const state = get();
+    const key = getGemKey(type, tier);
+    set({
+      gemInventory: { ...state.gemInventory, [key]: (state.gemInventory[key] ?? 0) + count },
+    });
+  },
+
+  socketGem: (heroId, type, tier) => {
+    const state = get();
+    if (state.offline) return false;
+    const key = getGemKey(type, tier);
+    const available = state.gemInventory[key] ?? 0;
+    if (available <= 0) return false;
+    const nextInv = { ...state.gemInventory };
+    if (available === 1) delete nextInv[key];
+    else nextInv[key] = available - 1;
+    const prev = state.equippedGems[heroId];
+    if (prev) {
+      const prevKey = getGemKey(prev.type, prev.tier);
+      nextInv[prevKey] = (nextInv[prevKey] ?? 0) + 1;
+    }
+    set({
+      gemInventory: nextInv,
+      equippedGems: { ...state.equippedGems, [heroId]: { type, tier } },
+      toast: supplyToast(`已镶嵌 ${formatGemLabel(type, tier)}`),
+    });
+    playSfx('level');
+    return true;
+  },
+
+  unsocketGem: (heroId) => {
+    const state = get();
+    if (state.offline) return false;
+    const prev = state.equippedGems[heroId];
+    if (!prev) return false;
+    const nextEquipped = { ...state.equippedGems };
+    delete nextEquipped[heroId];
+    const prevKey = getGemKey(prev.type, prev.tier);
+    set({
+      equippedGems: nextEquipped,
+      gemInventory: { ...state.gemInventory, [prevKey]: (state.gemInventory[prevKey] ?? 0) + 1 },
+      toast: supplyToast(`已卸下 ${formatGemLabel(prev.type, prev.tier)}`),
+    });
+    playSfx('level');
+    return true;
+  },
+
+  combineGems: (type, tier) => {
+    const state = get();
+    if (state.offline || tier >= MAX_GEM_TIER) return false;
+    const key = getGemKey(type, tier);
+    const available = state.gemInventory[key] ?? 0;
+    if (available < GEM_COMBINE_COUNT) return false;
+    const nextTier = (tier + 1) as GemTier;
+    const nextKey = getGemKey(type, nextTier);
+    const nextInv = { ...state.gemInventory };
+    const remaining = available - GEM_COMBINE_COUNT;
+    if (remaining <= 0) delete nextInv[key];
+    else nextInv[key] = remaining;
+    nextInv[nextKey] = (nextInv[nextKey] ?? 0) + 1;
+    set({
+      gemInventory: nextInv,
+      toast: supplyToast(`✨ 合成成功！获得 ${formatGemLabel(type, nextTier)}`),
+    });
+    playSfx('anvil');
+    return true;
+  },
+
+  combineAllGems: () => {
+    const state = get();
+    if (state.offline) return 0;
+    const nextInv = { ...state.gemInventory };
+    let totalCombined = 0;
+    for (const type of GEM_TYPES) {
+      for (let tier = 1 as GemTier; tier < MAX_GEM_TIER; tier = (tier + 1) as GemTier) {
+        const key = getGemKey(type, tier);
+        const count = nextInv[key] ?? 0;
+        const made = Math.floor(count / GEM_COMBINE_COUNT);
+        if (made <= 0) continue;
+        const remaining = count - made * GEM_COMBINE_COUNT;
+        if (remaining <= 0) delete nextInv[key];
+        else nextInv[key] = remaining;
+        const nextKey = getGemKey(type, (tier + 1) as GemTier);
+        nextInv[nextKey] = (nextInv[nextKey] ?? 0) + made;
+        totalCombined += made;
+      }
+    }
+    if (totalCombined <= 0) return 0;
+    set({
+      gemInventory: nextInv,
+      toast: supplyToast(`✨ 一键宝石合成完成！共晋升 ${totalCombined} 次`),
+    });
+    playSfx('anvil');
+    return totalCombined;
+  },
+
+  craftRandomGem: () => {
+    const state = get();
+    if (state.offline || state.relicShards < GEM_CRAFT_SHARD_COST) return false;
+    const type = rollRandomGemType();
+    const key = getGemKey(type, 1);
+    set({
+      relicShards: state.relicShards - GEM_CRAFT_SHARD_COST,
+      gemInventory: { ...state.gemInventory, [key]: (state.gemInventory[key] ?? 0) + 1 },
+      toast: supplyToast(`💎 锻造获得 ${formatGemLabel(type, 1)}`),
+    });
+    playSfx('anvil');
+    return true;
+  },
+
   equipWeapon: id => {
     const state = get();
     const item = state.weaponInventory.find(weapon => weapon.id === id);
@@ -1119,7 +1241,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const bounty = countKill && critical ? attack?.critKillGold ?? 0 : 0;
     const earned = raider ? computeGoldenRaiderGold(state.stageIndex, state.endlessWave)
       : Math.round(goldGain * (doubled ? 2 : 1) * (1 + comboBonus(comboCount) / 100)
-      * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals, resonance) * (1 + bonus.gold)
+      * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals, resonance, state.equippedGems) * (1 + bonus.gold)
       * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1) * (1 + bounty));
     set({
       ...(countKill && advanceBounties(state, { kills: 1, drops: Number(isBoss) })),
@@ -1145,6 +1267,15 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (weaponDrop) {
       const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: 'rare' });
       grantWeaponDrop(get(), set, weapon, point);
+    }
+    if (boss || (elite && Math.random() < 0.35)) {
+      const gemType = rollRandomGemType();
+      get().grantGem(gemType, 1, 1);
+      if (boss) {
+        const existing = get().toast?.message;
+        const suffix = `掉 ${formatGemLabel(gemType, 1)}`;
+        set({ toast: supplyToast(existing ? `${existing} · ${suffix}` : `首领${suffix}`) });
+      }
     }
     if (comboCount === 50 || comboCount === 100) state.broadcast(comboCount === 50 ? 'combo50' : 'combo100');
     return earned;
@@ -1535,6 +1666,7 @@ useTowerStore.subscribe((state, prev) => {
       state.facilityLevels !== prev.facilityLevels || state.relicLevels !== prev.relicLevels || state.encounteredBosses !== prev.encounteredBosses ||
       state.encounteredMobs !== prev.encounteredMobs || state.claimedBestiaryIds !== prev.claimedBestiaryIds ||
       state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory || state.buildLoadouts !== prev.buildLoadouts ||
+      state.gemInventory !== prev.gemInventory || state.equippedGems !== prev.equippedGems ||
       state.discoveredWeaponKeys !== prev.discoveredWeaponKeys || state.claimedWeaponCodexTiers !== prev.claimedWeaponCodexTiers ||
       state.endlessHall !== prev.endlessHall ||
       state.talentLevels !== prev.talentLevels || state.stageIndex !== prev.stageIndex || state.gameOver !== prev.gameOver ||

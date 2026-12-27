@@ -4,6 +4,10 @@ import { selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
+import {
+  countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemKey,
+  getGlobalGemGoldBonus, getHeroGemBonuses,
+} from '../src/data/gems';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
@@ -5392,5 +5396,114 @@ describe('tactical prestige and wall evolution', () => {
     claimOffline();
     assert.equal(getState().gems, gems + 5);
     assert.equal(getState().totalKills, totalKills);
+  });
+});
+
+describe('Z40 elemental socketed gems', () => {
+  test('defines 5 elemental gems with 5 ascending tiers and helper math', () => {
+    assert.deepEqual(GEM_TYPES, ['ruby', 'sapphire', 'emerald', 'amethyst', 'topaz']);
+    for (const type of GEM_TYPES) {
+      const def = GEM_DEFS[type];
+      assert.lengthOf(def.values, 5);
+      for (let tier = 1 as 1 | 2 | 3 | 4; tier <= 4; tier = (tier + 1) as 1 | 2 | 3 | 4) {
+        assert.isBelow(getGemBonusValue(type, tier), getGemBonusValue(type, (tier + 1) as 2 | 3 | 4 | 5));
+      }
+    }
+    assert.deepEqual(getHeroGemBonuses({ laosi: { type: 'ruby', tier: 3 } }, 'laosi'),
+      { damagePct: 20, fireRatePct: 0, critChancePct: 0, critDamagePct: 0 });
+    assert.deepEqual(getHeroGemBonuses({ laosi: { type: 'ruby', tier: 3 } }, 'yanxiong'),
+      { damagePct: 0, fireRatePct: 0, critChancePct: 0, critDamagePct: 0 });
+    assert.equal(getGlobalGemGoldBonus({
+      laosi: { type: 'topaz', tier: 2 },
+      yanxiong: { type: 'topaz', tier: 4 },
+      laopeng: { type: 'ruby', tier: 5 },
+    }), 10 + 25);
+  });
+
+  test('socketing, swapping, and unsocketing return old gems safely without losing count', () => {
+    const store = getState();
+    assert.isFalse(store.socketGem('laosi', 'ruby', 1));
+    assert.isFalse(store.unsocketGem('laosi'));
+    store.grantGem('ruby', 1, 2);
+    store.grantGem('sapphire', 2, 1);
+    assert.isTrue(getState().socketGem('laosi', 'ruby', 1));
+    assert.deepEqual(getState().equippedGems.laosi, { type: 'ruby', tier: 1 });
+    assert.equal(getState().gemInventory[getGemKey('ruby', 1)], 1);
+    assert.isTrue(getState().socketGem('laosi', 'sapphire', 2));
+    assert.deepEqual(getState().equippedGems.laosi, { type: 'sapphire', tier: 2 });
+    assert.equal(getState().gemInventory[getGemKey('ruby', 1)], 2);
+    assert.isUndefined(getState().gemInventory[getGemKey('sapphire', 2)]);
+    assert.isTrue(getState().unsocketGem('laosi'));
+    assert.isUndefined(getState().equippedGems.laosi);
+    assert.equal(getState().gemInventory[getGemKey('sapphire', 2)], 1);
+  });
+
+  test('combineGems, T5 cap, and cascading combineAllGems work accurately', () => {
+    getState().grantGem('emerald', 1, 2);
+    assert.isFalse(getState().combineGems('emerald', 1));
+    getState().grantGem('emerald', 1, 1);
+    assert.isTrue(getState().combineGems('emerald', 1));
+    assert.isUndefined(getState().gemInventory[getGemKey('emerald', 1)]);
+    assert.equal(getState().gemInventory[getGemKey('emerald', 2)], 1);
+
+    getState().grantGem('emerald', 5, 6);
+    assert.isFalse(getState().combineGems('emerald', 5));
+
+    getState().grantGem('ruby', 1, 9);
+    assert.equal(countCombinableGems(getState().gemInventory), 4);
+    assert.equal(getState().combineAllGems(), 4);
+    assert.isUndefined(getState().gemInventory[getGemKey('ruby', 1)]);
+    assert.isUndefined(getState().gemInventory[getGemKey('ruby', 2)]);
+    assert.equal(getState().gemInventory[getGemKey('ruby', 3)], 1);
+    assert.equal(getState().combineAllGems(), 0);
+  });
+
+  test('craftRandomGem spends shards, and boss/elite kills drop T1 gems', () => {
+    setState({ relicShards: 1 });
+    assert.isFalse(getState().craftRandomGem());
+    setState({ relicShards: GEM_CRAFT_SHARD_COST });
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    assert.isTrue(getState().craftRandomGem());
+    assert.equal(getState().relicShards, 0);
+    assert.equal(getState().gemInventory[getGemKey('ruby', 1)], 1);
+
+    random.mockReturnValue(0.25);
+    getState().addGoldAndKill(50, true, true);
+    assert.equal(getState().gemInventory[getGemKey('sapphire', 1)], 1);
+
+    random.mockReturnValue(0.2);
+    getState().addGoldAndKill(20, true, false, undefined, true);
+    assert.isAtLeast(Object.values(getState().gemInventory).reduce((sum, n) => sum + n, 0), 3);
+  });
+
+  test('socketed gems modify hero combat stats, global gold multiplier, build breakdown, and save/import cleanly', () => {
+    const baseDps = getState().getTotalDps();
+    getState().grantGem('ruby', 5, 1);
+    getState().grantGem('topaz', 3, 1);
+    getState().socketGem('laosi', 'ruby', 5);
+    getState().socketGem('yanxiong', 'topaz', 3);
+
+    assert.isAbove(getState().getTotalDps(), baseDps);
+    const { talentLevels, equippedGems } = getState();
+    const stats = combatStats(talentLevels, [], [], Date.now(), undefined, [], undefined, {}, null, [], 0, {}, [], [], equippedGems);
+    const laosiAtk = unitAttack(UNIT_DEFS[0], unitAtLevel('rifleman', 1), stats);
+    assert.equal(laosiAtk.damage, Math.round(18 * 1.48));
+
+    const breakdown = computeBuildBreakdown(getState());
+    assert.equal(breakdown.gemGoldBonus, 16);
+    assert.equal(getState().addGoldAndKill(100), 116);
+
+    const exported = exportGame(getState());
+    const imported = importGame(exported);
+    assert.ok(imported);
+    assert.deepEqual(imported!.equippedGems, equippedGems);
+
+    const legacy = JSON.parse(exported);
+    delete legacy.gemInventory;
+    delete legacy.equippedGems;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+    assert.deepEqual(loadGame().gemInventory, {});
+    assert.deepEqual(loadGame().equippedGems, {});
+    assert.deepEqual(importGame(JSON.stringify(legacy))?.equippedGems, {});
   });
 });

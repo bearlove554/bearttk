@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { computeBuildBreakdown } from '@/data/buildBreakdown';
+import { formatGemBonus, formatGemLabel } from '@/data/gems';
 import { medalCritPercent } from '@/data/medals';
 import { getPrestigeBonuses } from '@/data/prestige';
 import { RELIC_DEFS } from '@/data/relics';
@@ -47,6 +48,7 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
   if (state.prestigeMedals) effects.push(`军功勋章 · 金币 ${mult(getPrestigeBonuses(state.prestigeMedals).goldMult)}`);
   if (state.claimedMedals.length) effects.push(`荣誉挑战勋章 ×${state.claimedMedals.length} · 全队暴击伤害 +${medalCritPercent(state.claimedMedals)}%`);
   if (state.claimedWeaponCodexTiers.length) effects.push(`专属武器图鉴 · 全队暴击率 +${weaponCodexCritPercent(state.claimedWeaponCodexTiers)}%`);
+  if (build.gemGoldBonus > 0) effects.push(`赏金金钻共鸣 · 全队金币掉落 +${build.gemGoldBonus}%`);
   if (build.doubled) effects.push('双倍金币生效中 · 金币卡与冰霜领域不叠加');
   if (build.combo) effects.push(`连杀狂热 · 金币 +${build.combo}%`);
   if (build.mutator) effects.push(`${build.mutator.name} · ${build.mutator.description}`);
@@ -65,10 +67,12 @@ function BuildSheet({ state, now }: { state: TowerGameState; now: number }) {
     <details><summary>个人武器、专精与特性</summary>
       {UNIT_DEFS.filter(def => state.units[def.id].unlocked).map(({ id, heroId, name }) => {
         const weapon = state.equippedWeapons[heroId];
+        const gem = state.equippedGems[heroId];
         const spec = SPECIALIZATIONS[heroId].find(item => item.id === activeSpec(state.units, state.heroSpecs, id));
         return <div key={id}>
           <b className="text-teal-200">{name} · Lv.{state.units[id].level}</b>
           <div>{weapon ? `${weaponLabel(weapon)} · ${weapon.affixes.map(affix => formatAffix(affix, weapon.enhanceLevel)).join(' / ')}` : '未装备专属武器'}</div>
+          <div>{gem ? `${formatGemLabel(gem.type, gem.tier)} · ${formatGemBonus(gem.type, gem.tier)}` : '未镶嵌元素宝石'}</div>
           {spec && <div>{spec.name} · {spec.description}</div>}
           {UNIT_TRAITS[id].filter(trait => trait.level <= state.units[id].level).map(trait =>
             <div key={trait.level}>{trait.name} · {trait.description}</div>)}

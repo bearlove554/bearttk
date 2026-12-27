@@ -1,0 +1,139 @@
+import type { HeroId } from './towerData';
+
+export const GEM_TYPES = ['ruby', 'sapphire', 'emerald', 'amethyst', 'topaz'] as const;
+export type GemType = typeof GEM_TYPES[number];
+export type GemTier = 1 | 2 | 3 | 4 | 5;
+
+export interface GemDef {
+  id: GemType;
+  name: string;
+  shortName: string;
+  icon: string;
+  color: string;
+  statLabel: string;
+  values: readonly [number, number, number, number, number];
+}
+
+export const GEM_DEFS: Record<GemType, GemDef> = {
+  ruby: {
+    id: 'ruby', name: '烈焰红宝石', shortName: '红宝石', icon: '🔥', color: '#f87171',
+    statLabel: '干员伤害', values: [6, 12, 20, 32, 48],
+  },
+  sapphire: {
+    id: 'sapphire', name: '极速蓝宝石', shortName: '蓝宝石', icon: '💠', color: '#38bdf8',
+    statLabel: '干员射速', values: [5, 10, 16, 24, 35],
+  },
+  emerald: {
+    id: 'emerald', name: '精准翡翠', shortName: '翡翠', icon: '💚', color: '#34d399',
+    statLabel: '干员暴击率', values: [3, 6, 10, 15, 22],
+  },
+  amethyst: {
+    id: 'amethyst', name: '碎甲紫晶', shortName: '紫晶', icon: '💜', color: '#c084fc',
+    statLabel: '干员暴伤', values: [12, 24, 40, 60, 90],
+  },
+  topaz: {
+    id: 'topaz', name: '赏金金钻', shortName: '金钻', icon: '💛', color: '#fbbf24',
+    statLabel: '全队金币', values: [5, 10, 16, 25, 38],
+  },
+};
+
+export const GEM_TIERS: readonly GemTier[] = [1, 2, 3, 4, 5];
+export const GEM_TIER_NAMES: Record<GemTier, string> = {
+  1: '碎裂',
+  2: '无瑕',
+  3: '完美',
+  4: '圣光',
+  5: '璀璨',
+};
+
+export const MAX_GEM_TIER: GemTier = 5;
+export const GEM_COMBINE_COUNT = 3;
+export const GEM_CRAFT_SHARD_COST = 2;
+
+export interface SocketedGem {
+  type: GemType;
+  tier: GemTier;
+}
+
+export type GemInventory = Record<string, number>;
+export type EquippedGems = Partial<Record<HeroId, SocketedGem>>;
+
+export interface HeroGemBonuses {
+  damagePct: number;
+  fireRatePct: number;
+  critChancePct: number;
+  critDamagePct: number;
+}
+
+export function isGemType(value: unknown): value is GemType {
+  return typeof value === 'string' && (GEM_TYPES as readonly string[]).includes(value);
+}
+
+export function isGemTier(value: unknown): value is GemTier {
+  return value === 1 || value === 2 || value === 3 || value === 4 || value === 5;
+}
+
+export function getGemKey(type: GemType, tier: GemTier): string {
+  return `${type}:${tier}`;
+}
+
+export function parseGemKey(key: string): SocketedGem | null {
+  const [type, rawTier] = key.split(':');
+  const tier = Number(rawTier);
+  if (!isGemType(type) || !isGemTier(tier)) return null;
+  return { type, tier };
+}
+
+export function getGemBonusValue(type: GemType, tier: GemTier): number {
+  return GEM_DEFS[type].values[tier - 1];
+}
+
+export function formatGemLabel(type: GemType, tier: GemTier): string {
+  const def = GEM_DEFS[type];
+  return `${def.icon} ${GEM_TIER_NAMES[tier]}${def.shortName}(T${tier})`;
+}
+
+export function formatGemBonus(type: GemType, tier: GemTier): string {
+  const def = GEM_DEFS[type];
+  return `${def.statLabel} +${getGemBonusValue(type, tier)}%`;
+}
+
+export function getHeroGemBonuses(equippedGems: EquippedGems | undefined, heroId: HeroId): HeroGemBonuses {
+  const gem = equippedGems?.[heroId];
+  const result: HeroGemBonuses = { damagePct: 0, fireRatePct: 0, critChancePct: 0, critDamagePct: 0 };
+  if (!gem) return result;
+  const value = getGemBonusValue(gem.type, gem.tier);
+  if (gem.type === 'ruby') result.damagePct = value;
+  else if (gem.type === 'sapphire') result.fireRatePct = value;
+  else if (gem.type === 'emerald') result.critChancePct = value;
+  else if (gem.type === 'amethyst') result.critDamagePct = value;
+  return result;
+}
+
+export function getGlobalGemGoldBonus(equippedGems: EquippedGems | undefined): number {
+  if (!equippedGems) return 0;
+  let total = 0;
+  for (const gem of Object.values(equippedGems)) {
+    if (gem?.type === 'topaz') total += getGemBonusValue('topaz', gem.tier);
+  }
+  return total;
+}
+
+export function rollRandomGemType(rng: () => number = Math.random): GemType {
+  const index = Math.min(GEM_TYPES.length - 1, Math.max(0, Math.floor(rng() * GEM_TYPES.length)));
+  return GEM_TYPES[index];
+}
+
+export function countCombinableGems(inventory: GemInventory): number {
+  let combines = 0;
+  for (const type of GEM_TYPES) {
+    let carry = 0;
+    for (let tier = 1 as GemTier; tier < MAX_GEM_TIER; tier = (tier + 1) as GemTier) {
+      const available = (inventory[getGemKey(type, tier)] ?? 0) + carry;
+      const made = Math.floor(available / GEM_COMBINE_COUNT);
+      combines += made;
+      carry = made;
+    }
+  }
+  return combines;
+}

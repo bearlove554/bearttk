@@ -1755,3 +1755,97 @@ button.chip-row:is(:focus-visible, :hover) { border-color: var(--accent); filter
   color: #082c34;
 }
 .spec-effect { grid-column: 1 / -1; color: #9bf5e6; }
+.gem-workshop {
+  margin-top: 12px;
+  padding: 10px;
+  border: 1px solid #596f8f88;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #162235f0, #0d1624f5);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gem-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  color: #e6f2ff;
+}
+.gem-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.gem-actions button {
+  padding: 4px 8px;
+  border: 1px solid #6ca8d477;
+  border-radius: 7px;
+  background: #1b2f49;
+  color: #e2f1ff;
+  font-size: 11px;
+  font-weight: 800;
+}
+.gem-actions button:disabled { opacity: 0.45; }
+.gem-slots {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+.gem-slot {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #415570;
+  border-radius: 8px;
+  background: #111c2d;
+  overflow: hidden;
+}
+.gem-slot[data-selected=true] { border-color: #7ee8d9; box-shadow: 0 0 0 1px #7ee8d955; }
+.gem-slot-main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 2px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #d8e7f8;
+}
+.gem-unsocket {
+  padding: 2px 0;
+  border-top: 1px solid #354760;
+  background: #231b26;
+  color: #fda4af;
+  font-size: 10px;
+  font-weight: 700;
+}
+.gem-bag { display: flex; flex-direction: column; gap: 5px; }
+.gem-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid #4e637f;
+  border-radius: 8px;
+  background: #0e1828;
+}
+.gem-chip-use {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  gap: 1px;
+  font-size: 11px;
+  font-weight: 800;
+}
+.gem-chip-use small { font-size: 10px; font-weight: 600; color: #9db2cc; }
+.gem-combine {
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid #fbbf2488;
+  border-radius: 6px;
+  background: #3d2c12;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 900;
+}
+.gem-empty { font-size: 11px; color: #94a9c4; text-align: center; line-height: 1.45; }
