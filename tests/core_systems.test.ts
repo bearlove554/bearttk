@@ -23,6 +23,7 @@ import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbil
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '../src/data/bossBounty';
+import { countPendingDailyTasks, getDailyChecklist } from '../src/data/dailyChecklist';
 import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
@@ -6482,5 +6483,23 @@ describe('Z81 black market gold quick-sweep', () => {
     assert.equal(bought, 1);
     assert.isAbove(getState().gems, 100);
     assert.equal(getState().buyAllGoldMarketOffers(), 0);
+  });
+});
+
+describe('Z82 daily free checklist tracker', () => {
+  test('tracks all 4 daily free tasks and decreases pending count as each is completed', () => {
+    const today = localDateKey();
+    assert.lengthOf(getDailyChecklist(getState(), today), 4);
+    assert.equal(countPendingDailyTasks(getState(), today), 4);
+
+    getState().claimSupply();
+    assert.equal(countPendingDailyTasks(getState(), today), 3);
+
+    setState({ gold: 500_000 });
+    getState().buyAllGoldMarketOffers();
+    assert.equal(countPendingDailyTasks(getState(), today), 2);
+
+    setState({ wheelDate: today, freeSpinUsed: true, bossBountyDate: today, bossBountyKills: 1, bossBountyClaimed: true });
+    assert.equal(countPendingDailyTasks(getState(), today), 0);
   });
 });

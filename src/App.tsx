@@ -73,6 +73,7 @@ import { ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
+import { getDailyChecklist } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
@@ -1434,6 +1435,24 @@ function DailyBounties({ state }: { state: TowerGameState }) {
           onClick={() => state.claimBossBounty()}>
           {claimed ? '已领取' : ready ? '领取' : '待解锁'}
         </button> : <button className="reward-label w-16" onClick={() => state.teleport(target.stageIndex)}>前往讨伐</button>}
+      </div>;
+    })()}
+    {(() => {
+      const checks = getDailyChecklist(state, localDateKey());
+      const doneCount = checks.filter(c => c.done).length;
+      return <div className="rounded-xl border border-cyan-300/25 bg-slate-950/70 p-2.5 text-xs">
+        <div className="mb-1.5 flex items-center justify-between font-black text-cyan-200">
+          <span>📋 今日必做清单</span>
+          <span className="tabular-nums">{doneCount}/{checks.length}</span>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {checks.map(item => <div key={item.id}
+            className={'rounded-lg border px-2 py-1 text-[11px] font-bold ' + (item.done
+              ? 'border-teal-300/30 bg-teal-950/40 text-teal-200'
+              : 'border-amber-300/30 bg-amber-950/30 text-amber-100')}>
+            {item.icon} {item.label} · {item.done ? '✓' : '待办'}
+          </div>)}
+        </div>
       </div>;
     })()}
   </div>;
