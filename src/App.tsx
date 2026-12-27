@@ -395,8 +395,13 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
       </button>
       <EndlessHall entries={state.endlessHall} />
       {state.endlessUnlocked && <details className="mt-2 rounded-xl border border-violet-300/30 bg-violet-950/35 px-3 py-2 text-xs">
-        <summary className="cursor-pointer font-black text-violet-200">
-          🏆 深渊波次里程碑 ({state.claimedEndlessMilestones.length}/{ENDLESS_MILESTONES.length})
+        <summary className="flex cursor-pointer items-center justify-between gap-2 font-black text-violet-200">
+          <span>🏆 深渊波次里程碑 ({state.claimedEndlessMilestones.length}/{ENDLESS_MILESTONES.length})</span>
+          {ENDLESS_MILESTONES.some(m => !state.claimedEndlessMilestones.includes(m.wave) && state.bestEndlessWave >= m.wave) && (
+            <button type="button" className="defense-pill" onClick={e => { e.preventDefault(); state.claimAllEndlessMilestones(); }}>
+              ⚡ 全领
+            </button>
+          )}
         </summary>
         <div className="mt-2 space-y-1.5">
           {ENDLESS_MILESTONES.map(m => {

@@ -104,6 +104,7 @@ export interface TowerGameState extends Progress {
   claimBossBounty: () => boolean;
   claimAllDailyBounties: () => number;
   claimEndlessMilestone: (wave: number) => boolean;
+  claimAllEndlessMilestones: () => number;
   claimPassTier: (tier: number) => boolean;
   claimAllPassTiers: () => boolean;
   comboCount: number;
@@ -1059,6 +1060,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('level');
     return true;
+  },
+  claimAllEndlessMilestones: () => {
+    let claimed = 0;
+    for (const def of ENDLESS_MILESTONES) {
+      if (get().claimEndlessMilestone(def.wave)) claimed += 1;
+    }
+    return claimed;
   },
 
   claimAllActivityRewards: () => {

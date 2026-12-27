@@ -7776,3 +7776,14 @@ describe('Z159 claimAllMasteryTiers one-tap collector', () => {
     assert.equal(getState().claimAllMasteryTiers(), 0);
   });
 });
+
+describe('Z160 claimAllEndlessMilestones one-tap collector', () => {
+  test('claims every reached endless wave milestone in one tap and grants gems, shards and gems', () => {
+    setState({ endlessUnlocked: true, bestEndlessWave: 15, claimedEndlessMilestones: [], gems: 0, relicShards: 0 });
+    const count = getState().claimAllEndlessMilestones();
+    assert.equal(count, 3);
+    assert.equal(getState().gems, 10 + 18 + 28);
+    assert.equal(getState().relicShards, 1 + 2 + 3);
+    assert.equal(getState().claimAllEndlessMilestones(), 0);
+  });
+});
