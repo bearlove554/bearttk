@@ -71,7 +71,7 @@ import {
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, getBgmModeLabel, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket';
-import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
+import { getPrizeProbabilityPct, getSupplyWheelStatus, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress } from '@/data/stages';
@@ -924,10 +924,11 @@ function SupplyWheel({ state }: { state: TowerGameState }) {
   const [result, setResult] = useState('');
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
-  const free = !state.freeSpinUsed;
-  const remaining = WHEEL_MAX_PAID_SPINS - state.paidSpinsToday;
-  const capped = !free && remaining <= 0;
-  const short = !free && state.gems < WHEEL_PAID_COST;
+  const wheelStatus = getSupplyWheelStatus(state, localDateKey());
+  const free = wheelStatus.freeAvailable;
+  const remaining = wheelStatus.paidRemaining;
+  const capped = wheelStatus.totalRemaining <= 0;
+  const short = wheelStatus.nextCost !== null && state.gems < wheelStatus.nextCost;
   const spin = (button: HTMLButtonElement) => {
     const prize = state.spinSupplyWheel();
     if (!prize) return;

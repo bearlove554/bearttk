@@ -32,3 +32,23 @@ export function freshSupplyWheel(wheelDate: string) {
 export function getPrizeProbabilityPct(prize: SupplyWheelPrize): number {
   return totalWeight > 0 ? Math.round((prize.weight / totalWeight) * 100) : 0;
 }
+
+export interface SupplyWheelStatus {
+  freeAvailable: boolean;
+  paidRemaining: number;
+  totalRemaining: number;
+  nextCost: number | null;
+}
+
+export function getSupplyWheelStatus(
+  state: { wheelDate: string; freeSpinUsed: boolean; paidSpinsToday: number },
+  today: string,
+): SupplyWheelStatus {
+  const isToday = state.wheelDate === today;
+  const freeAvailable = !isToday || !state.freeSpinUsed;
+  const paidUsed = isToday ? Math.max(0, Math.floor(state.paidSpinsToday) || 0) : 0;
+  const paidRemaining = Math.max(0, WHEEL_MAX_PAID_SPINS - paidUsed);
+  const totalRemaining = (freeAvailable ? 1 : 0) + paidRemaining;
+  const nextCost = freeAvailable ? 0 : paidRemaining > 0 ? WHEEL_PAID_COST : null;
+  return { freeAvailable, paidRemaining, totalRemaining, nextCost };
+}

@@ -51,7 +51,7 @@ import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
-import { freshSupplyWheel, getPrizeProbabilityPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
+import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { getNextSkillRune, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
@@ -7965,5 +7965,28 @@ describe('Z172 overall 16-stage campaign progress summary', () => {
     assert.deepEqual(getCampaignProgressSummary(8, false), { clearedStages: 8, totalStages: 16, percent: 50, completed: false });
     assert.deepEqual(getCampaignProgressSummary(15, false), { clearedStages: 15, totalStages: 16, percent: 94, completed: false });
     assert.deepEqual(getCampaignProgressSummary(15, true), { clearedStages: 16, totalStages: 16, percent: 100, completed: true });
+  });
+});
+
+describe('Z173 supply wheel daily spin status helper', () => {
+  test('tracks free spin availability, remaining paid spins and next spin cost cleanly', () => {
+    assert.deepEqual(getSupplyWheelStatus({ wheelDate: '2026-01-01', freeSpinUsed: true, paidSpinsToday: 5 }, '2026-01-02'), {
+      freeAvailable: true,
+      paidRemaining: WHEEL_MAX_PAID_SPINS,
+      totalRemaining: WHEEL_MAX_PAID_SPINS + 1,
+      nextCost: 0,
+    });
+    assert.deepEqual(getSupplyWheelStatus({ wheelDate: '2026-01-02', freeSpinUsed: true, paidSpinsToday: 2 }, '2026-01-02'), {
+      freeAvailable: false,
+      paidRemaining: WHEEL_MAX_PAID_SPINS - 2,
+      totalRemaining: WHEEL_MAX_PAID_SPINS - 2,
+      nextCost: WHEEL_PAID_COST,
+    });
+    assert.deepEqual(getSupplyWheelStatus({ wheelDate: '2026-01-02', freeSpinUsed: true, paidSpinsToday: WHEEL_MAX_PAID_SPINS }, '2026-01-02'), {
+      freeAvailable: false,
+      paidRemaining: 0,
+      totalRemaining: 0,
+      nextCost: null,
+    });
   });
 });
