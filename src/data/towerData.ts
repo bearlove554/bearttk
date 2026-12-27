@@ -316,6 +316,31 @@ export function getWallUpgradeSummary(wallLevel: number, gold: number): WallUpgr
 export const maxBreach = (levels: TalentLevels, relics?: RelicLevels) =>
   20 + levels.wallArmor * 2 + (relics?.bowl ?? 0) * RELIC_STEP.wall;
 export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 25 : kills >= 20 ? 10 : 0;
+
+export interface NextComboTier {
+  currentBonus: number;
+  nextTarget: number;
+  killsNeeded: number;
+  nextBonus: number;
+}
+
+const COMBO_TIERS = [
+  { target: 20, bonus: 10 },
+  { target: 50, bonus: 25 },
+  { target: 100, bonus: 50 },
+] as const;
+
+export function getNextComboTier(kills: number): NextComboTier | null {
+  const k = Math.max(0, Math.floor(kills) || 0);
+  const next = COMBO_TIERS.find(t => k < t.target);
+  if (!next) return null;
+  return {
+    currentBonus: comboBonus(k),
+    nextTarget: next.target,
+    killsNeeded: next.target - k,
+    nextBonus: next.bonus,
+  };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,

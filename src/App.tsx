@@ -30,6 +30,7 @@ import {
   skillUpgradeCost,
   STAGE_NAMES,
   TALENT_DEFS,
+  getNextComboTier,
   getSkillSummary,
   getTalentSummary,
   getWallUpgradeSummary,
@@ -2216,6 +2217,10 @@ export default function App(): ReactElement {
             style={advisor ? { bottom: 42 } : { top: bossHud ? 114 : 72 }}>
             <span className="inline-block motion-safe:animate-pulse">🔥</span> {combo} 连杀
             {bonus > 0 && <span className="text-amber-200"> · +{bonus}%金</span>}
+            {(() => {
+              const nextCombo = getNextComboTier(combo);
+              return nextCombo && <span className="text-orange-200/85"> · 差{nextCombo.killsNeeded}升+{nextCombo.nextBonus}%</span>;
+            })()}
             <span className="absolute inset-0 rounded-full ring-2 ring-amber-300/50 motion-safe:animate-pulse" />
           </div>}
           {bossHud && bossAbility && (

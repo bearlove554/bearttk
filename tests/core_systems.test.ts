@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, getSkillSummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, getNextComboTier, getSkillSummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -7261,5 +7261,15 @@ describe('Z127 flawless defense streak progress tracker', () => {
     assert.deepEqual(getPerfectStreakProgress(2), { streak: 2, goldBonusPct: 20, clearsUntilGem: 1, bonusGemsEarned: 0 });
     assert.deepEqual(getPerfectStreakProgress(3), { streak: 3, goldBonusPct: 30, clearsUntilGem: 3, bonusGemsEarned: 1 });
     assert.deepEqual(getPerfectStreakProgress(6), { streak: 6, goldBonusPct: 50, clearsUntilGem: 3, bonusGemsEarned: 2 });
+  });
+});
+
+describe('Z128 live kill combo next-tier countdown', () => {
+  test('tracks kills needed for next combo gold tier (20/50/100) and returns null at 100+', () => {
+    assert.deepEqual(getNextComboTier(12), { currentBonus: 0, nextTarget: 20, killsNeeded: 8, nextBonus: 10 });
+    assert.deepEqual(getNextComboTier(35), { currentBonus: 10, nextTarget: 50, killsNeeded: 15, nextBonus: 25 });
+    assert.deepEqual(getNextComboTier(80), { currentBonus: 25, nextTarget: 100, killsNeeded: 20, nextBonus: 50 });
+    assert.isNull(getNextComboTier(100));
+    assert.isNull(getNextComboTier(250));
   });
 });
