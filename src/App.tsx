@@ -68,7 +68,7 @@ import {
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
-import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
+import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, getBgmModeLabel, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket';
 import { getPrizeProbabilityPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
@@ -1279,6 +1279,10 @@ function Settings({ state }: { state: TowerGameState }) {
               写入本地
             </button>
             <button type="button" onClick={() => { downloadSaveFile(state); playSfx('coin'); }}
+              title={(() => {
+                const h = getSaveHealthSummary(state);
+                return `导出日期命名 JSON 备份 · 存档校验：${h.valid ? '正常✓' : '待同步'} · 大小 ${h.sizeKb} KB`;
+              })()}
               className="rounded-full border border-cyan-300/40 bg-cyan-950/60 px-3 py-2 text-xs text-cyan-200">
               📥 下载备份
             </button>

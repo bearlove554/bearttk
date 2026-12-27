@@ -68,7 +68,7 @@ import {
   combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
-import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
+import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
 import { getBgmModeLabel } from '../src/engine/bgm';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
@@ -7909,5 +7909,36 @@ describe('Z169 claimAllEverything universal reward collector', () => {
     assert.isAbove(res.gemsEarned, 20);
     assert.equal(getState().gems, 10 + res.gemsEarned);
     assert.equal(getState().claimAllEverything().totalClaimed, 0);
+  });
+});
+
+describe('Z170 milestone: save health telemetry & Z151-Z169 integrated check', () => {
+  test('verifies save round-trip health summary alongside Z151-Z169 QoL helpers', () => {
+    setState({
+      highestStageIndex: 15,
+      stageIndex: 15,
+      endlessUnlocked: true,
+      bestEndlessWave: 15,
+      gold: 150_000,
+      gems: 120,
+      relicShards: 12,
+      flawlessBossClears: 1,
+      totalKills: 300,
+    });
+    getState().runDailyAndOptimize();
+    getState().claimAllEverything();
+
+    const health = getSaveHealthSummary(getState());
+    assert.isTrue(health.valid);
+    assert.isAbove(health.bytes, 100);
+    assert.isAbove(Number(health.sizeKb), 0);
+
+    assert.equal(getBgmModeLabel(4, 'auto'), '跟随章节 · 极寒水坝');
+    assert.isAbove(getMutatorCounterTip(DAILY_MUTATORS[0]).length, 10);
+    assert.equal(getOfflineCapProgress(MAX_OFFLINE_SECONDS).percent, 100);
+    assert.isAbove(flareGold(getState()), 0);
+    assert.equal(getBossEnrageProgress(500, 1000).enraged, true);
+    assert.equal(getBossMomentumProgress(5).maxed, true);
+    assert.equal(nextGameSpeed(3), 1);
   });
 });

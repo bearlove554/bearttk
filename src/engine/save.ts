@@ -582,3 +582,20 @@ export function downloadSaveFile(state: Progress): void {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+export interface SaveHealthSummary {
+  valid: boolean;
+  bytes: number;
+  sizeKb: string;
+}
+
+export function getSaveHealthSummary(state: Progress): SaveHealthSummary {
+  const json = exportGame(state);
+  const bytes = json.length;
+  const valid = importGame(json) !== null;
+  return {
+    valid,
+    bytes,
+    sizeKb: (bytes / 1024).toFixed(1),
+  };
+}
