@@ -170,6 +170,7 @@ export interface TowerGameState extends Progress {
   craftRandomGem: () => boolean;
   craftGemBatch: (count?: number) => number;
   applyIdleFarmingPreset: () => void;
+  applyHighFxCombatPreset: () => void;
   autoSocketBestGems: (mode?: 'dps' | 'gold') => number;
   optimizeAllGems: (mode?: 'dps' | 'gold') => { combined: number; equipped: number };
   upgradeCheapestSkill: () => boolean;
@@ -1376,6 +1377,19 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       autoUpgradeEnabled: true,
       lowPowerMode: true,
       toast: supplyToast('🤖 已一键开启全自动省电挂机模式（自动技能/选芯/强化/省电）'),
+    });
+    playSfx('level');
+  },
+
+  applyHighFxCombatPreset: () => {
+    const state = get();
+    if (state.offline) return;
+    set({
+      graphicsQuality: 'high',
+      lowPowerMode: false,
+      damageNumberMode: 'full',
+      hapticsEnabled: true,
+      toast: supplyToast('⚡ 已切换高画质爽战模式（全特效/全跳字/震动反馈）'),
     });
     playSfx('level');
   },

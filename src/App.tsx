@@ -1143,11 +1143,17 @@ function Settings({ state }: { state: TowerGameState }) {
             </button>
           </div>
         </div>
-        <div className="mt-3 flex items-center justify-between font-bold">🤖 全自动省电挂机
-          <button type="button" onClick={state.applyIdleFarmingPreset}
-            className="rounded-full border border-amber-300/50 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
-            一键配齐挂机
-          </button>
+        <div className="mt-3 flex items-center justify-between font-bold">🤖 战地预设方案
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={state.applyIdleFarmingPreset}
+              className="rounded-full border border-amber-300/50 bg-amber-950/50 px-3 py-2 text-xs text-amber-200">
+              省电挂机
+            </button>
+            <button type="button" onClick={state.applyHighFxCombatPreset}
+              className="rounded-full border border-cyan-300/50 bg-cyan-950/50 px-3 py-2 text-xs text-cyan-200">
+              ⚡ 全特效爽战
+            </button>
+          </div>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">🔄 恢复默认视听设置
           <button type="button" onClick={state.resetVisualAudioSettings}

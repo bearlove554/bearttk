@@ -3,6 +3,7 @@ import { getStreakGoldBonus } from './dailyStreak';
 import { getFormationDef } from './formations';
 import { getGemResonance, getGlobalGemGoldBonus } from './gems';
 import { isLastStandActive } from './lastStand';
+import { evaluatePowerTier } from './powerTier';
 import { getStageWeather } from './weather';
 import type { DailyMutator } from './mutators';
 import { RELIC_STEP } from './relics';
@@ -65,8 +66,9 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
 
 export function formatBuildSnapshot(state: BuildState & { peakDpsRecord?: number }, dps: number, now = Date.now()): string {
   const build = computeBuildBreakdown(state, now);
+  const tier = evaluatePowerTier(dps).current;
   const lines = [
-    '【五雄末日高楼 v4.0 · 当前构筑简报】',
+    `【五雄末日高楼 v5.0 · ${tier.grade}级 ${tier.title} · 构筑简报】`,
     `⚔️ 理论秒伤：${Math.round(dps).toLocaleString()}　📈 历史峰值：${Math.round(state.peakDpsRecord ?? 0).toLocaleString()}`,
     `💥 总攻击 ×${build.attackMultiplier.toFixed(2)} ｜ 射速 ×${build.fireRateMultiplier.toFixed(2)} ｜ 暴击 ${Math.round(build.critChance * 100)}% / ${Math.round(build.critDamage * 100)}%`,
     `🛡️ 战术阵型：${build.formation.icon} ${build.formation.name} ｜ 宝石共鸣：${build.gemResonance.name}`,

@@ -6045,7 +6045,7 @@ describe('Z56 build snapshot share formatter', () => {
     getState().setFormation('assault');
     getState().recordLiveDps(54_321);
     const text = formatBuildSnapshot(getState(), 12_345);
-    assert.include(text, 'v4.0');
+    assert.include(text, 'v5.0');
     assert.include(text, '12,345');
     assert.include(text, '54,321');
     assert.include(text, '狂攻阵型');
@@ -6574,5 +6574,18 @@ describe('Z87 account score scaling & poster rows stability', () => {
     for (const type of GEM_TYPES) getState().grantGem(type, 4, 1);
     getState().optimizeAllGems('dps');
     assert.isAbove(computeAccountScore(getState()), s0 + 2000);
+  });
+});
+
+describe('Z88 high-FX combat preset & v5.0 power-tier snapshot', () => {
+  test('applyHighFxCombatPreset restores full visual fidelity after idle preset', () => {
+    getState().applyIdleFarmingPreset();
+    assert.isTrue(getState().lowPowerMode);
+    getState().applyHighFxCombatPreset();
+    assert.isFalse(getState().lowPowerMode);
+    assert.equal(getState().graphicsQuality, 'high');
+    assert.equal(getState().damageNumberMode, 'full');
+    assert.isTrue(getState().hapticsEnabled);
+    assert.include(formatBuildSnapshot(getState(), 25_000), 'S级');
   });
 });
