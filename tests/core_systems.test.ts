@@ -6,6 +6,7 @@ import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP 
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
+import { sortWeapons, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId } from '../src/data/formations';
 import {
@@ -5817,5 +5818,34 @@ describe('Z47 last stand crisis passive', () => {
     const breakdown = computeBuildBreakdown(getState());
     assert.isTrue(breakdown.lastStand);
     assert.equal(breakdown.attackSources.lastStand, LAST_STAND_BONUS.damageMult);
+  });
+});
+
+describe('Z48 weapon sorting & unsocket all gems', () => {
+  test('sortWeapons orders by score, rarity, or enhance level without mutating input', () => {
+    assert.lengthOf(WEAPON_SORT_MODES, 3);
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const wRareHighEnh = { ...base, id: 'rare-hi', rarity: 'rare' as const, enhanceLevel: 8, affixes: [{ type: 'atkPct' as const, value: 10 }] };
+    const wLegendLowEnh = { ...base, id: 'leg-lo', rarity: 'legendary' as const, enhanceLevel: 0, affixes: [{ type: 'atkPct' as const, value: 30 }] };
+    const wEpicMid = { ...base, id: 'epic-mid', rarity: 'epic' as const, enhanceLevel: 4, affixes: [{ type: 'atkPct' as const, value: 20 }] };
+    const input = [wRareHighEnh, wEpicMid, wLegendLowEnh];
+
+    assert.equal(sortWeapons(input, 'rarity')[0].id, 'leg-lo');
+    assert.equal(sortWeapons(input, 'enhance')[0].id, 'rare-hi');
+    assert.equal(sortWeapons(input, 'score')[0].id, 'leg-lo');
+    assert.deepEqual(input.map(w => w.id), ['rare-hi', 'epic-mid', 'leg-lo']);
+  });
+
+  test('unsocketAllGems returns all equipped gems to bag and enables immediate combining', () => {
+    assert.equal(getState().unsocketAllGems(), 0);
+    getState().grantGem('ruby', 1, 3);
+    getState().socketGem('laosi', 'ruby', 1);
+    getState().socketGem('yanxiong', 'ruby', 1);
+    getState().socketGem('laopeng', 'ruby', 1);
+    assert.equal(getState().unsocketAllGems(), 3);
+    assert.deepEqual(getState().equippedGems, {});
+    assert.equal(getState().gemInventory['ruby:1'], 3);
+    assert.equal(getState().combineAllGems(), 1);
+    assert.equal(getState().gemInventory['ruby:2'], 1);
   });
 });

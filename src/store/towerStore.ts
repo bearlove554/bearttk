@@ -143,6 +143,7 @@ export interface TowerGameState extends Progress {
   grantGem: (type: GemType, tier?: GemTier, count?: number) => void;
   socketGem: (heroId: HeroId, type: GemType, tier: GemTier) => boolean;
   unsocketGem: (heroId: HeroId) => boolean;
+  unsocketAllGems: () => number;
   combineGems: (type: GemType, tier: GemTier) => boolean;
   combineAllGems: () => number;
   craftRandomGem: () => boolean;
@@ -976,6 +977,25 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('level');
     return true;
+  },
+
+  unsocketAllGems: () => {
+    const state = get();
+    if (state.offline) return 0;
+    const entries = Object.values(state.equippedGems).filter((gem): gem is { type: GemType; tier: GemTier } => Boolean(gem));
+    if (entries.length === 0) return 0;
+    const nextInv = { ...state.gemInventory };
+    for (const gem of entries) {
+      const key = getGemKey(gem.type, gem.tier);
+      nextInv[key] = (nextInv[key] ?? 0) + 1;
+    }
+    set({
+      equippedGems: {},
+      gemInventory: nextInv,
+      toast: supplyToast(`📤 已安全卸下全部 ${entries.length} 颗元素宝石`),
+    });
+    playSfx('level');
+    return entries.length;
   },
 
   combineGems: (type, tier) => {

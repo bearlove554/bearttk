@@ -50,6 +50,7 @@ import {
   weaponPowerDelta, weaponPowerScore, weaponRarities, type Weapon,
 } from '@/data/weapons';
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
+import { sortWeapons, WEAPON_SORT_MODES, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemKey, getGemResonance, getGlobalGemGoldBonus, MAX_GEM_TIER,
@@ -537,6 +538,9 @@ function GemWorkshop({ state, hero, selectHero }: {
         <button type="button" disabled={state.relicShards < GEM_CRAFT_SHARD_COST} onClick={() => state.craftRandomGem()}>
           🔨 {GEM_CRAFT_SHARD_COST}碎片锻造
         </button>
+        <button type="button" disabled={resonance.socketedCount === 0} onClick={() => state.unsocketAllGems()}>
+          📤 全部卸下
+        </button>
       </div>
     </div>
     <div className="text-[11px] font-bold" style={{ color: resonance.tier === 2 ? '#fde68a' : resonance.tier === 1 ? '#9bf5e6' : '#94a9c4' }}>
@@ -580,8 +584,10 @@ function GemWorkshop({ state, hero, selectHero }: {
 function WeaponArmory({ state, hero, selectHero }: {
   state: TowerGameState; hero: HeroId | null; selectHero: (hero: HeroId | null) => void;
 }) {
+  const [sortMode, setSortMode] = useState<WeaponSortMode>('score');
   const { equippedWeapons, weaponInventory } = state;
-  const inventory = hero ? weaponInventory.filter(item => item.heroId === hero) : weaponInventory;
+  const filtered = hero ? weaponInventory.filter(item => item.heroId === hero) : weaponInventory;
+  const inventory = sortWeapons(filtered, sortMode);
   const upgrades = new Set(UNIT_DEFS.filter(unit => hasWeaponUpgrade(state, unit.heroId)).map(unit => unit.heroId));
   const current = hero && equippedWeapons[hero];
   const active = getActiveResonances(equippedWeapons, state.relicLevels);
@@ -642,9 +648,16 @@ function WeaponArmory({ state, hero, selectHero }: {
           : <span>装备史诗+武器且解锁{relic.name}激活【{selected.name}】</span>}
       </div>
     </div>}
-    <h2 className="flex justify-between font-bold text-slate-300">
+    <h2 className="flex flex-wrap items-center justify-between gap-1 font-bold text-slate-300">
       <span>背包 {weaponInventory.length}/{WEAPON_CAPACITY}{hero && ` · ${heroNames[hero]}`}</span>
-      <span className="text-slate-400">{hero ? '点击全部查看所有武器' : '点击头像查看词缀与备用武器'}</span>
+      <span className="flex items-center gap-1" role="group" aria-label="武器排序">
+        {WEAPON_SORT_MODES.map(mode => <button key={mode.id} type="button" aria-pressed={sortMode === mode.id}
+          onClick={() => setSortMode(mode.id)}
+          className={'rounded px-1.5 py-0.5 text-[10px] font-bold ' + (sortMode === mode.id
+            ? 'bg-teal-300 text-teal-950' : 'bg-slate-800/80 text-slate-300')}>
+          {mode.label}
+        </button>)}
+      </span>
     </h2>
     {!!inventory.length && <div className="weapon-grid">
       {inventory.map(weapon => <WeaponCard key={weapon.id} state={state} weapon={weapon} />)}
