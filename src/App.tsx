@@ -30,6 +30,8 @@ import {
   skillUpgradeCost,
   STAGE_NAMES,
   TALENT_DEFS,
+  getSkillSummary,
+  getTalentSummary,
   talentUpgradeCost,
   UNIT_DEFS,
   UNIT_TRAITS,
@@ -2319,6 +2321,10 @@ export default function App(): ReactElement {
               {shopPages.map(page => <button key={page} aria-pressed={shopPage === page}
                 onClick={() => { setShopPage(page); setWeaponHero(null); }}>{page}</button>)}
             </div> : tab === '天赋' ? <div className="flex items-center gap-1">
+              {(() => {
+                const s = getTalentSummary(state.talentLevels);
+                return <span className="font-mono text-[11px] font-bold text-cyan-200/85">{s.totalLevels}/{s.maxTotalLevels}</span>;
+              })()}
               <button className="talent-quick" disabled={!nextTalent} onClick={state.upgradeCheapestTalent}
                 title={nextTalent ? `升级${nextTalent.def.name} · 永久提升，全队共享` : '暂无可升级天赋'}>
                 ⚡ 点最划算
@@ -2327,6 +2333,10 @@ export default function App(): ReactElement {
               <button className="defense-pill" disabled={!nextTalent} onClick={state.upgradeAllAffordableTalents}
                 title="按最便宜优先一口气连升全部可负担的永久天赋">全升</button>
             </div> : <div className="flex items-center gap-1">
+              {(() => {
+                const s = getSkillSummary(state.skillLevels);
+                return <span className="font-mono text-[11px] font-bold text-amber-200/85">{s.totalLevels}/{s.maxTotalLevels}</span>;
+              })()}
               <button className="talent-quick" disabled={!nextSkill} onClick={state.upgradeCheapestSkill}
                 title={nextSkill ? `升级 ${nextSkill.name} · 钻石升级，下次施放生效` : '钻石不足或全部技能已满级'}>
                 ⚡ 点最划算技能

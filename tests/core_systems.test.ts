@@ -63,7 +63,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, getSkillSummary, getTalentSummary, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -6825,5 +6825,25 @@ describe('Z103 relic armory collection summary', () => {
     assert.equal(mid.totalLevels, 15);
     assert.equal(mid.maxTotalLevels, 30);
     assert.equal(mid.completionPct, 50);
+  });
+});
+
+describe('Z104 talent and skill tree progress summaries', () => {
+  test('computes total levels, maxed counts and completion percentage for both talents and active skills', () => {
+    const t0 = getTalentSummary(newGame().talentLevels);
+    assert.equal(t0.totalLevels, 0);
+    assert.equal(t0.maxTotalLevels, TALENT_DEFS.length * MAX_TALENT_LEVEL);
+
+    const t1 = getTalentSummary({ critChance: 10, critDamage: 5, fireRate: 10, goldBonus: 0, wallArmor: 0, knockback: 5 });
+    assert.equal(t1.totalLevels, 30);
+    assert.equal(t1.maxedCount, 2);
+    assert.equal(t1.completionPct, 50);
+
+    const s0 = getSkillSummary(newGame().skillLevels);
+    assert.equal(s0.totalLevels, ACTIVE_SKILLS.length);
+    const s1 = getSkillSummary({ missile: 10, lightning: 5, barrage: 10 });
+    assert.equal(s1.totalLevels, 25);
+    assert.equal(s1.maxedCount, 2);
+    assert.equal(s1.completionPct, Math.round((25 / (ACTIVE_SKILLS.length * MAX_SKILL_LEVEL)) * 100));
   });
 });

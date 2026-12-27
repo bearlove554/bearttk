@@ -248,6 +248,37 @@ export type TalentLevels = Record<TalentId, number>;
 export const MAX_TALENT_LEVEL = 10;
 export const talentUpgradeCost = (def: TalentDef, level: number) =>
   def.currency === 'gold' ? Math.round(200 * 1.7 ** level) : 5 + level * 3;
+
+export interface TreeProgressSummary {
+  totalLevels: number;
+  maxTotalLevels: number;
+  maxedCount: number;
+  completionPct: number;
+}
+
+export function getTalentSummary(levels: TalentLevels): TreeProgressSummary {
+  let totalLevels = 0;
+  let maxedCount = 0;
+  for (const def of TALENT_DEFS) {
+    const lv = Math.min(MAX_TALENT_LEVEL, Math.max(0, Math.floor(levels[def.id]) || 0));
+    totalLevels += lv;
+    if (lv >= MAX_TALENT_LEVEL) maxedCount += 1;
+  }
+  const maxTotalLevels = TALENT_DEFS.length * MAX_TALENT_LEVEL;
+  return { totalLevels, maxTotalLevels, maxedCount, completionPct: Math.round((totalLevels / maxTotalLevels) * 100) };
+}
+
+export function getSkillSummary(levels: Record<SkillId, number>): TreeProgressSummary {
+  let totalLevels = 0;
+  let maxedCount = 0;
+  for (const skill of ACTIVE_SKILLS) {
+    const lv = Math.min(MAX_SKILL_LEVEL, Math.max(1, Math.floor(levels[skill.id]) || 1));
+    totalLevels += lv;
+    if (lv >= MAX_SKILL_LEVEL) maxedCount += 1;
+  }
+  const maxTotalLevels = ACTIVE_SKILLS.length * MAX_SKILL_LEVEL;
+  return { totalLevels, maxTotalLevels, maxedCount, completionPct: Math.round((totalLevels / maxTotalLevels) * 100) };
+}
 export const maxBreach = (levels: TalentLevels, relics?: RelicLevels) =>
   20 + levels.wallArmor * 2 + (relics?.bowl ?? 0) * RELIC_STEP.wall;
 export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 25 : kills >= 20 ? 10 : 0;
