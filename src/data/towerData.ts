@@ -1,4 +1,5 @@
 import { achievementMultiplier } from '@/data/eventsAndAchievements';
+import { getStreakGoldBonus } from '@/data/dailyStreak';
 import { getFormationDef, type FormationId } from '@/data/formations';
 import { getGemResonance, getGlobalGemGoldBonus, getHeroGemBonuses, type EquippedGems } from '@/data/gems';
 import { LAST_STAND_BONUS } from '@/data/lastStand';
@@ -252,10 +253,10 @@ export const comboBonus = (kills: number) => kills >= 100 ? 50 : kills >= 50 ? 2
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,
-  resonance = resonanceBonuses(equippedWeapons, relics), equippedGems?: EquippedGems) =>
+  resonance = resonanceBonuses(equippedWeapons, relics), equippedGems?: EquippedGems, streakDays = 0) =>
   (1 + levels.goldBonus * 0.15) * (1 + (relics?.abacus ?? 0) * RELIC_STEP.gold / 100)
   * (1 + aggregateWeaponBonuses(equippedWeapons).goldPct / 100) * (1 + resonance.gold)
-  * (1 + getGlobalGemGoldBonus(equippedGems) / 100) * getPrestigeBonuses(prestigeMedals).goldMult;
+  * (1 + getGlobalGemGoldBonus(equippedGems) / 100) * (1 + getStreakGoldBonus(streakDays) / 100) * getPrestigeBonuses(prestigeMedals).goldMult;
 
 export const masteryAttackPercent = (claimed: readonly number[]) => claimed.length * 5;
 

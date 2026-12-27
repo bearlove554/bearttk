@@ -1,0 +1,27 @@
+import { localDateKey } from './eventsAndAchievements';
+
+export function previousDateKey(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) - 1);
+  return localDateKey(dt);
+}
+
+export function advanceDailyStreak(
+  lastStreakDate: string,
+  streakDays: number,
+  today = localDateKey(),
+): { streakDays: number; lastStreakDate: string; incremented: boolean } {
+  if (lastStreakDate === today) {
+    return { streakDays: Math.max(1, streakDays), lastStreakDate: today, incremented: false };
+  }
+  const yesterday = previousDateKey(today);
+  const nextDays = lastStreakDate === yesterday ? Math.max(1, streakDays) + 1 : 1;
+  return { streakDays: nextDays, lastStreakDate: today, incremented: true };
+}
+
+export function getStreakGoldBonus(streakDays: number): number {
+  if (streakDays >= 7) return 10;
+  if (streakDays >= 3) return 5;
+  if (streakDays >= 1) return 2;
+  return 0;
+}

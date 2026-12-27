@@ -31,6 +31,7 @@ import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating,
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
+import { advanceDailyStreak, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
@@ -6086,5 +6087,40 @@ describe('Z59 enhanceAllEquippedWeapons balanced bulk forging', () => {
     assert.equal(getState().equippedWeapons.laosi?.enhanceLevel, 10);
     assert.equal(getState().equippedWeapons.yanxiong?.enhanceLevel, 10);
     assert.equal(getState().enhanceAllEquippedWeapons(), 0);
+  });
+});
+
+describe('Z60 daily login streak bonus', () => {
+  test('advances streak on consecutive days, resets after a gap, and scales gold bonus at 1/3/7 days', () => {
+    assert.equal(getStreakGoldBonus(0), 0);
+    assert.equal(getStreakGoldBonus(1), 2);
+    assert.equal(getStreakGoldBonus(3), 5);
+    assert.equal(getStreakGoldBonus(7), 10);
+    assert.equal(getStreakGoldBonus(30), 10);
+
+    const day1 = advanceDailyStreak('', 0, '2026-12-28');
+    assert.deepEqual(day1, { streakDays: 1, lastStreakDate: '2026-12-28', incremented: true });
+    const sameDay = advanceDailyStreak('2026-12-28', 1, '2026-12-28');
+    assert.deepEqual(sameDay, { streakDays: 1, lastStreakDate: '2026-12-28', incremented: false });
+    const day2 = advanceDailyStreak('2026-12-28', 1, '2026-12-29');
+    assert.deepEqual(day2, { streakDays: 2, lastStreakDate: '2026-12-29', incremented: true });
+    const skipped = advanceDailyStreak('2026-12-28', 5, '2026-12-30');
+    assert.deepEqual(skipped, { streakDays: 1, lastStreakDate: '2026-12-30', incremented: true });
+    assert.equal(previousDateKey('2026-03-01'), '2026-02-28');
+  });
+
+  test('checkInDailyStreak applies gold multiplier, breakdown display, and save migration', () => {
+    assert.equal(getState().checkInDailyStreak(), 1);
+    assert.equal(getState().streakDays, 1);
+    setState({ streakDays: 7, lastStreakDate: localDateKey() });
+    assert.equal(computeBuildBreakdown(getState()).streakGoldBonus, 10);
+    assert.equal(getState().addGoldAndKill(100), 110);
+
+    const exported = exportGame(getState());
+    assert.equal(importGame(exported)?.streakDays, 7);
+    const legacy = JSON.parse(exported);
+    delete legacy.streakDays;
+    delete legacy.lastStreakDate;
+    assert.equal(importGame(JSON.stringify(legacy))?.streakDays, 0);
   });
 });

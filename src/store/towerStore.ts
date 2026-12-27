@@ -12,6 +12,7 @@ import {
 } from '@/data/towerData';
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
+import { advanceDailyStreak } from '@/data/dailyStreak';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { discoverWeapon, getWeaponCodex } from '@/data/weaponCodex';
 import { calculateMvp } from '@/data/defeatAdvice';
@@ -214,6 +215,7 @@ export interface TowerGameState extends Progress {
   activateGoldBoost: () => void;
   claimQuest: () => void;
   claimSupply: () => boolean;
+  checkInDailyStreak: () => number;
   claimAchievement: (id: string) => boolean;
   claimMedal: (id: MedalId) => boolean;
   claimMasteryTier: (percent: number) => boolean;
@@ -276,7 +278,7 @@ function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: Dail
 }
 
 const rewardGold = (state: Progress, amount: number) =>
-  Math.round(amount * goldMultiplier(state.talentLevels, undefined, state.equippedWeapons, state.prestigeMedals, undefined, state.equippedGems));
+  Math.round(amount * goldMultiplier(state.talentLevels, undefined, state.equippedWeapons, state.prestigeMedals, undefined, state.equippedGems, state.streakDays));
 
 export const canClaimBossCodex = (state: Progress, id: BossId) =>
   state.bossDefeatCounts[id] > 0 && !state.claimedBossCodex.includes(id);
@@ -926,12 +928,24 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const today = localDateKey();
     if (state.offline || !canClaimSupply(state, today)) return false;
     const reward = DAILY_SUPPLY_DAYS[state.claimedSupplyDays];
+    const streak = advanceDailyStreak(state.lastStreakDate, state.streakDays, today);
     set({
       gold: state.gold + reward.gold, gems: state.gems + reward.gems,
       claimedSupplyDays: state.claimedSupplyDays + 1, lastSupplyDate: today,
+      streakDays: streak.streakDays, lastStreakDate: streak.lastStreakDate,
     });
     state.broadcast('daily');
     return true;
+  },
+
+  checkInDailyStreak: () => {
+    const state = get();
+    if (state.offline) return state.streakDays;
+    const streak = advanceDailyStreak(state.lastStreakDate, state.streakDays, localDateKey());
+    if (streak.incremented) {
+      set({ streakDays: streak.streakDays, lastStreakDate: streak.lastStreakDate });
+    }
+    return streak.streakDays;
   },
 
   setAutoSalvageBelow: autoSalvageBelow => set({ autoSalvageBelow }),
@@ -1553,7 +1567,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const bounty = countKill && critical ? attack?.critKillGold ?? 0 : 0;
     const earned = raider ? computeGoldenRaiderGold(state.stageIndex, state.endlessWave)
       : Math.round(goldGain * (doubled ? 2 : 1) * (1 + comboBonus(comboCount) / 100)
-      * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals, resonance, state.equippedGems) * (1 + bonus.gold)
+      * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals, resonance, state.equippedGems, state.streakDays) * (1 + bonus.gold)
       * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1) * (1 + bounty));
     set({
       ...(countKill && advanceBounties(state, { kills: 1, drops: Number(isBoss) })),
@@ -2032,6 +2046,7 @@ useTowerStore.subscribe((state, prev) => {
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
       state.autoUpgradeEnabled !== prev.autoUpgradeEnabled || state.autoSalvageBelow !== prev.autoSalvageBelow ||
       state.targetPriority !== prev.targetPriority || state.formationId !== prev.formationId || state.chronicle !== prev.chronicle ||
+      state.streakDays !== prev.streakDays || state.lastStreakDate !== prev.lastStreakDate ||
       state.autoCast !== prev.autoCast || state.gameSpeed !== prev.gameSpeed || state.goldBoostUntil !== prev.goldBoostUntil) {
     state.save();
   }

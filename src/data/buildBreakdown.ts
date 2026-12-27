@@ -1,4 +1,5 @@
 import type { Progress } from '@/engine/save';
+import { getStreakGoldBonus } from './dailyStreak';
 import { getFormationDef } from './formations';
 import { getGemResonance, getGlobalGemGoldBonus } from './gems';
 import { isLastStandActive } from './lastStand';
@@ -23,6 +24,7 @@ type BuildState = Pick<Progress, 'talentLevels' | 'claimedAchievements' | 'relic
   breachHp?: number;
   breachMaxHp?: number;
   stageIndex?: number;
+  streakDays?: number;
 };
 
 export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
@@ -40,7 +42,8 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
   const doubled = hasDoubleGold(state.trialActive ? 0 : state.goldBoostUntil, activeBuffs, now);
   const gemGoldBonus = getGlobalGemGoldBonus(state.equippedGems);
   const gemResonance = getGemResonance(state.equippedGems);
-  const goldDropMultiplier = goldMultiplier(talentLevels, relicLevels, equippedWeapons, prestigeMedals, undefined, state.equippedGems)
+  const streakGoldBonus = getStreakGoldBonus(state.streakDays ?? 0);
+  const goldDropMultiplier = goldMultiplier(talentLevels, relicLevels, equippedWeapons, prestigeMedals, undefined, state.equippedGems, state.streakDays ?? 0)
     * (1 + chips.gold) * (1 + synergyBonuses(units).gold) * (mutator?.modifiers.goldMultiplier ?? 1)
     * (doubled ? 2 : 1) * (1 + combo / 100);
   const resonances = getActiveResonances(equippedWeapons, relicLevels);
@@ -54,7 +57,7 @@ export function computeBuildBreakdown(state: BuildState, now = Date.now()) {
     skillCooldownReduction: 1 - applySkillCooldownBonuses(1, relicLevels, activeChips, units, mutator, heroSpecs, weather),
     cooldowns: ACTIVE_SKILLS.map(skill => ({ name: skill.name,
       seconds: skillCooldown(skill, skillLevels[skill.id], relicLevels, activeChips, units, mutator, heroSpecs, weather) })),
-    goldDropMultiplier, gemGoldBonus, combo, doubled,
+    goldDropMultiplier, gemGoldBonus, streakGoldBonus, combo, doubled,
     bossDamageBonus: (1 + relicLevels.star * RELIC_STEP.eliteDamage / 100) * (1 + chips.bossDamage) - 1,
     resonances, synergies, mutator, formation, gemResonance, lastStand, weather,
   };

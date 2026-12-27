@@ -121,6 +121,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   goldBoostUntil: number;
   claimedSupplyDays: number;
   lastSupplyDate: string;
+  streakDays: number;
+  lastStreakDate: string;
   claimedAchievements: string[];
   claimedMasteryTiers: number[];
   discoveredWeaponKeys: string[];
@@ -376,6 +378,8 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     hapticsEnabled: typeof saved.hapticsEnabled === 'boolean' ? saved.hapticsEnabled : true,
     claimedSupplyDays: integer(saved.claimedSupplyDays, 0, 0, DAILY_SUPPLY_DAYS.length),
     lastSupplyDate: supplyDate(saved.lastSupplyDate),
+    streakDays: integer(saved.streakDays, 0, 0, 9999),
+    lastStreakDate: supplyDate(saved.lastStreakDate),
     claimedAchievements: ACHIEVEMENT_DEFS.map(def => def.id).filter(id => claimed.has(id)),
     claimedMasteryTiers: MASTERY_TIERS.map(tier => tier.percent).filter(percent =>
       Array.isArray(saved.claimedMasteryTiers) && saved.claimedMasteryTiers.includes(percent)),
@@ -428,7 +432,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     bgmTrackMode: state.bgmTrackMode, hapticsEnabled: state.hapticsEnabled,
     dailyMarketDate: state.dailyMarketDate, claimedMarketIds: state.claimedMarketIds,
     wheelDate: state.wheelDate, freeSpinUsed: state.freeSpinUsed, paidSpinsToday: state.paidSpinsToday,
-    claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, lowPowerMode: state.lowPowerMode, muted, volume, bgmEnabled, bgmVolume, savedAt,
+    claimedSupplyDays, lastSupplyDate, streakDays: state.streakDays, lastStreakDate: state.lastStreakDate, claimedAchievements, graphicsQuality, lowPowerMode: state.lowPowerMode, muted, volume, bgmEnabled, bgmVolume, savedAt,
   } satisfies SaveData);
 }
 
@@ -448,7 +452,7 @@ export function importGame(json: string): Progress | null {
       damageNumberMode: 'full', claimedMedals: [], flawlessBossClears: 0, meteorsIntercepted: 0, bossBreaks: 0, speed3Clears: 0,
       bestTrialDamage: 0, peakDpsRecord: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       ...freshSupplyWheel(daily.dailyBountyDate),
-      passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
+      passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off', streakDays: 0, lastStreakDate: '',
       claimedWeaponCodexTiers: [], endlessHall: [], claimedEndlessMilestones: [], gemInventory: {}, equippedGems: {},
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {}, buildLoadouts: normalizeLoadouts(),
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
