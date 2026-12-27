@@ -136,3 +136,9 @@ export function getSevenDaySupplySummary(claimedSupplyDays: number): SevenDaySup
     completed: claimedDays >= DAILY_SUPPLY_DAYS.length,
   };
 }
+
+export function formatRewardBadge(count: number): string {
+  const n = Math.floor(count) || 0;
+  if (n <= 0) return '';
+  return n > 9 ? '9+' : String(n);
+}

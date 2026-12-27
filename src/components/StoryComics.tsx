@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react';
+import { formatRewardBadge } from '@/data/eventsAndAchievements';
 import { getStoryGallerySummary, STORY_COMICS, storyUnlocked, type StoryComic } from '@/data/storyComics';
 import { playSfx } from '@/engine/sfx';
 import type { TowerGameState } from '@/store/towerStore';
@@ -19,8 +20,10 @@ export function StoryGallery({ state }: StoryProps) {
   const available = summary.claimableCount > 0;
   return <>
     <button className="relative ml-auto mr-2 rounded-md border border-amber-300/40 bg-amber-950/50 px-2 py-2 text-xs font-black text-amber-100"
-      aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-      📖 战地漫画{available && <span className="reward-dot" />}
+      aria-haspopup="dialog"
+      title={available ? `有 ${summary.claimableCount} 话漫画钻奖可领 (+${summary.claimableGems}💎)` : '阅读战地漫画'}
+      onClick={() => dialog.current?.showModal()}>
+      📖 战地漫画{available && <span className="reward-dot flex items-center justify-center px-1 text-[9px] leading-none font-black text-white">{formatRewardBadge(summary.claimableCount)}</span>}
     </button>
     <dialog ref={dialog} className="armory comic-book" aria-labelledby="gallery-title"
       onClick={event => { if (event.target === event.currentTarget) dialog.current?.close(); }}>

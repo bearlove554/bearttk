@@ -37,7 +37,7 @@ import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
-import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
+import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
@@ -7515,5 +7515,16 @@ describe('Z141 Endless Hall of Fame statistics summary', () => {
     assert.equal(stats.bestWave, 18);
     assert.equal(stats.totalHallKills, 2700);
     assert.equal(stats.topMvpHeroId, 'laosi');
+  });
+});
+
+describe('Z142 pending reward badge counter formatter', () => {
+  test('formats 0 as empty string, 1..9 verbatim, and 10+ as 9+', () => {
+    assert.equal(formatRewardBadge(0), '');
+    assert.equal(formatRewardBadge(-3), '');
+    assert.equal(formatRewardBadge(1), '1');
+    assert.equal(formatRewardBadge(9), '9');
+    assert.equal(formatRewardBadge(10), '9+');
+    assert.equal(formatRewardBadge(42), '9+');
   });
 });

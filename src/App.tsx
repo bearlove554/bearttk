@@ -44,7 +44,7 @@ import {
   wallUpgradeCost,
 } from '@/data/towerData';
 import {
-  ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, getSevenDaySupplySummary, localDateKey,
+  ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, formatRewardBadge, getSevenDaySupplySummary, localDateKey,
   remainingAchievementGems, sortAchievementsByPriority,
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
@@ -1743,14 +1743,19 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
     '收藏大师': mastery.tiers.some(tier => tier.claimable), '战令': passReady.length > 0,
   };
   const bonus = Math.round((achievementMultiplier(state.claimedAchievements) - 1) * 100);
-  const totalClaimableCount = page ? getActivityPlan(state, today).claimedCount : 0;
+  const totalClaimableCount = getActivityPlan(state, today).claimedCount;
+  const badgeText = formatRewardBadge(totalClaimableCount);
   return <>
-    <button className="armory-badge" aria-haspopup="dialog" onClick={() => {
-      setPage(codexReady ? '图鉴百科' : activityPages.find(name => readyPages[name]) ?? '7日补给');
-      dialog.current?.showModal();
-    }}>
+    <button className="armory-badge" aria-haspopup="dialog"
+      title={totalClaimableCount > 0 ? `当前有 ${totalClaimableCount} 项军备活动奖励可领取` : '打开军备活动中心'}
+      onClick={() => {
+        setPage(codexReady ? '图鉴百科' : activityPages.find(name => readyPages[name]) ?? '7日补给');
+        dialog.current?.showModal();
+      }}>
       <img src={`${import.meta.env.BASE_URL}assets/icons/event_gift.png`} alt="" className="size-8 [image-rendering:pixelated]" /> 军备活动
-      {Object.values(readyPages).some(Boolean) && <span className="reward-dot"><span className="sr-only">有奖励可领</span></span>}
+      {badgeText && <span className="reward-dot flex items-center justify-center px-1 text-[9px] leading-none font-black text-white">
+        {badgeText}<span className="sr-only">项奖励可领</span>
+      </span>}
     </button>
     <dialog ref={dialog} className="armory" aria-labelledby="armory-title" onClose={() => setPage(null)}
       onClick={(event) => { if (event.target === event.currentTarget) dialog.current?.close(); }}>
