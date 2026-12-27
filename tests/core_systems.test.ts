@@ -38,7 +38,7 @@ import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrial
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
-import { advanceDailyStreak, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
+import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
@@ -7241,5 +7241,16 @@ describe('Z125 breach wall health status tiering', () => {
     assert.deepEqual(getBreachHealthStatus(10, 20), { percent: 50, level: 'warning', label: '受损' });
     assert.deepEqual(getBreachHealthStatus(6, 20), { percent: 30, level: 'critical', label: '危急' });
     assert.deepEqual(getBreachHealthStatus(0, 20), { percent: 0, level: 'critical', label: '危急' });
+  });
+});
+
+describe('Z126 daily login streak next-tier countdown', () => {
+  test('computes days remaining to next gold bonus tier and returns null at 7+ days', () => {
+    assert.deepEqual(getNextStreakTier(0), { targetDays: 1, bonusPct: 2, daysRemaining: 1 });
+    assert.deepEqual(getNextStreakTier(1), { targetDays: 3, bonusPct: 5, daysRemaining: 2 });
+    assert.deepEqual(getNextStreakTier(3), { targetDays: 7, bonusPct: 10, daysRemaining: 4 });
+    assert.deepEqual(getNextStreakTier(6), { targetDays: 7, bonusPct: 10, daysRemaining: 1 });
+    assert.isNull(getNextStreakTier(7));
+    assert.isNull(getNextStreakTier(14));
   });
 });

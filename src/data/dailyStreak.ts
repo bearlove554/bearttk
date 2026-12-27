@@ -25,3 +25,26 @@ export function getStreakGoldBonus(streakDays: number): number {
   if (streakDays >= 1) return 2;
   return 0;
 }
+
+export interface NextStreakTier {
+  targetDays: number;
+  bonusPct: number;
+  daysRemaining: number;
+}
+
+const STREAK_TIERS = [
+  { targetDays: 1, bonusPct: 2 },
+  { targetDays: 3, bonusPct: 5 },
+  { targetDays: 7, bonusPct: 10 },
+] as const;
+
+export function getNextStreakTier(streakDays: number): NextStreakTier | null {
+  const days = Math.max(0, Math.floor(streakDays) || 0);
+  const next = STREAK_TIERS.find(t => days < t.targetDays);
+  if (!next) return null;
+  return {
+    targetDays: next.targetDays,
+    bonusPct: next.bonusPct,
+    daysRemaining: next.targetDays - days,
+  };
+}

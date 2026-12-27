@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { evaluateBuildTips, type AdvisorActionId } from '@/data/buildAdvisor';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '@/data/buildBreakdown';
 import { evaluatePowerTier } from '@/data/powerTier';
+import { getNextStreakTier } from '@/data/dailyStreak';
 import { localDateKey } from '@/data/eventsAndAchievements';
 import { formatGemBonus, formatGemLabel } from '@/data/gems';
 import { medalCritPercent } from '@/data/medals';
@@ -81,7 +82,10 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
   if (state.claimedMedals.length) effects.push(`荣誉挑战勋章 ×${state.claimedMedals.length} · 全队暴击伤害 +${medalCritPercent(state.claimedMedals)}%`);
   if (state.claimedWeaponCodexTiers.length) effects.push(`专属武器图鉴 · 全队暴击率 +${weaponCodexCritPercent(state.claimedWeaponCodexTiers)}%`);
   if (build.gemGoldBonus > 0) effects.push(`赏金金钻共鸣 · 全队金币掉落 +${build.gemGoldBonus}%`);
-  if (build.streakGoldBonus > 0) effects.push(`🔥 每日连签加成 (${state.streakDays}天) · 全队金币掉落 +${build.streakGoldBonus}%`);
+  if (build.streakGoldBonus > 0) {
+    const nextStreak = getNextStreakTier(state.streakDays);
+    effects.push(`🔥 每日连签加成 (${state.streakDays}天) · 全队金币掉落 +${build.streakGoldBonus}%${nextStreak ? `（再签 ${nextStreak.daysRemaining} 天升至 +${nextStreak.bonusPct}%）` : '（已达满档）'}`);
+  }
   if (build.gemResonance.tier > 0) effects.push(`💎 ${build.gemResonance.name} · ${build.gemResonance.description}`);
   if (build.lastStand) effects.push('🔥 破釜沉舟激活 · 防线 ≤ 30% 时全队伤害 +25% · 射速 +15% · 击退 +20%');
   if (build.weather.id !== 'clear') effects.push(`${build.weather.icon} 战地天气 · ${build.weather.name}：${build.weather.description}`);
