@@ -43,8 +43,8 @@ import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type 
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
-  FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
+  MAX_WEAPON_ENHANCE, formatAffix, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, type Weapon,
 } from '@/data/weapons';
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
@@ -390,8 +390,12 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
   const cost = weaponEnhanceCost(weapon);
   const ascent = equipped && WEAPON_ASCEND_COST[weapon.rarity];
   const maxed = (weapon.enhanceLevel ?? 0) >= MAX_WEAPON_ENHANCE;
-  const useShard = state.relicShards >= REFORGE_SHARD_COST;
-  const price = useShard ? `${REFORGE_SHARD_COST}碎片` : `${REFORGE_GEM_COST}💎`;
+  const canLock = equipped && (weapon.rarity === 'epic' || weapon.rarity === 'legendary');
+  const [lock, setLock] = useState<{ affixes: Weapon['affixes']; index: number } | null>(null);
+  const lockedAffixIndex = canLock && lock?.affixes === weapon.affixes ? lock.index : null;
+  const reforgeCost = reforgeWeaponCost(lockedAffixIndex !== null);
+  const useShard = state.relicShards >= reforgeCost.shards;
+  const price = useShard ? `${reforgeCost.shards}碎片` : `${reforgeCost.gems}💎`;
   return <article className="weapon-card" style={{ borderLeftColor: rarity.color }}>
     {equipped && <img className="size-10 rounded-lg object-cover" src={heroPortrait(weapon.heroId)} alt="" />}
     <div className="min-w-0 flex-1">
@@ -412,7 +416,16 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
             {isNewSlot ? '✨ 新槽位' : isUpgrade ? `▲ +${delta}` : delta < 0 ? `▼ ${delta}` : '同分'}
           </span>}
       </div>
-      <div className="weapon-affixes">{weapon.affixes.map(affix => <span key={affix.type}>{formatAffix(affix, weapon.enhanceLevel)}</span>)}</div>
+      <div className="weapon-affixes">{weapon.affixes.map((affix, index) => {
+        const label = formatAffix(affix, weapon.enhanceLevel);
+        if (!canLock) return <span key={affix.type}>{label}</span>;
+        const locked = lockedAffixIndex === index;
+        return <button key={affix.type} type="button" aria-pressed={locked} aria-label={`锁定重铸词条 ${label}`}
+          onClick={() => setLock(locked ? null : { affixes: weapon.affixes, index })}>
+          {label}{locked && <span aria-hidden="true">🔒</span>}
+        </button>;
+      })}</div>
+      {canLock && <p className="weapon-affix-hint">点词条可锁定重铸</p>}
     </div>
     {!equipped && <div className="weapon-actions">
       <button className="purchase" aria-label={`装备 ${weaponLabel(weapon)} · ${heroNames[weapon.heroId]}`}
@@ -427,10 +440,12 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
         title="每级提升原始词缀的 10%，分解返还一半强化金币" onClick={() => state.enhanceWeapon(weapon.id)}>
         <span>🔨 {maxed ? '强化已满' : '强化'}</span>{!maxed && <span> ({cost}金)</span>}
       </button>}
-      {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < REFORGE_GEM_COST}
-        aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title="重铸保留强化等级，随机刷新词缀，评分可能升降"
-        onClick={() => state.reforgeWeapon(weapon.id, useShard ? 'shard' : 'gem')}>
-        <span>重铸 🔄</span> <span>{price}</span>
+      {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < reforgeCost.gems}
+        aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title="保留强化等级和锁定词条，随机刷新其余词条，评分可能升降"
+        onClick={() => {
+          if (state.reforgeWeapon(weapon.id, useShard ? 'shard' : 'gem', lockedAffixIndex)) setLock(null);
+        }}>
+        <span>重铸</span> <span>🔄 {price}</span>
       </button>}
       {ascent && <button className="weapon-ascend"
         disabled={!!state.offline || !!state.trialCampaign || state.relicShards < ascent.shards || state.gold < ascent.gold}
@@ -539,7 +554,7 @@ function WeaponArmory({ state, hero, selectHero }: {
       })}
     </div>
     {selected && relic && <div ref={details} className="weapon-detail">
-      {current && <WeaponCard state={state} weapon={current} equipped />}
+      {current && <WeaponCard key={current.id} state={state} weapon={current} equipped />}
       <div className="resonance-hint" data-active={active.includes(selected)}>
         <img src={`${import.meta.env.BASE_URL}assets/ash/relics/relic_${relic.id}.png`} alt="" />
         {active.includes(selected) ? <div><strong>✨ {selected.name} · {relic.name}</strong><p>{selected.description}</p></div>
@@ -852,6 +867,13 @@ function Settings({ state }: { state: TowerGameState }) {
             {BGM_MODES.map(([mode, name]) => <button key={mode} aria-pressed={state.bgmTrackMode === mode}
               onClick={() => state.setSettings({ bgmTrackMode: mode })}>{name}</button>)}
           </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between font-bold">📳 触觉震动反馈
+          <button role="switch" aria-label="触觉震动反馈" aria-checked={state.hapticsEnabled}
+            onClick={() => state.setSettings({ hapticsEnabled: !state.hapticsEnabled })}
+            className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
+            {state.hapticsEnabled ? '已开启' : '已关闭'}
+          </button>
         </div>
         <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗
           <button role="switch" aria-label="下次直接进入战斗" aria-checked={state.skipTitleSplash}

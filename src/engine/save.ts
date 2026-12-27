@@ -105,6 +105,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   bgmEnabled: boolean;
   bgmVolume: number;
   bgmTrackMode: BgmTrackMode;
+  hapticsEnabled: boolean;
   dailyMarketDate: string;
   claimedMarketIds: MarketOfferId[];
   goldBoostUntil: number;
@@ -328,6 +329,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     bgmTrackMode: BGM_MODES.find(([mode]) => mode === saved.bgmTrackMode)?.[0] ?? defaultMusic.bgmTrackMode,
     bgmVolume: typeof saved.bgmVolume === 'number' && saved.bgmVolume >= 0 && saved.bgmVolume <= 1
       ? saved.bgmVolume : defaultMusic.bgmVolume,
+    hapticsEnabled: typeof saved.hapticsEnabled === 'boolean' ? saved.hapticsEnabled : true,
     claimedSupplyDays: integer(saved.claimedSupplyDays, 0, 0, DAILY_SUPPLY_DAYS.length),
     lastSupplyDate: supplyDate(saved.lastSupplyDate),
     claimedAchievements: ACHIEVEMENT_DEFS.map(def => def.id).filter(id => claimed.has(id)),
@@ -374,7 +376,8 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     prestigeMedals, prestigeCount, prestigeNeedsClear: state.prestigeNeedsClear,
     gold, gems, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
-    bgmTrackMode: state.bgmTrackMode, dailyMarketDate: state.dailyMarketDate, claimedMarketIds: state.claimedMarketIds,
+    bgmTrackMode: state.bgmTrackMode, hapticsEnabled: state.hapticsEnabled,
+    dailyMarketDate: state.dailyMarketDate, claimedMarketIds: state.claimedMarketIds,
     wheelDate: state.wheelDate, freeSpinUsed: state.freeSpinUsed, paidSpinsToday: state.paidSpinsToday,
     claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume, savedAt,
   } satisfies SaveData);
@@ -391,7 +394,7 @@ export function importGame(json: string): Progress | null {
     if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
     const daily = freshBounties();
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
-    const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
+    const saved = { graphicsQuality: 'high', muted: false, volume: 1, hapticsEnabled: true, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       damageNumberMode: 'full', claimedMedals: [], flawlessBossClears: 0, meteorsIntercepted: 0, bossBreaks: 0, speed3Clears: 0,
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       ...freshSupplyWheel(daily.dailyBountyDate),

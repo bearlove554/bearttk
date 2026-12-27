@@ -884,7 +884,21 @@ button:enabled:active { transform: scale(.96); }
 .weapon-delta[data-upgrade=true] { color: #6ee7b7; background: #0c3e38; }
 .weapon-grade { font-size: 10px; padding: 0 4px; border: 1px solid; border-radius: 4px; background: #111927; }
 .weapon-affixes { display: flex; flex-wrap: wrap; gap: 3px; }
-.weapon-affixes span { padding: 2px 5px; border-radius: 4px; color: #d1e6fa; background: #0e1a2aab; font-size: 11px; }
+.weapon-affixes > :is(span, button) { padding: 2px 5px; border-radius: 4px; color: #d1e6fa; background: #0e1a2aab; font-size: 11px; }
+.weapon-affixes button {
+  position: relative;
+  border: 1px solid #506883;
+  border-radius: 12px;
+  white-space: nowrap;
+}
+.weapon-affixes button[aria-pressed=true] {
+  color: #ffe6a1;
+  border-color: #ffc65c;
+  background: #49341c;
+  box-shadow: inset 0 0 8px #ffb33d26;
+}
+.weapon-affixes button span { position: absolute; top: -5px; right: -2px; font-size: 10px; line-height: 1; }
+.weapon-affix-hint { margin-top: 3px; color: #b8c9dc; font-size: 11px; }
 .weapon-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 4px; }
 .weapon-actions .weapon-salvage { line-height: 1.3; font-size: 10px; }
 .weapon-reforge { border: 1px solid #996d3d; color: #ffdb94; background: #3b3028; }

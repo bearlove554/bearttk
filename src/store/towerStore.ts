@@ -28,6 +28,7 @@ import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating,
 import { FACILITY_DEFS, facilityUpgradeCost, type FacilityId } from '@/data/facilities';
 import { calculateOfflineEarnings, defenseGold, defenseGoldRate, loadGame, MAX_OFFLINE_SECONDS, newGame, saveGame, type Progress } from '@/engine/save';
 import { playSfx } from '@/engine/sfx';
+import { setHapticsEnabled, triggerHaptic } from '@/engine/haptics';
 import { battleWave, BOSS_INTERVAL, FINAL_STAGE } from '@/data/stages';
 import { getDailyMutator, type DailyMutator } from '@/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked, type StoryId } from '@/data/storyComics';
@@ -47,7 +48,7 @@ import { BESTIARY, BESTIARY_REWARD, type MobId } from '@/data/bestiary';
 import {
   addWeapon, ascendWeaponRarity, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_ASCEND_COST, WEAPON_CAPACITY,
   MAX_WEAPON_ENHANCE, weaponEnhanceCost, weaponLabel, salvageValue, shouldAutoSalvageWeapon, type AutoSalvageFilter,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, WEAPON_RARITIES, type Weapon,
+  canLockWeaponAffix, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
 import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
 import { computePendingPrestigeMedals, PRESTIGE_RUN_CLEAR_INDEX } from '@/data/prestige';
@@ -118,7 +119,7 @@ export interface TowerGameState extends Progress {
   pauseOverclock: (paused: boolean) => void;
   forgeWeapon: () => boolean;
   setAutoSalvageBelow: (filter: AutoSalvageFilter) => void;
-  reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem') => boolean;
+  reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem', lockedAffixIndex?: number | null) => boolean;
   enhanceWeapon: (weaponId: string) => boolean;
   ascendWeapon: (weaponId: string) => boolean;
   equipWeapon: (id: string) => boolean;
@@ -170,7 +171,7 @@ export interface TowerGameState extends Progress {
   setThemeId: (id: Progress['themeId']) => boolean;
   setWallSkinId: (id: Progress['wallSkinId']) => boolean;
   equipTitle: (id: Progress['equippedTitleId']) => boolean;
-  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'damageNumberMode' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
+  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'damageNumberMode' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'hapticsEnabled' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
   restoreProgress: (progress: Progress) => boolean;
   addUnitDamage: (damage: Record<string, number>) => void;
   resetDamageLog: () => void;
@@ -353,6 +354,7 @@ function grantWeaponDrop(state: TowerGameState, set: (patch: Partial<TowerGameSt
     return;
   }
   set(weaponReward(state, weapon));
+  if (weapon.rarity === 'legendary') triggerHaptic('heavy');
   state.engine.onWeaponDrop?.(weapon, point);
 }
 
@@ -835,14 +837,16 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
-  reforgeWeapon: (weaponId, currency) => {
+  reforgeWeapon: (weaponId, currency, lockedAffixIndex) => {
     const state = get();
-    const balance = currency === 'shard' ? 'relicShards' : 'gems';
-    const cost = currency === 'shard' ? REFORGE_SHARD_COST : REFORGE_GEM_COST;
-    if (state.offline || state[balance] < cost) return false;
+    if (state.offline) return false;
     const weapon = findWeapon(state, weaponId);
     if (!weapon || weapon.rarity === 'common') return false;
-    const reforged = reforgeWeaponAffixes(weapon);
+    const { shards, gems } = reforgeWeaponCost(canLockWeaponAffix(weapon, lockedAffixIndex));
+    const balance = currency === 'shard' ? 'relicShards' : 'gems';
+    const cost = currency === 'shard' ? shards : gems;
+    if (state[balance] < cost) return false;
+    const reforged = reforgeWeaponAffixes(weapon, Math.random, lockedAffixIndex);
     const score = weaponPowerScore(reforged);
     const delta = score - weaponPowerScore(weapon);
     set({
@@ -1326,6 +1330,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       breachHp: Math.min(state.breachMaxHp, state.breachHp + 2),
     });
     state.engine.onUltimate?.();
+    triggerHaptic('heavy');
     return true;
   },
 
@@ -1345,6 +1350,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       },
     });
     get().engine.onSkill?.(skillId);
+    triggerHaptic('skill');
     return true;
   },
 
@@ -1370,6 +1376,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       breachHp: !s.trialActive && def.id === 'yanxiong' ? Math.min(s.breachMaxHp, s.breachHp + 2) : s.breachHp,
     });
     get().engine.onHeroBuff?.(def.id);
+    triggerHaptic('skill');
     playSfx(def.id === 'laosi' ? 'barrage' : def.id === 'laopeng' ? 'frost' : 'ult');
     return true;
   },
@@ -1503,7 +1510,9 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   },
 }));
 
+setHapticsEnabled(progress.hapticsEnabled);
 useTowerStore.subscribe((state, prev) => {
+  if (state.hapticsEnabled !== prev.hapticsEnabled) setHapticsEnabled(state.hapticsEnabled);
   if (state.skipTitleSplash !== prev.skipTitleSplash && state.offline) {
     saveGame(state, loadGame().savedAt);
     return;
@@ -1513,6 +1522,7 @@ useTowerStore.subscribe((state, prev) => {
       state.bossBreaks !== prev.bossBreaks || state.meteorsIntercepted !== prev.meteorsIntercepted ||
       state.flawlessBossClears !== prev.flawlessBossClears || state.speed3Clears !== prev.speed3Clears ||
       state.graphicsQuality !== prev.graphicsQuality || state.muted !== prev.muted || state.volume !== prev.volume ||
+      state.hapticsEnabled !== prev.hapticsEnabled ||
       state.skipTitleSplash !== prev.skipTitleSplash || state.seenStoryIds !== prev.seenStoryIds || state.dailyBountyDate !== prev.dailyBountyDate ||
       state.dailyBountyProgress.casts !== prev.dailyBountyProgress.casts ||
       state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||

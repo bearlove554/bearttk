@@ -13,6 +13,37 @@ let current: { track: string; player: HTMLAudioElement; volume: number } | undef
 let outgoing: HTMLAudioElement | undefined;
 let fadeFrame = 0;
 let attempt = 0;
+let tempo = 1;
+let tempoTarget = 1;
+let tempoFrame = 0;
+
+function applyTempo(player: HTMLAudioElement) {
+  try {
+    player.playbackRate = tempo;
+  } catch {
+    return;
+  }
+}
+
+export function setBgmTempo(rate: number): number {
+  const target = Number.isNaN(rate) ? 1 : Math.min(1.12, Math.max(0.95, rate));
+  const immediate = !current || document.hidden || typeof requestAnimationFrame === 'undefined';
+  if (target === tempoTarget && !(immediate && tempoFrame)) return target;
+  tempoTarget = target;
+  if (tempoFrame) cancelAnimationFrame(tempoFrame);
+  const from = tempo;
+  const start = immediate ? 0 : performance.now();
+  const tick = (now: number) => {
+    const progress = immediate ? 1 : Math.min(1, Math.max(0, (now - start) / 420));
+    tempo = progress === 1 ? target : from + (target - from) * progress;
+    if (current) applyTempo(current.player);
+    if (outgoing) applyTempo(outgoing);
+    tempoFrame = progress < 1 ? requestAnimationFrame(tick) : 0;
+  };
+  if (immediate) tick(0);
+  else tempoFrame = requestAnimationFrame(tick);
+  return target;
+}
 
 function finishFade() {
   cancelAnimationFrame(fadeFrame);
@@ -62,12 +93,16 @@ function onVisibilityChange() {
     clearRetry();
     finishFade();
     current?.player.pause();
+    setBgmTempo(1);
   } else if (current?.player.paused) {
     void play();
   }
 }
 
 export function stopBgm(): void {
+  if (tempoFrame) cancelAnimationFrame(tempoFrame);
+  tempoFrame = 0;
+  tempo = tempoTarget = 1;
   if (!current) return;
   attempt++;
   finishFade();
@@ -95,6 +130,7 @@ export function syncBgm(chapter: number, enabled: boolean, volume: number, mode:
     finishFade();
     if (current && !current.player.paused) outgoing = current.player;
     player.loop = true;
+    applyTempo(player);
     player.volume = 0;
     current = { track, player, volume: gain };
     document.addEventListener('visibilitychange', onVisibilityChange);

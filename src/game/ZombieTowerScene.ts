@@ -14,6 +14,8 @@ import {
   type UnitDef,
 } from '@/data/towerData';
 import { useTowerStore, type TowerGameState } from '@/store/towerStore';
+import { setBgmTempo } from '@/engine/bgm';
+import { triggerHaptic } from '@/engine/haptics';
 import { playSfx } from '@/engine/sfx';
 import { BOSS_DEFS, targetDamage } from '@/data/relics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '@/data/bossAbilities';
@@ -226,6 +228,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private fleckCount = 0;
   private gunEffects: GunEffect[] = [];
   private sparks: { x: number; y: number; color: number; age: number }[] = [];
+  private sceneEngine?: TowerGameState['engine'];
   private boss?: Boss;
   private nextBossSync = 0;
   private wallGfx!: Phaser.GameObjects.Graphics;
@@ -386,8 +389,12 @@ export class ZombieTowerScene extends Phaser.Scene {
         }
       },
     };
+    this.sceneEngine = engine;
     useTowerStore.getState().registerEngine(engine);
 
+    const resetTempo = () => {
+      if (useTowerStore.getState().engine === engine) setBgmTempo(1);
+    };
     const syncPause = () => {
       const state = useTowerStore.getState();
       if (state.engine !== engine) return;
@@ -406,8 +413,14 @@ export class ZombieTowerScene extends Phaser.Scene {
     };
     this.events.once(Phaser.Scenes.Events.CREATE, syncPause);
     this.events.on(Phaser.Scenes.Events.WAKE, syncPause);
+    this.events.on(Phaser.Scenes.Events.PAUSE, resetTempo);
+    this.events.on(Phaser.Scenes.Events.SLEEP, resetTempo);
+    this.game.events.on(Phaser.Core.Events.PAUSE, resetTempo);
     const unsubscribe = useTowerStore.subscribe((state, previous) => {
       if (state.wallSkinId !== previous.wallSkinId) this.paintContainerWall();
+      if (previous.engine === engine && (state.engine !== engine || state.stageIndex !== previous.stageIndex ||
+          state.endlessWave !== previous.endlessWave || state.trialActive !== previous.trialActive ||
+          state.tabAway !== previous.tabAway || state.gameOver !== previous.gameOver)) setBgmTempo(1);
       if (state.engine !== engine) return;
       if (state.battlePaused !== previous.battlePaused) syncPause();
       if (state.battlePaused && state.facilityLevels !== previous.facilityLevels) {
@@ -419,10 +432,14 @@ export class ZombieTowerScene extends Phaser.Scene {
     const detach = () => {
       unsubscribe();
       this.events.off(Phaser.Scenes.Events.WAKE, syncPause);
+      this.events.off(Phaser.Scenes.Events.PAUSE, resetTempo);
+      this.events.off(Phaser.Scenes.Events.SLEEP, resetTempo);
+      this.game.events.off(Phaser.Core.Events.PAUSE, resetTempo);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);
       this.events.off(Phaser.Scenes.Events.DESTROY, detach);
       const state = useTowerStore.getState();
       if (state.engine === engine) {
+        setBgmTempo(1);
         this.flushDamage();
         if (state.bossHud) state.setBossHud(undefined);
         state.registerEngine({});
@@ -485,6 +502,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.nextWeatherFrame = 0;
     }
     const paused = battlePaused(state);
+    if (this.boss?.enraged) this.syncBossTempo(state, paused || overlayOpen);
     if (!this.campaignEngine && state.wallAegisUntil > state.getCombatTime()) this.drawWallAegis(time, smooth);
     else if (this.aegisGfx.visible) this.aegisGfx.setVisible(false);
     if (!this.campaignEngine) state.pauseOverclock(paused || overlayOpen);
@@ -1193,6 +1211,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private setBossPhase(boss: Boss, phase: Boss['phase'], duration = 0, text = '', color = '#ffda79'): void {
     if (phase === 'weakened' || phase === 'shattered') {
       useTowerStore.setState(state => ({ bossBreaks: state.bossBreaks + 1 }));
+      triggerHaptic('heavy');
     }
     boss.phase = phase;
     boss.phaseMs = duration;
@@ -1320,6 +1339,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.boss.telegraph?.destroy();
       this.boss.meteor?.destroy();
       this.boss = undefined;
+      this.syncBossTempo(useTowerStore.getState(), true);
       this.syncBossHud();
     }
   }
@@ -1865,9 +1885,17 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
   }
 
+  private syncBossTempo(state: TowerGameState, blocked: boolean): void {
+    if (state.engine !== this.sceneEngine) return;
+    const surge = this.boss?.enraged && !this.campaignEngine && !state.trialActive && !blocked;
+    setBgmTempo(surge ? 1.07 : 1);
+  }
+
   private enrage(boss: Zombie): void {
     boss.enraged = true;
     boss.speed *= 1.35;
+    const state = useTowerStore.getState();
+    this.syncBossTempo(state, battlePaused(state) || battleOverlayOpen(state));
     this.syncBossHud();
     this.spawnNova(boss.x, boss.y, 260, 0xff143c);
     this.spawnBlast(boss.x, boss.y, 85, 0xff153c, true);

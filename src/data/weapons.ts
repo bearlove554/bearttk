@@ -5,6 +5,10 @@ export const MAX_WEAPON_ENHANCE = 10;
 export const FORGE_COST = 12;
 export const REFORGE_SHARD_COST = 1;
 export const REFORGE_GEM_COST = 8;
+
+export function reforgeWeaponCost(hasLockedAffix: boolean) {
+  return hasLockedAffix ? { shards: 2, gems: 12 } : { shards: REFORGE_SHARD_COST, gems: REFORGE_GEM_COST };
+}
 export const WEAPON_RARITIES = {
   common: { label: '普通', color: '#d4dce5', count: 1, scale: 0.55, gold: 100 },
   rare: { label: '稀有', color: '#55baff', count: 2, scale: 0.8, gold: 240 },
@@ -124,12 +128,20 @@ export function ascendWeaponRarity(weapon: Weapon, rng = Math.random): Weapon | 
   };
 }
 
-export function reforgeWeaponAffixes(weapon: Weapon, rng = Math.random): Weapon {
+export function canLockWeaponAffix(weapon: Weapon, index: number | null | undefined): index is number {
+  return (weapon.rarity === 'epic' || weapon.rarity === 'legendary') && index != null &&
+    Number.isInteger(index) && index >= 0 && index < weapon.affixes.length;
+}
+
+export function reforgeWeaponAffixes(weapon: Weapon, rng = Math.random, lockedAffixIndex?: number | null): Weapon {
   if (weapon.rarity === 'common') return weapon;
   const { scale } = WEAPON_RARITIES[weapon.rarity];
   const rollProgress = weapon.rollProgress ?? Math.min(1, Math.max(0, ...weapon.affixes.map(({ type, value }) =>
     (value - 0.5) / (affixDefs[type].base * scale) - 1)));
-  return { ...weapon, rollProgress, affixes: rollAffixes(weapon.rarity, rollProgress, rng, 0.775) };
+  const kept = canLockWeaponAffix(weapon, lockedAffixIndex) ? [weapon.affixes[lockedAffixIndex]] : [];
+  const affixes = rollAffixes(weapon.rarity, rollProgress, rng, 0.775, kept);
+  if (kept.length && lockedAffixIndex != null) affixes.splice(lockedAffixIndex, 0, affixes.shift()!);
+  return { ...weapon, rollProgress, affixes };
 }
 
 export function weaponPowerScore(weapon: Weapon) {

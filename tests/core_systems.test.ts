@@ -6,7 +6,8 @@ import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, MAX_PASS_XP 
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
-import { resolveBgmTrack, stopBgm, syncBgm } from '../src/engine/bgm';
+import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
+import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
@@ -39,7 +40,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -75,6 +76,166 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z39 single-affix reforging', () => {
+  test.each(['epic', 'legendary'] as const)('preserves each %s slot in place and excludes its type from all new rolls', minRarity => {
+    const weapon = rollWeapon({ minRarity, stageIndex: 24, rng: () => 0 });
+    const before = structuredClone(weapon);
+    for (const [index, locked] of weapon.affixes.entries()) {
+      for (const roll of [0, 0.999]) {
+        const rng = vi.fn(() => roll);
+        const result = reforgeWeaponAffixes(weapon, rng, index);
+        assert.strictEqual(result.affixes[index], locked);
+        assert.deepEqual(result.affixes[index], before.affixes[index]);
+        assert.lengthOf(rng.mock.calls, 2 * (weapon.affixes.length - 1));
+        assert.equal(new Set(result.affixes.map(affix => affix.type)).size, weapon.affixes.length);
+        assert.isTrue(isWeapon(result));
+      }
+    }
+    assert.deepEqual(weapon, before);
+  });
+
+  test('rare gear and invalid indices use an ordinary roll', () => {
+    const rng = () => 0.9;
+    const rare = rollWeapon({ minRarity: 'rare', rng: () => 0 });
+    const epic = rollWeapon({ minRarity: 'epic', rng: () => 0 });
+    assert.deepEqual(reforgeWeaponAffixes(rare, rng, 0), reforgeWeaponAffixes(rare, rng));
+    for (const index of [null, -1, 0.5, NaN, epic.affixes.length]) {
+      assert.deepEqual(reforgeWeaponAffixes(epic, rng, index), reforgeWeaponAffixes(epic, rng));
+    }
+  });
+
+  test.each(['shard', 'gem'] as const)('charges the locked %s price only on success and saves the retained affix', currency => {
+    assert.deepEqual(reforgeWeaponCost(false), { shards: 1, gems: 8 });
+    assert.deepEqual(reforgeWeaponCost(true), { shards: 2, gems: 12 });
+    const weapon = rollWeapon({ heroId: 'laosi', minRarity: 'legendary', rng: () => 0 });
+    setState({ equippedWeapons: { laosi: weapon }, relicShards: 1, gems: 11 });
+    const before = getState();
+    assert.isFalse(before.reforgeWeapon(weapon.id, currency, 0));
+    assert.strictEqual(getState(), before);
+    setState({ relicShards: 2, gems: 12 });
+    vi.spyOn(Math, 'random').mockReturnValue(0.99);
+    assert.isTrue(getState().reforgeWeapon(weapon.id, currency, 0));
+    const saved = loadGame();
+    assert.deepEqual([saved.relicShards, saved.gems], currency === 'shard' ? [0, 12] : [2, 0]);
+    assert.deepEqual(saved.equippedWeapons.laosi, reforgeWeaponAffixes(weapon, () => 0.99, 0));
+  });
+});
+
+describe('Z39 boss music tempo', () => {
+  test('clamps unsafe rates even without a browser or active track', () => {
+    try {
+      assert.equal(setBgmTempo(0), 0.95);
+      assert.equal(setBgmTempo(2), 1.12);
+      assert.equal(setBgmTempo(1.07), 1.07);
+      assert.equal(setBgmTempo(NaN), 1);
+    } finally {
+      stopBgm();
+    }
+  });
+
+  test('accelerates both crossfading tracks smoothly, then cancels the surge and returns to normal', () => {
+    const players: { playbackRate: number }[] = [];
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    let now = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    vi.stubGlobal('document', new EventTarget());
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('requestAnimationFrame', (tick: FrameRequestCallback) => {
+      frames.set(++nextId, tick);
+      return nextId;
+    });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => frames.delete(id));
+    vi.stubGlobal('Audio', class {
+      playbackRate = 1;
+      paused = false;
+      constructor() { players.push(this); }
+      play() { return Promise.resolve(); }
+      pause() { this.paused = true; }
+    });
+    const advance = (ms: number) => {
+      now += ms;
+      for (const [id, tick] of [...frames]) {
+        frames.delete(id);
+        tick(now);
+      }
+    };
+    try {
+      syncBgm(1, true, 0.35);
+      syncBgm(2, true, 0.35);
+      setBgmTempo(1.07);
+      advance(100);
+      assert.lengthOf(players, 2);
+      assert.isAbove(players[0].playbackRate, 1);
+      assert.isBelow(players[0].playbackRate, 1.07);
+      assert.equal(players[1].playbackRate, players[0].playbackRate);
+      setBgmTempo(1);
+      advance(1000);
+      assert.deepEqual(players.map(player => player.playbackRate), [1, 1]);
+      for (const [requested, expected] of [[2, 1.12], [0, 0.95]]) {
+        setBgmTempo(requested);
+        advance(1000);
+        assert.deepEqual(players.map(player => player.playbackRate), [expected, expected]);
+      }
+    } finally {
+      stopBgm();
+    }
+  });
+});
+
+describe('Z39 mobile haptics', () => {
+  test('old saves enable feedback by default; opting out survives storage, transfer and Prestige', () => {
+    const legacy = JSON.parse(exportGame({ ...newGame(), gold: 777 }));
+    delete legacy.hapticsEnabled;
+    localStorage.setItem(SAVE_KEY, JSON.stringify(legacy));
+    assert.isTrue(loadGame().hapticsEnabled);
+    assert.isTrue(importGame(JSON.stringify(legacy))?.hapticsEnabled);
+    assert.equal(loadGame().gold, 777);
+    getState().setSettings({ hapticsEnabled: false });
+    assert.isFalse(loadGame().hapticsEnabled);
+    assert.isFalse(importGame(exportGame(getState()))?.hapticsEnabled);
+    setState({ highestStageIndex: 7, stageIndex: 5 });
+    assert.isTrue(getState().executePrestige());
+    assert.isFalse(getState().hapticsEnabled);
+    assert.isFalse(loadGame().hapticsEnabled);
+  });
+
+  test('disabled, missing and blocked vibration never interrupt gameplay', () => {
+    const vibrate = vi.fn();
+    vi.stubGlobal('navigator', { vibrate });
+    getState().setSettings({ hapticsEnabled: false });
+    triggerHaptic('heavy');
+    assert.isEmpty(vibrate.mock.calls);
+    getState().setSettings({ hapticsEnabled: true });
+    triggerHaptic('tap');
+    assert.deepEqual(vibrate.mock.calls, [[10]]);
+    vibrate.mockImplementation(() => { throw new Error('blocked'); });
+    assert.doesNotThrow(() => triggerHaptic('skill'));
+    for (const navigator of [undefined, {}]) {
+      vi.stubGlobal('navigator', navigator);
+      assert.doesNotThrow(() => triggerHaptic('heavy'));
+    }
+  });
+
+  test('only successful casts and legendary combat drops vibrate', () => {
+    const vibrate = vi.fn();
+    vi.stubGlobal('navigator', { vibrate });
+    const { castSkill, castHeroBuff, castUltimate, addGoldAndKill } = getState();
+    assert.isTrue(castSkill('lightning'));
+    assert.isFalse(castSkill('lightning'));
+    assert.isTrue(castHeroBuff('laosi'));
+    assert.isFalse(castHeroBuff('laosi'));
+    assert.isFalse(castUltimate());
+    setState({ ultimateEnergy: ULTIMATE_MAX_ENERGY });
+    assert.isTrue(castUltimate());
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0);
+    addGoldAndKill(100, true, true);
+    rng.mockReturnValueOnce(0.99);
+    addGoldAndKill(100, true, true);
+    assert.deepEqual(vibrate.mock.calls, [[18], [18], [[20, 30, 28]], [[20, 30, 28]]]);
+  });
 });
 
 describe('Z38 squad commands', () => {
@@ -717,6 +878,8 @@ describe('Z34 compact damage and challenge medals', () => {
   });
 
   test('only actual midair shatters, charge interruptions and shield breaks count, even with damage off', () => {
+    const vibrate = vi.fn();
+    vi.stubGlobal('navigator', { vibrate });
     vi.stubGlobal('document', { hidden: false, querySelector: () => null });
     setState({ seenStoryIds: ['ch1'], damageNumberMode: 'off' });
     const scene = new ZombieTowerScene();
@@ -748,6 +911,7 @@ describe('Z34 compact damage and challenge medals', () => {
     scene['hitZombie'](scene['zombies'][0], 'rifleman', 50, 0);
     assert.equal(getState().bossBreaks, 3);
     assert.equal(loadGame().bossBreaks, 3);
+    assert.deepEqual(vibrate.mock.calls, Array(3).fill([[20, 30, 28]]));
     assert.equal(loadGame().meteorsIntercepted, 3);
   });
 
