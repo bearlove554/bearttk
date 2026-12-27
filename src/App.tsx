@@ -69,6 +69,7 @@ import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
+import { canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
 import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
@@ -951,6 +952,13 @@ function Settings({ state }: { state: TowerGameState }) {
             {state.hapticsEnabled ? '已开启' : '已关闭'}
           </button>
         </div>
+        <div className="mt-3 flex items-center justify-between font-bold">🔋 极简省电模式
+          <button role="switch" aria-label="极简省电模式" aria-checked={state.lowPowerMode}
+            onClick={() => state.setSettings({ lowPowerMode: !state.lowPowerMode })}
+            className="rounded-full bg-black/40 px-3 py-2 text-xs text-slate-300 aria-checked:bg-teal-300 aria-checked:text-teal-950">
+            {state.lowPowerMode ? '已开启' : '已关闭'}
+          </button>
+        </div>
         <div className="mt-3 flex items-center justify-between font-bold">下次直接进入战斗
           <button role="switch" aria-label="下次直接进入战斗" aria-checked={state.skipTitleSplash}
             onClick={() => state.setSettings({ skipTitleSplash: !state.skipTitleSplash })}
@@ -1209,6 +1217,28 @@ function DailyBounties({ state }: { state: TowerGameState }) {
         {state.claimedBountyChest ? '已开启' : chestReady ? '开宝箱' : '未解锁'}
       </button>
     </div>
+    {(() => {
+      const today = localDateKey();
+      const target = getDailyBossBounty(today);
+      const kills = state.bossBountyDate === today ? state.bossBountyKills : 0;
+      const ready = canClaimBossBounty(state, today);
+      const claimed = state.bossBountyDate === today && state.bossBountyClaimed;
+      const unlockedStage = state.highestStageIndex >= target.stageIndex;
+      return <div className="achievement" data-ready={ready}>
+        <span className="grid size-8 place-items-center rounded-lg bg-rose-950/80 text-base">🎯</span>
+        <div className="min-w-0 flex-1">
+          <div className="flex justify-between font-bold text-rose-200">{target.codename}
+            <span className="font-mono text-slate-300">{Math.min(1, kills)}/1</span>
+          </div>
+          <div className="my-1 text-[11px] text-slate-300">击败【{target.bossName}】({target.stageLabel}) · {target.tip}</div>
+          <span className="text-violet-200">💎 +{target.rewardGems}</span>　<span className="text-amber-200">◆ +{target.rewardShards}</span>　<span className="text-teal-200">💎 T2无瑕宝石 ×1</span>
+        </div>
+        {claimed || ready || !unlockedStage ? <button className="reward-label w-16" disabled={!ready}
+          onClick={() => state.claimBossBounty()}>
+          {claimed ? '已领取' : ready ? '领取' : '待解锁'}
+        </button> : <button className="reward-label w-16" onClick={() => state.teleport(target.stageIndex)}>前往讨伐</button>}
+      </div>;
+    })()}
   </div>;
 }
 
@@ -1322,7 +1352,7 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
   const weaponCodex = getWeaponCodex(state);
   const codexReady = weaponCodex.tiers.some(tier => tier.claimable) || BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id))
     || BESTIARY.some(({ id }) => canClaimBestiary(state, id));
-  const bountyReady = canClaimBountyChest(state) || BOUNTIES.some(({ id }) => canClaimBounty(state, id));
+  const bountyReady = canClaimBountyChest(state) || canClaimBossBounty(state, today) || BOUNTIES.some(({ id }) => canClaimBounty(state, id));
   const passReady = getClaimablePassTiers(state.passXp, state.claimedPassTiers);
   const mastery = getCollectionMastery(state);
   const readyPages = {
@@ -1763,7 +1793,7 @@ export default function App(): ReactElement {
           <StoryPanel state={state} />
         </>}
         {/* TOP BATTLE ARENA HALF */}
-        <div className="battle-arena relative aspect-[440/430] w-full shrink-0 overflow-hidden bg-[#17212b]" data-combo-tier={tier}>
+        <div className="battle-arena relative aspect-[440/430] w-full shrink-0 overflow-hidden bg-[#17212b]" data-combo-tier={tier} data-low-power={state.lowPowerMode}>
           <div ref={viewportRef} className="h-full w-full [&>canvas]:!h-full [&>canvas]:!w-full" />
           {!titleSplashOpen && <>
           {!inTrial && state.bossCutIn && <BossCutIn key={state.bossCutIn.startedAt} chapter={state.bossCutIn.chapter} />}

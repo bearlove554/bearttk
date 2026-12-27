@@ -17,6 +17,7 @@ import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties } from '../src/data/bounties';
+import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '../src/data/bossBounty';
 import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
@@ -5578,5 +5579,55 @@ describe('Z41 tactical formations & commander chronicle', () => {
     const legacy = JSON.parse(exported);
     delete legacy.chronicle;
     assert.deepEqual(importGame(JSON.stringify(legacy))?.chronicle, []);
+  });
+});
+
+describe('Z42 daily boss bounty & low-power mode', () => {
+  test('daily boss bounty deterministically picks a boss, tracks target kills, pays rewards once, and integrates with claim-all', () => {
+    const today = localDateKey();
+    const bounty = getDailyBossBounty(today);
+    assert.equal(bounty.date, today);
+    assert.equal(getDailyBossBounty(today).bossId, bounty.bossId);
+    assert.isFalse(canClaimBossBounty(getState(), today));
+    assert.isFalse(getState().claimBossBounty());
+
+    // Defeating today's target boss completes the bounty
+    setState({ stageIndex: bounty.stageIndex, waveIndex: 4 });
+    const gemsBefore = getState().gems;
+    const shardsBefore = getState().relicShards;
+    getState().addGoldAndKill(100, true, true);
+    assert.equal(getState().bossBountyKills, 1);
+    assert.isTrue(canClaimBossBounty(getState(), today));
+    assert.isTrue(getState().claimBossBounty());
+    assert.isFalse(getState().claimBossBounty());
+    assert.equal(getState().gems, gemsBefore + BOSS_BOUNTY_REWARD.gems);
+    assert.equal(getState().relicShards, shardsBefore + 1 + BOSS_BOUNTY_REWARD.shards);
+    assert.isTrue(Object.keys(getState().gemInventory).some(k => k.endsWith(':2')));
+
+    // Also works via claimAllActivityRewards
+    setState({ bossBountyDate: today, bossBountyKills: 1, bossBountyClaimed: false });
+    const summary = getState().claimAllActivityRewards();
+    assert.isAtLeast(summary.claimedCount, 1);
+    assert.isTrue(getState().bossBountyClaimed);
+  });
+
+  test('lowPowerMode toggles cleanly, persists, and migrates legacy saves to false', () => {
+    assert.isFalse(getState().lowPowerMode);
+    getState().setSettings({ lowPowerMode: true });
+    assert.isTrue(getState().lowPowerMode);
+    assert.isTrue(loadGame().lowPowerMode);
+
+    const exported = exportGame(getState());
+    assert.isTrue(importGame(exported)?.lowPowerMode);
+    const legacy = JSON.parse(exported);
+    delete legacy.lowPowerMode;
+    delete legacy.bossBountyDate;
+    delete legacy.bossBountyKills;
+    delete legacy.bossBountyClaimed;
+    const migrated = importGame(JSON.stringify(legacy));
+    assert.ok(migrated);
+    assert.isFalse(migrated!.lowPowerMode);
+    assert.equal(migrated!.bossBountyKills, 0);
+    assert.isFalse(migrated!.bossBountyClaimed);
   });
 });

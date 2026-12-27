@@ -2317,7 +2317,8 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private impact(intensity: number): void {
-    if (useTowerStore.getState().graphicsQuality === 'high') this.cameras.main.shake(110, intensity, false);
+    const state = useTowerStore.getState();
+    if (state.graphicsQuality === 'high' && !state.lowPowerMode) this.cameras.main.shake(110, intensity, false);
   }
 
   private clearCoins(): void {
@@ -2326,7 +2327,10 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private spawnCoins(left: number, top: number, count: number, limit = 30): void {
-    for (let index = 0; index < count && this.coins.length < limit; index++) {
+    const lowPower = useTowerStore.getState().lowPowerMode;
+    const maxCount = lowPower ? Math.min(count, 2) : count;
+    const maxLimit = lowPower ? Math.min(limit, 8) : limit;
+    for (let index = 0; index < maxCount && this.coins.length < maxLimit; index++) {
       const gfx = this.add.graphics().setDepth(48).setPosition(left, top);
       gfx.fillStyle(0xb76809).fillCircle(0, 1, 3.5);
       gfx.fillStyle(0xffc629).fillCircle(0, 0, 3);

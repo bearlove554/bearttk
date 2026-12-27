@@ -57,6 +57,7 @@ import {
   canLockWeaponAffix, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
 import { BOUNTIES, BOUNTY_CHEST, advanceBounties, canClaimBounty, canClaimBountyChest, freshBounties, type BountyId } from '@/data/bounties';
+import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty } from '@/data/bossBounty';
 import { computePendingPrestigeMedals, PRESTIGE_RUN_CLEAR_INDEX } from '@/data/prestige';
 
 export type UnitState = Progress['units'][string];
@@ -89,6 +90,7 @@ export interface TowerGameState extends Progress {
   claimAllActivityRewards: () => ActivitySummary;
   claimBounty: (id: BountyId) => boolean;
   claimBountyChest: () => boolean;
+  claimBossBounty: () => boolean;
   claimPassTier: (tier: number) => boolean;
   claimAllPassTiers: () => boolean;
   comboCount: number;
@@ -183,7 +185,7 @@ export interface TowerGameState extends Progress {
   setThemeId: (id: Progress['themeId']) => boolean;
   setWallSkinId: (id: Progress['wallSkinId']) => boolean;
   equipTitle: (id: Progress['equippedTitleId']) => boolean;
-  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'damageNumberMode' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'hapticsEnabled' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
+  setSettings: (settings: Partial<Pick<Progress, 'graphicsQuality' | 'lowPowerMode' | 'damageNumberMode' | 'muted' | 'volume' | 'bgmEnabled' | 'bgmVolume' | 'bgmTrackMode' | 'hapticsEnabled' | 'advisorEnabled' | 'skipTitleSplash' | 'autoUpgradeEnabled'>>) => void;
   restoreProgress: (progress: Progress) => boolean;
   addUnitDamage: (damage: Record<string, number>) => void;
   resetDamageLog: () => void;
@@ -431,6 +433,7 @@ export function getActivityPlan(state: Progress, today: string) {
   const bounties = BOUNTIES.filter(({ id }) => canClaimBounty(state, id));
   const claimedBounties = [...state.claimedBounties, ...bounties.map(item => item.id)];
   const chest = canClaimBountyChest({ ...state, claimedBounties });
+  const bossBounty = canClaimBossBounty(state, today);
   const passXp = Math.min(MAX_PASS_XP, state.passXp + bounties.length * PASS_XP.bounty);
   const tiers = collectiblePassTiers(state, passXp);
   const achievements = ACHIEVEMENT_DEFS.filter(def => !state.claimedAchievements.includes(def.id) && achievementProgress(state, def) >= def.target);
@@ -439,10 +442,11 @@ export function getActivityPlan(state: Progress, today: string) {
   const codex = weaponCodexRewards(state);
   const bosses = BOSS_DEFS.filter(({ id }) => canClaimBossCodex(state, id));
   const mobs = BESTIARY.filter(({ id }) => canClaimBestiary(state, id));
-  const claimedCount = Number(!!supply) + bounties.length + Number(chest) + tiers.length + achievements.length
+  const claimedCount = Number(!!supply) + bounties.length + Number(chest) + Number(bossBounty) + tiers.length + achievements.length
     + mastery.length + bosses.length + mobs.length + codex.claimedCount;
-  return { claimedCount, tiers, supply, patch: {
+  return { claimedCount, tiers, supply, bossBounty, patch: {
     claimedBounties, claimedBountyChest: state.claimedBountyChest || chest, passXp, claimedAchievements,
+    bossBountyClaimed: state.bossBountyClaimed || bossBounty,
     claimedSupplyDays: state.claimedSupplyDays + Number(!!supply), lastSupplyDate: supply ? today : state.lastSupplyDate,
     claimedMasteryTiers: [...state.claimedMasteryTiers, ...mastery.map(item => item.percent)],
     claimedWeaponCodexTiers: codex.patch.claimedWeaponCodexTiers,
@@ -450,8 +454,10 @@ export function getActivityPlan(state: Progress, today: string) {
     claimedBestiaryIds: [...state.claimedBestiaryIds, ...mobs.map(item => item.id)],
     gold: bounties.reduce((sum, item) => sum + item.gold, state.gold + (supply?.gold ?? 0)),
     gems: [...bounties, ...achievements, ...mastery].reduce((sum, item) => sum + item.gems, codex.patch.gems)
-      + (supply?.gems ?? 0) + (chest ? BOUNTY_CHEST.gems : 0) + bosses.length * CODEX_REWARD + mobs.length * BESTIARY_REWARD,
-    relicShards: mastery.reduce((sum, item) => sum + item.shards, codex.patch.relicShards) + (chest ? BOUNTY_CHEST.relicShards : 0),
+      + (supply?.gems ?? 0) + (chest ? BOUNTY_CHEST.gems : 0) + (bossBounty ? BOSS_BOUNTY_REWARD.gems : 0)
+      + bosses.length * CODEX_REWARD + mobs.length * BESTIARY_REWARD,
+    relicShards: mastery.reduce((sum, item) => sum + item.shards, codex.patch.relicShards)
+      + (chest ? BOUNTY_CHEST.relicShards : 0) + (bossBounty ? BOSS_BOUNTY_REWARD.shards : 0),
   } };
 }
 
@@ -793,17 +799,35 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   claimPassTier: tier => Number.isInteger(tier) && claimPassRewards(get(), set, tier),
   claimAllPassTiers: () => claimPassRewards(get(), set),
+  claimBossBounty: () => {
+    const state = get();
+    const today = localDateKey();
+    if (state.offline || !canClaimBossBounty(state, today)) return false;
+    const gemType = rollRandomGemType();
+    const key = getGemKey(gemType, BOSS_BOUNTY_REWARD.gemTier);
+    set({
+      bossBountyClaimed: true,
+      gems: state.gems + BOSS_BOUNTY_REWARD.gems,
+      relicShards: state.relicShards + BOSS_BOUNTY_REWARD.shards,
+      gemInventory: { ...state.gemInventory, [key]: (state.gemInventory[key] ?? 0) + 1 },
+      toast: supplyToast(`🎯 今日首领悬赏领奖！+${BOSS_BOUNTY_REWARD.gems}💎 +${BOSS_BOUNTY_REWARD.shards}碎片 · ${formatGemLabel(gemType, BOSS_BOUNTY_REWARD.gemTier)}`),
+    });
+    playSfx('level');
+    return true;
+  },
+
   claimAllActivityRewards: () => {
     get().refreshBounties();
     const state = get();
     const empty = { claimedCount: 0, gems: 0, gold: 0, shards: 0, weapons: 0 };
     if (state.offline || state.trialCampaign) return empty;
-    const { claimedCount, supply, tiers, patch } = getActivityPlan(state, localDateKey());
+    const { claimedCount, supply, tiers, bossBounty, patch } = getActivityPlan(state, localDateKey());
     if (!claimedCount) return empty;
     const pass = passRewards({ ...state, ...patch }, tiers);
     const unlocked = weaponCodexRewards({ ...state, ...patch, ...pass.patch });
     const total = claimedCount + unlocked.claimedCount;
     set({ ...patch, ...pass.patch, ...unlocked.patch, toast: supplyToast(`⚡ 已一键领取 ${total} 项奖励！`) });
+    if (bossBounty) get().grantGem(rollRandomGemType(), BOSS_BOUNTY_REWARD.gemTier, 1);
     if (supply) state.broadcast('daily');
     playSfx(pass.weapons.length ? 'level' : 'coin');
     return { claimedCount: total, gems: unlocked.patch.gems - state.gems, gold: pass.patch.gold - state.gold,
@@ -1279,11 +1303,22 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       ...(elite && { eliteKills: state.eliteKills + 1, eliteGemClaimed: true, gems: state.gems + Number(!state.eliteGemClaimed) }),
       ...(raider && { gems: state.gems + 2 }),
       ...(countKill && { comboCount, comboExpiresAt: now + comboWindow, maxComboRecord: Math.max(state.maxComboRecord, comboCount) }),
-      ...(boss && {
-        flawlessBossClears: state.flawlessBossClears + Number(!state.endlessWave && state.breachHp === state.breachMaxHp),
-        relicShards: state.relicShards + 1,
-        bossDefeatCounts: { ...state.bossDefeatCounts, [boss.id]: state.bossDefeatCounts[boss.id] + 1 },
-      }),
+      ...(boss && (() => {
+        const today = localDateKey();
+        const bounty = getDailyBossBounty(today);
+        const sameDay = state.bossBountyDate === today;
+        const hitTarget = boss.id === bounty.bossId;
+        return {
+          flawlessBossClears: state.flawlessBossClears + Number(!state.endlessWave && state.breachHp === state.breachMaxHp),
+          relicShards: state.relicShards + 1,
+          bossDefeatCounts: { ...state.bossDefeatCounts, [boss.id]: state.bossDefeatCounts[boss.id] + 1 },
+          ...(hitTarget && {
+            bossBountyDate: today,
+            bossBountyKills: (sameDay ? state.bossBountyKills : 0) + 1,
+            bossBountyClaimed: sameDay ? state.bossBountyClaimed : false,
+          }),
+        };
+      })()),
       gold: state.gold + earned,
       totalKills: state.totalKills + Number(countKill),
       bossKills: state.bossKills + Number(countKill && isBoss),
@@ -1680,7 +1715,8 @@ useTowerStore.subscribe((state, prev) => {
       state.bossBreaks !== prev.bossBreaks || state.meteorsIntercepted !== prev.meteorsIntercepted ||
       state.flawlessBossClears !== prev.flawlessBossClears || state.speed3Clears !== prev.speed3Clears ||
       state.graphicsQuality !== prev.graphicsQuality || state.muted !== prev.muted || state.volume !== prev.volume ||
-      state.hapticsEnabled !== prev.hapticsEnabled ||
+      state.hapticsEnabled !== prev.hapticsEnabled || state.lowPowerMode !== prev.lowPowerMode ||
+      state.bossBountyDate !== prev.bossBountyDate || state.bossBountyKills !== prev.bossBountyKills || state.bossBountyClaimed !== prev.bossBountyClaimed ||
       state.skipTitleSplash !== prev.skipTitleSplash || state.seenStoryIds !== prev.seenStoryIds || state.dailyBountyDate !== prev.dailyBountyDate ||
       state.dailyBountyProgress.casts !== prev.dailyBountyProgress.casts ||
       state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||

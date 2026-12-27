@@ -1849,3 +1849,9 @@ button.chip-row:is(:focus-visible, :hover) { border-color: var(--accent); filter
   font-weight: 900;
 }
 .gem-empty { font-size: 11px; color: #94a9c4; text-align: center; line-height: 1.45; }
+.battle-arena[data-low-power=true]::after,
+.battle-arena[data-low-power=true] .combo-aura,
+.battle-arena[data-low-power=true] .ultimate-banner {
+  animation: none !important;
+  box-shadow: none !important;
+}
