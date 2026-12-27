@@ -32,6 +32,7 @@ import {
   TALENT_DEFS,
   GAME_SPEED_LABELS,
   countReadySkills,
+  getActiveBuffsSummary,
   getGoldBoostRemaining,
   getNextComboTier,
   getQuestProgress,
@@ -2514,24 +2515,32 @@ export default function App(): ReactElement {
 
           {!inTrial && !state.offline && <Armory state={state} today={today} />}
 
-          {activeBanners.length > 0 && (
-            <div className="pointer-events-none absolute top-1/2 left-[56%] z-30 flex w-max -translate-x-1/2 flex-col gap-1">
-              {activeBanners.slice(-2).map((b) => {
-                const sec = Math.max(0, Math.ceil((b.expiresAt - combatNow) / 1000));
-                return (
-                  <div
-                    key={b.id}
-                    className="flex items-center gap-2 rounded-full border-2 bg-[#1a152e]/90 px-3 py-1 text-xs font-black shadow-xl"
-                    style={{ borderColor: b.color }}
-                  >
-                    <img src={heroPortrait(b.heroId)} alt="" className="h-6 w-6 rounded-full object-cover" />
-                    <span className="text-white">{b.title}</span>
-                    <span className="font-mono text-amber-200">0:{String(sec).padStart(2, '0')}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          {activeBanners.length > 0 && (() => {
+            const buffSummary = getActiveBuffsSummary(state.activeBuffs, state.goldBoostUntil, combatNow);
+            return (
+              <div className="pointer-events-none absolute top-1/2 left-[56%] z-30 flex w-max -translate-x-1/2 flex-col items-center gap-1" title={buffSummary.label}>
+                {activeBanners.slice(-2).map((b) => {
+                  const sec = Math.max(0, Math.ceil((b.expiresAt - combatNow) / 1000));
+                  return (
+                    <div
+                      key={b.id}
+                      className="flex items-center gap-2 rounded-full border-2 bg-[#1a152e]/90 px-3 py-1 text-xs font-black shadow-xl"
+                      style={{ borderColor: b.color }}
+                    >
+                      <img src={heroPortrait(b.heroId)} alt="" className="h-6 w-6 rounded-full object-cover" />
+                      <span className="text-white">{b.title}</span>
+                      <span className="font-mono text-amber-200">0:{String(sec).padStart(2, '0')}</span>
+                    </div>
+                  );
+                })}
+                {buffSummary.hiddenHeroBuffCount > 0 && (
+                  <span className="rounded-full border border-amber-400/50 bg-[#1a152e]/85 px-2.5 py-0.5 text-[10px] font-black text-amber-200 shadow">
+                    +{buffSummary.hiddenHeroBuffCount} 项增益生效中
+                  </span>
+                )}
+              </div>
+            );
+          })()}
 
           {!inTrial && !state.offline && !pendingStory && !state.activeStoryId && (state.gameOver || state.chipOptions.length > 0) &&
             <BattleDialog key={state.gameOver ? 'defeat' : 'chips'} state={state} stageName={stageName} />}

@@ -482,6 +482,38 @@ export function getWallRepairNeed(breachHp: number, breachMaxHp: number): WallRe
       : `当前 ${safeHp}/${safeMax} (${hpPct}%) · 立即修复 +${missingHp} 点`,
   };
 }
+
+export interface ActiveBuffsSummary {
+  heroBuffCount: number;
+  totalBuffCount: number;
+  hiddenHeroBuffCount: number;
+  longestSecondsLeft: number;
+  label: string;
+}
+
+export function getActiveBuffsSummary(
+  activeBuffs: readonly { id: string; expiresAt: number; heroId?: string }[],
+  goldBoostUntil: number,
+  now = Date.now(),
+): ActiveBuffsSummary {
+  const live = activeBuffs.filter(b => b.expiresAt > now);
+  const heroBuffCount = live.filter(b => Boolean(b.heroId)).length;
+  const goldBoostLeft = Math.max(0, Math.ceil((goldBoostUntil - now) / 1000));
+  const totalBuffCount = live.length + (goldBoostLeft > 0 ? 1 : 0);
+  const hiddenHeroBuffCount = Math.max(0, heroBuffCount - 2);
+  let longestSecondsLeft = goldBoostLeft;
+  for (const b of live) {
+    const sec = Math.max(0, Math.ceil((b.expiresAt - now) / 1000));
+    if (sec > longestSecondsLeft) longestSecondsLeft = sec;
+  }
+  return {
+    heroBuffCount,
+    totalBuffCount,
+    hiddenHeroBuffCount,
+    longestSecondsLeft,
+    label: totalBuffCount > 0 ? `🔥 ${totalBuffCount} 项增益生效中（最长 ${longestSecondsLeft}秒）` : '当前无生效增益',
+  };
+}
 export const hasDoubleGold = (boostUntil: number, buffs: { id: string; expiresAt: number }[], now: number) =>
   boostUntil > now || buffs.some(buff => buff.id === 'laopeng' && buff.expiresAt > now);
 export const goldMultiplier = (levels: TalentLevels, relics?: RelicLevels, equippedWeapons?: EquippedWeapons, prestigeMedals = 0,

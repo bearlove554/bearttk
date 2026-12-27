@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -8075,5 +8075,39 @@ describe('Z179 emergency wall repair need preview', () => {
       full: false,
       label: '当前 9/20 (45%) · 立即修复 +11 点',
     });
+  });
+});
+
+describe('Z180 milestone: active buffs summary and Z171-Z180 telemetry integration', () => {
+  test('summarizes live hero buffs, hidden overflow count, gold boost, and integrates Z171-Z179 helpers', () => {
+    const now = 10_000;
+    const empty = getActiveBuffsSummary([], 5_000, now);
+    assert.equal(empty.totalBuffCount, 0);
+    assert.equal(empty.hiddenHeroBuffCount, 0);
+    assert.equal(empty.label, '当前无生效增益');
+
+    const stacked = getActiveBuffsSummary(
+      [
+        { id: 'laosi', heroId: 'laosi', expiresAt: now + 8_000 },
+        { id: 'chengge', heroId: 'chengge', expiresAt: now + 12_000 },
+        { id: 'laopeng', heroId: 'laopeng', expiresAt: now + 15_000 },
+        { id: 'overdrive', expiresAt: now + 20_000 },
+        { id: 'expired', heroId: 'qiaoge', expiresAt: now - 1_000 },
+      ],
+      now + 60_000,
+      now,
+    );
+    assert.equal(stacked.heroBuffCount, 3);
+    assert.equal(stacked.hiddenHeroBuffCount, 1);
+    assert.equal(stacked.totalBuffCount, 5);
+    assert.equal(stacked.longestSecondsLeft, 60);
+    assert.include(stacked.label, '5 项增益生效中');
+
+    // Cross-check Z171-Z179 telemetry coherence
+    assert.isTrue(getCampaignProgressSummary(15, true).completed);
+    assert.isTrue(getSupplyWheelStatus({ wheelDate: '', freeSpinUsed: false, paidSpinsToday: 0 }, '2026-12-28').freeAvailable);
+    assert.isFalse(getWallRepairNeed(10, 20).full);
+    assert.isTrue(getGoldBoostRemaining(now + 60_000, now).active);
+    assert.include(getAutoSalvageDescription('rare'), '稀有');
   });
 });
