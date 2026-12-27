@@ -250,7 +250,8 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
   const bonus = chipBonuses(chips);
   const synergy = synergyBonuses(units);
   const modifiers = mutator?.modifiers;
-  const active = (id: BuffId | 'overdrive') => buffs.some((buff) => buff.id === id && buff.expiresAt > now);
+  const active = (id: BuffId | 'overdrive' | 'ammo-overclock') => buffs.some((buff) => buff.id === id && buff.expiresAt > now);
+  const overclock = active('ammo-overclock');
   return {
     heroSpecs,
     weapons: aggregateWeaponBonuses(equippedWeapons).perHero,
@@ -260,10 +261,10 @@ export function combatStats(levels: TalentLevels, buffs: { id: string; expiresAt
       * (1 + masteryAttackPercent(claimedMasteryTiers) / 100) * getPrestigeBonuses(prestigeMedals).atkMult * (modifiers?.damageMultiplier ?? 1)
       * (activeSpec(units, heroSpecs, 'sniper') === 'flame-aegis' ? 1.1 : 1),
     rate: (1 + levels.fireRate * 0.08) * (active('laosi') ? 2 : 1) * (active('overdrive') ? 1.6 : 1)
-      * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate),
+      * (1 + (relics?.horn ?? 0) * RELIC_STEP.rate / 100) * (1 + bonus.rate) * (1 + synergy.rate) * (overclock ? 1.35 : 1),
     knockback: (1 + levels.knockback * 0.12) * (active('yanxiong') ? 2 : 1) * (1 + synergy.knockback),
     critChance: levels.critChance * 0.04 + (relics?.tome ?? 0) * RELIC_STEP.crit / 100 + bonus.critChance + synergy.crit
-      + (modifiers?.critChanceBonus ?? 0),
+      + (modifiers?.critChanceBonus ?? 0) + (overclock ? 0.15 : 0),
     critDamage: 2 + levels.critDamage * 0.25 + bonus.critDamage + (modifiers?.critDamageBonus ?? 0),
   };
 }

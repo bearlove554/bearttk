@@ -10,6 +10,8 @@ import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
+import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
+import { HERO_BANTER, pickHeroBanter } from '../src/data/heroBanter';
 import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
@@ -53,6 +55,107 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('battlefield encounters and rooftop banter', () => {
+  test('three distinct encounters occupy equal, deterministic RNG bands', () => {
+    assert.deepEqual(FIELD_EVENTS.map(event => [event.id, event.icon, event.name]), [
+      ['golden-raider', '💰', '黄金财宝尸突袭'], ['ammo-overclock', '⚡', '弹药超载狂欢'],
+      ['allied-airstrike', '✈️', '盟军空袭支援'],
+    ]);
+    for (const [index, event] of FIELD_EVENTS.entries()) {
+      assert.equal(pickFieldEvent(() => index / 3), event);
+      assert.equal(pickFieldEvent(() => (index + 0.999) / 3), event);
+    }
+  });
+
+  test('raider gold follows 35 seconds of base wave income in both modes', () => {
+    assert.equal(computeGoldenRaiderGold(0, 0), Math.round(35 * 2 / 0.72 * 10));
+    for (let stage = 1; stage <= lastStage; stage++) {
+      assert.isAbove(computeGoldenRaiderGold(stage, 0), computeGoldenRaiderGold(stage - 1, 0));
+    }
+    assert.equal(computeGoldenRaiderGold(lastStage, 1), Math.round(35 * 3 / 0.4 * 10 * endlessWaveConfig(1).goldScale));
+    assert.isAbove(computeGoldenRaiderGold(lastStage, 20), computeGoldenRaiderGold(lastStage, 1));
+  });
+
+  test('a raider pays once per kill and beams a rare or better weapon only below 25%', () => {
+    const point = { x: 270, y: 370 };
+    const beam = vi.fn();
+    const { gold, gems, addGoldAndKill } = getState();
+    getState().registerEngine({ onWeaponDrop: beam });
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0.25);
+    const reward = computeGoldenRaiderGold(0, 0);
+    assert.equal(addGoldAndKill('golden-raider', true, false, point), reward);
+    assert.equal(beam.mock.calls.length, 0);
+    random.mockReturnValue(0.24999);
+    addGoldAndKill('golden-raider', true, false, point);
+    const result = getState();
+    assert.deepEqual([result.totalKills, result.gold, result.gems], [2, gold + 2 * reward, gems + 4]);
+    assert.lengthOf(result.weaponInventory, 1);
+    assert.equal(result.weaponInventory[0].rarity, 'rare');
+    assert.deepEqual(beam.mock.calls, [[result.weaponInventory[0], point]]);
+  });
+
+  test('each hero has three or four distinct quips plus boss and combo responses', () => {
+    assert.sameMembers(Object.keys(HERO_BANTER), UNIT_DEFS.map(hero => hero.heroId));
+    for (const { heroId } of UNIT_DEFS) {
+      const lines = HERO_BANTER[heroId];
+      assert.oneOf(lines.length, [3, 4]);
+      lines.forEach((line, index) => assert.equal(pickHeroBanter(heroId, () => index / lines.length), line));
+      const boss = pickHeroBanter(heroId, () => 0, 'boss');
+      const combo = pickHeroBanter(heroId, () => 0, 'combo');
+      assert.equal(new Set([...lines, boss, combo]).size, lines.length + 2);
+    }
+  });
+
+  test('overclock boosts actual squad attacks and DPS for 12 active seconds, excluding pauses', () => {
+    const { talentLevels, triggerFieldEvent, getTotalDps, pauseOverclock } = getState();
+    const attacks = () => UNIT_DEFS.map(def => unitAttack(def, unitAtLevel(def.id, 1), combatStats(talentLevels, getState().activeBuffs)));
+    const baseline = attacks();
+    const dps = getTotalDps();
+    assert.isTrue(triggerFieldEvent('ammo-overclock'));
+    attacks().forEach((attack, index) => {
+      assert.closeTo(attack.rate, baseline[index].rate * 1.35, 1e-9);
+      assert.closeTo(attack.critChance, baseline[index].critChance + 0.15, 1e-9);
+    });
+    vi.advanceTimersByTime(5000);
+    pauseOverclock(true);
+    vi.advanceTimersByTime(30000);
+    pauseOverclock(false);
+    vi.advanceTimersByTime(6999);
+    assert.isAbove(getTotalDps(), dps);
+    vi.advanceTimersByTime(1);
+    assert.equal(getTotalDps(), dps);
+    assert.deepEqual(attacks(), baseline);
+  });
+
+  test('legacy saves default to zero and only the career counter survives trial, stage and prestige resets', () => {
+    const legacy = JSON.parse(exportGame(newGame()));
+    delete legacy.fieldEventsTriggered;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    assert.equal(loadGame().fieldEventsTriggered, 0);
+    assert.equal(importGame(json)?.fieldEventsTriggered, 0);
+    const { triggerFieldEvent, startDpsTrial, exitDpsTrial, advanceStage, executePrestige } = getState();
+    setState({ gameOver: true });
+    assert.isFalse(triggerFieldEvent('golden-raider'));
+    setState({ gameOver: false, stageIndex: 6, highestStageIndex: 6 });
+    triggerFieldEvent('ammo-overclock');
+    assert.isTrue(startDpsTrial());
+    assert.isFalse(triggerFieldEvent('allied-airstrike'));
+    exitDpsTrial();
+    assert.isEmpty(getState().activeBuffs);
+    triggerFieldEvent('ammo-overclock');
+    advanceStage();
+    assert.isEmpty(getState().activeBuffs);
+    assert.isFalse(triggerFieldEvent('golden-raider'));
+    setState({ chipOptions: [] });
+    triggerFieldEvent('ammo-overclock');
+    assert.equal(loadGame().fieldEventsTriggered, 3);
+    assert.isTrue(executePrestige());
+    assert.isEmpty(getState().activeBuffs);
+    assert.equal(importGame(exportGame(getState()))?.fieldEventsTriggered, 3);
+  });
 });
 
 describe('battlefield themes and commander titles', () => {

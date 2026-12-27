@@ -52,6 +52,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   totalKills: number;
   bossKills: number;
   eliteKills: number;
+  fieldEventsTriggered: number;
   maxComboRecord: number;
   runKills: number;
   runBossKills: number;
@@ -222,6 +223,7 @@ function normalizeSave(saved: Partial<SaveData>, today = localDateKey()): SaveDa
     heroBuffLevels: levels(HERO_BUFF_SKILLS, saved.heroBuffLevels, 1, MAX_SKILL_LEVEL),
     talentLevels: levels(TALENT_DEFS, saved.talentLevels, 0, MAX_TALENT_LEVEL),
     eliteKills: integer(saved.eliteKills, 0),
+    fieldEventsTriggered: integer(saved.fieldEventsTriggered, 0),
     questKills: integer(saved.questKills, 0, 0, questTarget), questTarget,
     autoCast: typeof saved.autoCast === 'boolean' ? saved.autoCast : true,
     gameSpeed: saved.gameSpeed === 2 || saved.gameSpeed === 3 ? saved.gameSpeed : 1,
@@ -247,6 +249,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
   return JSON.stringify({
     heroSpecs: state.heroSpecs, aegisKills: state.aegisKills,
     eliteKills: state.eliteKills, claimedMasteryTiers: state.claimedMasteryTiers,
+    fieldEventsTriggered: state.fieldEventsTriggered,
     runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
     ultimateEnergy: state.trialCampaign?.ultimateEnergy ?? state.ultimateEnergy,
     ultimateCasts: state.ultimateCasts, autoUpgradeEnabled: state.autoUpgradeEnabled,
@@ -285,7 +288,7 @@ export function importGame(json: string): Progress | null {
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       bestTrialDamage: 0, claimedTrialMilestones: [],
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
-      skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
+      skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
     const dailyBountyDate = supplyDate(saved.dailyBountyDate);
     if (!dailyBountyDate || Object.keys(saved.dailyBountyProgress ?? {}).length !== BOUNTIES.length) return null;

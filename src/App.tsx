@@ -1225,6 +1225,7 @@ export default function App(): ReactElement {
     };
     const visibility = () => {
       if (document.hidden) {
+        useTowerStore.getState().pauseOverclock(true);
         save();
         hiddenAt = Date.now();
       } else if (hiddenAt) {
@@ -1254,7 +1255,8 @@ export default function App(): ReactElement {
   const stats = combatStats(state.talentLevels, state.activeBuffs, state.claimedAchievements, combatNow, state.relicLevels, state.activeChips, state.units, state.equippedWeapons, state.dailyMutator, state.claimedMasteryTiers, state.prestigeMedals, state.heroSpecs);
   const wallMaxed = state.wallLevel >= MAX_WALL_LEVEL;
   const wallCost = wallUpgradeCost(state.wallLevel);
-  const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > combatNow && buff.id !== 'overdrive');
+  const activeBanners = state.activeBuffs.filter(buff => buff.expiresAt > combatNow && buff.heroId);
+  const overclock = state.activeBuffs.find(buff => buff.id === 'ammo-overclock' && buff.expiresAt > combatNow);
   const overdrive = state.activeBuffs.find(buff => buff.id === 'overdrive' && buff.expiresAt > combatNow);
   const boostLeft = Math.max(0, Math.ceil((state.goldBoostUntil - now) / 1000));
   const questDone = state.questKills >= state.questTarget;
@@ -1283,7 +1285,13 @@ export default function App(): ReactElement {
             <img src={`${import.meta.env.BASE_URL}assets/ash/advisor/${advisor.portrait}.png`} alt="" />
             <div><strong>{advisor.portrait.startsWith('whale') ? '鲸鱼补给官' : '龙娘副官'}</strong>{advisor.message}</div>
           </div>}
-          {overdrive && <div className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-full border border-cyan-300 bg-slate-950/90 px-2 py-1 text-xs font-black text-cyan-200">
+          {overclock && <div className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-full border border-amber-300 bg-slate-950/95 px-2 py-1 text-xs font-black text-amber-200"
+            title="全队射速 +35% · 暴击率 +15%">
+            <span className="absolute inset-0 rounded-full ring-2 ring-amber-300/70 motion-safe:animate-pulse" />
+            ⚡ {overclock.title} {Math.ceil((overclock.pausedMs ?? (overclock.expiresAt - combatNow)) / 1000)}s
+          </div>}
+          {overdrive && <div className="pointer-events-none absolute left-2 z-30 rounded-full border border-cyan-300 bg-slate-950/90 px-2 py-1 text-xs font-black text-cyan-200"
+            style={{ bottom: overclock ? 40 : 8 }}>
             ⚡ {overdrive.title} · {Math.ceil((overdrive.expiresAt - combatNow) / 1000)}s
           </div>}
           {!inTrial && state.comboCount >= 10 && state.comboExpiresAt > now && <div

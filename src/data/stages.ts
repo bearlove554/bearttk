@@ -4,6 +4,13 @@ import { STAGE_NAMES } from './towerData';
 export const FINAL_STAGE = STAGE_NAMES.length - 1;
 export const BOSS_INTERVAL = 5;
 
+export function waveSpawnPace(waveIndex: number, endlessWave: number) {
+  return {
+    batch: endlessWave || waveIndex >= 2 ? 3 : 2,
+    interval: endlessWave ? 0.4 : 0.72 - waveIndex * 0.08,
+  };
+}
+
 export function isEliteWave(waveIndex: number, endlessWave: number) {
   if (!endlessWave) return waveIndex === 1 || waveIndex === 2;
   const nonBossWave = endlessWave - Math.floor(endlessWave / BOSS_INTERVAL);

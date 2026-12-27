@@ -13,6 +13,7 @@ import {
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { AMMO_OVERCLOCK, computeGoldenRaiderGold, type FieldEventId } from '@/data/fieldEvents';
 import { getUnlockedTitles } from '@/data/careerProfile';
 import { isThemeUnlocked } from '@/data/themes';
 import { DPS_TRIAL_DURATION_SEC, getNewlyReachedTrialMilestones, getTrialRating, type TrialResult } from '@/data/dpsTrial';
@@ -47,6 +48,7 @@ export interface ActiveBuffBanner {
   title: string;
   color: string;
   expiresAt: number;
+  pausedMs?: number;
 }
 
 export interface TowerGameState extends Progress {
@@ -87,6 +89,8 @@ export interface TowerGameState extends Progress {
   advisorCooldowns: Partial<Record<Broadcast, number>>;
   broadcast: (event: Broadcast) => void;
   openDrop: (automatic: boolean, point?: DropPoint) => string;
+  triggerFieldEvent: (id: FieldEventId) => boolean;
+  pauseOverclock: (paused: boolean) => void;
   forgeWeapon: () => boolean;
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem') => boolean;
   equipWeapon: (id: string) => boolean;
@@ -142,7 +146,7 @@ export interface TowerGameState extends Progress {
   claimSupply: () => boolean;
   claimAchievement: (id: string) => boolean;
   claimMasteryTier: (percent: number) => boolean;
-  addGoldAndKill: (gold: number, countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean,
+  addGoldAndKill: (gold: number | 'golden-raider', countKill?: boolean, isBoss?: boolean, point?: DropPoint, isElite?: boolean,
     attack?: Pick<ReturnType<typeof unitAttack>, 'killEnergy' | 'critKillGold'>, critical?: boolean) => number;
   restoreBreach: (amount?: number) => void;
   save: () => void;
@@ -173,6 +177,8 @@ export interface TowerGameState extends Progress {
 function combatBlocked(state: TowerGameState) {
   return state.titleSplashOpen || state.activeStoryId || state.gameOver || state.offline || state.chipOptions.length || state.trialResult;
 }
+
+const withoutOverclock = (buffs: ActiveBuffBanner[]) => buffs.filter(buff => buff.id !== AMMO_OVERCLOCK.id);
 
 function totalDps(state: Progress, buffs: ActiveBuffBanner[] = [], mutator: DailyMutator | null = null, now = Date.now()) {
   const stats = combatStats(state.talentLevels, buffs, state.claimedAchievements, now, state.relicLevels,
@@ -532,6 +538,30 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     return true;
   },
 
+  triggerFieldEvent: id => {
+    const state = get();
+    if (state.trialCampaign || combatBlocked(state)) return false;
+    const fieldEventsTriggered = state.fieldEventsTriggered + 1;
+    if (id === AMMO_OVERCLOCK.id) {
+      const buff = { id, heroId: '', title: '弹药超载', color: AMMO_OVERCLOCK.color,
+        expiresAt: Date.now() + AMMO_OVERCLOCK.duration * 1000 };
+      set({ fieldEventsTriggered, activeBuffs: [...withoutOverclock(state.activeBuffs), buff] });
+    } else set({ fieldEventsTriggered });
+    return true;
+  },
+
+  pauseOverclock: paused => {
+    const { activeBuffs } = get();
+    const buff = activeBuffs.find(item => item.id === AMMO_OVERCLOCK.id);
+    if (!buff || paused === (buff.pausedMs !== undefined)) return;
+    const now = Date.now();
+    const remaining = buff.pausedMs ?? buff.expiresAt - now;
+    if (remaining <= 0) return;
+    const next = paused ? { ...buff, pausedMs: remaining, expiresAt: Infinity }
+      : { ...buff, pausedMs: undefined, expiresAt: now + remaining };
+    set({ activeBuffs: activeBuffs.map(item => item === buff ? next : item) });
+  },
+
   openDrop: (automatic, point) => {
     const state = get();
     const roll = automatic ? 0 : Math.floor(Math.random() * 3);
@@ -635,11 +665,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     }
     const boss = countKill && isBoss ? BOSS_DEFS[battleWave(state.stageIndex, state.waveIndex, state.endlessWave).chapter] : null;
     const elite = countKill && isElite && !isBoss;
-    const weaponDrop = !!boss || (elite && Math.random() < 0.2);
+    const raider = goldGain === 'golden-raider';
+    const weaponDrop = !!boss || (elite && Math.random() < 0.2) || (raider && Math.random() < 0.25);
     const aegis = countKill && activeSpec(state.units, state.heroSpecs, 'sniper') === 'flame-aegis';
     const aegisKills = state.aegisKills + Number(aegis);
     const bounty = countKill && critical ? attack?.critKillGold ?? 0 : 0;
-    const earned = Math.round(goldGain * (doubled ? 2 : 1) * (1 + comboBonus(comboCount) / 100)
+    const earned = raider ? computeGoldenRaiderGold(state.stageIndex, state.endlessWave)
+      : Math.round(goldGain * (doubled ? 2 : 1) * (1 + comboBonus(comboCount) / 100)
       * goldMultiplier(state.talentLevels, state.relicLevels, state.equippedWeapons, state.prestigeMedals, resonance) * (1 + bonus.gold)
       * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1) * (1 + bounty));
     set({
@@ -648,6 +680,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       ...(aegis && { aegisKills: aegisKills % AEGIS_KILLS }),
       ...(aegisKills === AEGIS_KILLS && !state.gameOver && { breachHp: Math.min(state.breachMaxHp, state.breachHp + 1) }),
       ...(elite && { eliteKills: state.eliteKills + 1, eliteGemClaimed: true, gems: state.gems + Number(!state.eliteGemClaimed) }),
+      ...(raider && { gems: state.gems + 2 }),
       ...(countKill && { comboCount, comboExpiresAt: now + comboWindow, maxComboRecord: Math.max(state.maxComboRecord, comboCount) }),
       ...(boss && {
         relicShards: state.relicShards + 1,
@@ -697,7 +730,8 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const chips = state.autoPickChips && chipOptions.length
       ? applyChip({ ...state, ...progress, breachHp }, pickBestChip(chipOptions), true) : { chipOptions };
     const prestigeNeedsClear = state.prestigeNeedsClear && state.stageIndex < PRESTIGE_RUN_CLEAR_INDEX;
-    set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, ...emptyBoss });
+    set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, ...emptyBoss,
+      activeBuffs: endlessWave ? state.activeBuffs : withoutOverclock(state.activeBuffs) });
     if (!endlessWave && Math.random() < 0.35) {
       const weapon = rollWeapon(state);
       set(weaponReward(get(), weapon));
@@ -890,7 +924,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs, dailyMutator } = state;
     set({
       ...emptyTrial(), ...freshSkills(),
-      trialCampaign: state.trialCampaign ?? { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs, dailyMutator },
+      trialCampaign: state.trialCampaign ?? { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs: withoutOverclock(activeBuffs), dailyMutator },
       trialActive: true, trialTimeLeft: DPS_TRIAL_DURATION_SEC, ultimateEnergy: 0, dailyMutator: null, toast: null,
     });
     state.engine.onTrialChange?.(true);
@@ -1011,7 +1045,8 @@ useTowerStore.subscribe((state, prev) => {
       state.dailyBountyProgress.casts !== prev.dailyBountyProgress.casts ||
       state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||
       state.bgmEnabled !== prev.bgmEnabled || state.bgmVolume !== prev.bgmVolume ||
-      state.eliteKills !== prev.eliteKills || state.gems !== prev.gems || state.bossKills !== prev.bossKills ||
+      state.fieldEventsTriggered !== prev.fieldEventsTriggered || state.eliteKills !== prev.eliteKills ||
+      state.gems !== prev.gems || state.bossKills !== prev.bossKills ||
       state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.heroSpecs !== prev.heroSpecs || state.wallLevel !== prev.wallLevel ||
       state.facilityLevels !== prev.facilityLevels || state.relicLevels !== prev.relicLevels || state.encounteredBosses !== prev.encounteredBosses ||
       state.equippedWeapons !== prev.equippedWeapons || state.weaponInventory !== prev.weaponInventory ||
