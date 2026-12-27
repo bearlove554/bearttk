@@ -9,7 +9,7 @@ import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loa
 import { SKILL_RUNES } from '@/data/skillRunes';
 import { TARGET_PRIORITIES } from '@/data/targeting';
 import { getFormationDef } from '@/data/formations';
-import { isLastStandActive } from '@/data/lastStand';
+import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
 import { bossMomentumBonusPct } from '@/data/bossMomentum';
 import { getStageWeather } from '@/data/weather';
 import {
@@ -2365,7 +2365,10 @@ export default function App(): ReactElement {
             style={{ width: `${(aegisLeft > 0 ? aegisLeft / WALL_AEGIS_MS : state.breachHp / state.breachMaxHp) * 100}%` }}
           />
           <span className="relative z-10 font-pixel text-xs text-white drop-shadow">
-            🧱 {state.breachHp} / {state.breachMaxHp}
+            {(() => {
+              const hs = getBreachHealthStatus(state.breachHp, state.breachMaxHp);
+              return <>🧱 {state.breachHp} / {state.breachMaxHp} <small className="opacity-85">({hs.percent}% · {hs.label})</small></>;
+            })()}
             {aegisLeft > 0 && `   🛡️ 紧急护盾 ${(Math.ceil(aegisLeft / 100) / 10).toFixed(1)}s`}
           </span>
         </div>

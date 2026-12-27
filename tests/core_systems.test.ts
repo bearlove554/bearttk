@@ -10,7 +10,7 @@ import { getCosmeticCollectionProgress } from '../src/data/cosmetics';
 import { getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, POWER_TIERS } from '../src/data/powerTier';
-import { isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
+import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier } from '../src/data/bossMomentum';
 import { getStageWeather, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
@@ -7232,5 +7232,14 @@ describe('Z124 container tower wall upgrade summary', () => {
     assert.isTrue(maxed.maxed);
     assert.equal(maxed.progressPct, 100);
     assert.equal(maxed.affordableLevels, 0);
+  });
+});
+
+describe('Z125 breach wall health status tiering', () => {
+  test('classifies wall HP ratio into healthy, warning and critical thresholds', () => {
+    assert.deepEqual(getBreachHealthStatus(20, 20), { percent: 100, level: 'healthy', label: '稳固' });
+    assert.deepEqual(getBreachHealthStatus(10, 20), { percent: 50, level: 'warning', label: '受损' });
+    assert.deepEqual(getBreachHealthStatus(6, 20), { percent: 30, level: 'critical', label: '危急' });
+    assert.deepEqual(getBreachHealthStatus(0, 20), { percent: 0, level: 'critical', label: '危急' });
   });
 });
