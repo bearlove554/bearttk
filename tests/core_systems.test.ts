@@ -7731,3 +7731,13 @@ describe('Z156 claimAllCodexRewards one-tap codex collector', () => {
     assert.equal(getState().claimAllCodexRewards(), 0);
   });
 });
+
+describe('Z157 claimAllAchievements one-tap collector', () => {
+  test('claims every eligible achievement in one tap and returns 0 when none remain', () => {
+    setState({ totalKills: 600, bossKills: 3, gems: 0, claimedAchievements: [] });
+    const count = getState().claimAllAchievements();
+    assert.isAtLeast(count, 2);
+    assert.isAbove(getState().gems, 0);
+    assert.equal(getState().claimAllAchievements(), 0);
+  });
+});

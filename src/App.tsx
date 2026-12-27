@@ -1894,9 +1894,11 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
           </div>
         </div>}
         {page === '永久成就' && <>
-          <p className="my-3 text-center text-xs text-slate-300">
-            每项 +3% 攻击（当前 <b className="text-amber-200">+{bonus}%</b>）· 已领 {state.claimedAchievements.length}/{achievements.length} · 剩余 <b className="text-cyan-200">💎{remainingAchievementGems(state.claimedAchievements)}</b>
-          </p>
+          <div className="my-3 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-300">
+            <span>每项 +3% 攻击（当前 <b className="text-amber-200">+{bonus}%</b>）· 已领 {state.claimedAchievements.length}/{achievements.length} · 剩余 <b className="text-cyan-200">💎{remainingAchievementGems(state.claimedAchievements)}</b></span>
+            {achievementReady && <button type="button" className="defense-pill"
+              onClick={() => { if (state.claimAllAchievements() > 0) playSfx('coin'); }}>⚡ 一键全领</button>}
+          </div>
           <div className="space-y-2 overflow-y-auto overscroll-contain">
             {sortAchievementsByPriority(achievements).map(({ def, progress, claimed, ready }) => {
               const offset = def.metric === 'highestStageIndex' ? 1 : 0;

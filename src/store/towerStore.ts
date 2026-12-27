@@ -246,6 +246,7 @@ export interface TowerGameState extends Progress {
   claimSupply: () => boolean;
   checkInDailyStreak: () => number;
   claimAchievement: (id: string) => boolean;
+  claimAllAchievements: () => number;
   claimMedal: (id: MedalId) => boolean;
   claimAllChallengeMedals: () => number;
   claimMasteryTier: (percent: number) => boolean;
@@ -1909,6 +1910,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (state.offline || !def || state.claimedAchievements.includes(id) || achievementProgress(state, def) < def.target) return false;
     set({ gems: state.gems + def.gems, claimedAchievements: [...state.claimedAchievements, id] });
     return true;
+  },
+  claimAllAchievements: () => {
+    let claimed = 0;
+    for (const def of ACHIEVEMENT_DEFS) {
+      if (get().claimAchievement(def.id)) claimed += 1;
+    }
+    return claimed;
   },
 
   claimMedal: (id) => {
