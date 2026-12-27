@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { createTowerGame } from '@/game/PhaserTowerGame';
 import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
 import { useHoldRepeat } from '@/hooks/useHoldRepeat';
-import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
+import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { SKILL_RUNES } from '@/data/skillRunes';
@@ -282,6 +282,16 @@ function PrestigeCard({ state }: { state: TowerGameState }) {
     {pending > 0 && <p className="mb-2 text-[11px] font-bold text-teal-200">
       转生后预测：攻击 ×{preview.currentAtkMult.toFixed(2)} → ×{preview.nextAtkMult.toFixed(2)} (净增 +{preview.atkRelativeGainPct}%) · 金币 ×{preview.currentGoldMult.toFixed(2)} → ×{preview.nextGoldMult.toFixed(2)}
     </p>}
+    {(() => {
+      const hint = getNextPrestigeMedalHint(state);
+      if (!hint) return null;
+      return <p className="mb-2 text-[10px] font-bold text-amber-200/90">
+        💡 冲刺多拿 +1 勋章（共 +{hint.nextTotalMedals} 🎖️）：
+        {hint.stagesNeeded !== null ? `本轮再推 ${hint.stagesNeeded} 关` : ''}
+        {hint.stagesNeeded !== null && hint.endlessWavesNeeded !== null ? ' 或 ' : ''}
+        {hint.endlessWavesNeeded !== null ? `无尽再破 ${hint.endlessWavesNeeded} 波` : ''}
+      </p>;
+    })()}
     <div className="flex flex-wrap items-center justify-between gap-1 border-t border-white/10 pt-2">
       <div className="text-xs font-bold text-cyan-200">本次重部署可获 +{pending} 🎖️
         <p className="mt-1 text-[10px] text-slate-400">{locked ? '最高防区达到港口 2-4 解锁' : !pending ? '本轮需通关 2-1 或更高防区' : `已重部署 ${state.prestigeCount} 次`}</p>

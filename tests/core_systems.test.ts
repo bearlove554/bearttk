@@ -73,7 +73,7 @@ import * as sfx from '../src/engine/sfx';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
-import { computePendingPrestigeMedals, getPrestigeBonuses, previewPrestigeGain } from '../src/data/prestige';
+import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, previewPrestigeGain } from '../src/data/prestige';
 import { comboBonus, computeTabAwayGold, getActivityPlan, useTowerStore } from '../src/store/towerStore';
 
 const { getState, setState, getInitialState } = useTowerStore;
@@ -7553,5 +7553,17 @@ describe('Z144 countReadySkills live burst counter', () => {
     assert.equal(partial.readyBuffs, HERO_BUFF_SKILLS.length - 1);
     assert.isFalse(partial.ultimateReady);
     assert.equal(partial.totalReady, partial.readyActive + partial.readyBuffs);
+  });
+});
+
+describe('Z145 prestige next-medal sprint hint', () => {
+  test('returns null before unlock and computes exact stages or endless waves needed for +1 extra medal', () => {
+    assert.isNull(getNextPrestigeMedalHint({ highestStageIndex: 3, stageIndex: 3, bestEndlessWave: 0 }));
+
+    const hint = getNextPrestigeMedalHint({ highestStageIndex: 10, stageIndex: 6, bestEndlessWave: 0 });
+    assert.ok(hint);
+    assert.equal(hint!.nextTotalMedals, computePendingPrestigeMedals({ highestStageIndex: 10, stageIndex: 6, bestEndlessWave: 0 }) + 1);
+    assert.isAbove(hint!.stagesNeeded!, 0);
+    assert.isAbove(hint!.endlessWavesNeeded!, 0);
   });
 });

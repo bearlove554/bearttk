@@ -36,3 +36,32 @@ export function previewPrestigeGain(state: PrestigeProgress & { prestigeMedals: 
     goldRelativeGainPct: Math.round(((next.goldMult / current.goldMult) - 1) * 100),
   };
 }
+
+export interface NextPrestigeMedalHint {
+  nextTotalMedals: number;
+  stagesNeeded: number | null;
+  endlessWavesNeeded: number | null;
+}
+
+export function getNextPrestigeMedalHint(state: PrestigeProgress): NextPrestigeMedalHint | null {
+  const current = computePendingPrestigeMedals(state);
+  if (current <= 0) return null;
+  let stagesNeeded: number | null = null;
+  for (let delta = 1; delta <= 15 - state.stageIndex; delta++) {
+    const nextStage = state.stageIndex + delta;
+    const nextHighest = Math.max(state.highestStageIndex, nextStage);
+    if (computePendingPrestigeMedals({ ...state, stageIndex: nextStage, highestStageIndex: nextHighest }) > current) {
+      stagesNeeded = delta;
+      break;
+    }
+  }
+  let endlessWavesNeeded: number | null = null;
+  for (let delta = 1; delta <= 60; delta++) {
+    if (computePendingPrestigeMedals({ ...state, bestEndlessWave: state.bestEndlessWave + delta }) > current) {
+      endlessWavesNeeded = delta;
+      break;
+    }
+  }
+  if (stagesNeeded === null && endlessWavesNeeded === null) return null;
+  return { nextTotalMedals: current + 1, stagesNeeded, endlessWavesNeeded };
+}
