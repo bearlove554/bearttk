@@ -6072,3 +6072,19 @@ describe('Z58 enhanceWeaponMax bulk weapon enhancement', () => {
     assert.equal(getState().enhanceWeaponMax(weapon.id), 0);
   });
 });
+
+describe('Z59 enhanceAllEquippedWeapons balanced bulk forging', () => {
+  test('enhances all equipped weapons starting from cheapest until gold runs out or all hit +10', () => {
+    const w1 = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), heroId: 'laosi' as const, enhanceLevel: 0 };
+    const w2 = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }), heroId: 'yanxiong' as const, enhanceLevel: 0 };
+    setState({ equippedWeapons: { laosi: w1, yanxiong: w2 }, gold: 0 });
+    assert.equal(getState().enhanceAllEquippedWeapons(), 0);
+
+    setState({ gold: 50_000_000 });
+    const gained = getState().enhanceAllEquippedWeapons();
+    assert.equal(gained, 20);
+    assert.equal(getState().equippedWeapons.laosi?.enhanceLevel, 10);
+    assert.equal(getState().equippedWeapons.yanxiong?.enhanceLevel, 10);
+    assert.equal(getState().enhanceAllEquippedWeapons(), 0);
+  });
+});

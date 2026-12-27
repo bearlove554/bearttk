@@ -135,6 +135,7 @@ export interface TowerGameState extends Progress {
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem', lockedAffixIndex?: number | null) => boolean;
   enhanceWeapon: (weaponId: string) => boolean;
   enhanceWeaponMax: (weaponId: string) => number;
+  enhanceAllEquippedWeapons: () => number;
   ascendWeapon: (weaponId: string) => boolean;
   equipWeapon: (id: string) => boolean;
   toggleWeaponLock: (weaponId: string) => boolean;
@@ -980,6 +981,39 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('anvil');
     return gained;
+  },
+
+  enhanceAllEquippedWeapons: () => {
+    const state = get();
+    if (state.offline || state.trialCampaign) return 0;
+    const equipped = { ...state.equippedWeapons };
+    let gold = state.gold;
+    let totalGained = 0;
+    while (true) {
+      let cheapestHero: HeroId | null = null;
+      let cheapestCost = Infinity;
+      for (const [heroId, weapon] of Object.entries(equipped) as [HeroId, Weapon | undefined][]) {
+        if (!weapon || (weapon.enhanceLevel ?? 0) >= MAX_WEAPON_ENHANCE) continue;
+        const cost = weaponEnhanceCost(weapon);
+        if (cost <= gold && cost < cheapestCost) {
+          cheapestCost = cost;
+          cheapestHero = heroId;
+        }
+      }
+      if (!cheapestHero) break;
+      const target = equipped[cheapestHero]!;
+      equipped[cheapestHero] = { ...target, enhanceLevel: (target.enhanceLevel ?? 0) + 1 };
+      gold -= cheapestCost;
+      totalGained++;
+    }
+    if (totalGained <= 0) return 0;
+    set({
+      equippedWeapons: equipped,
+      gold,
+      toast: supplyToast(`⚒️ 已一键均衡强化全部已装备武器共 +${totalGained} 级！`),
+    });
+    playSfx('anvil');
+    return totalGained;
   },
 
   ascendWeapon: weaponId => {

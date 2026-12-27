@@ -644,6 +644,9 @@ function WeaponArmory({ state, hero, selectHero }: {
     <AutoSalvageSelector state={state} />
     <div className="weapon-tools">
       <button className="weapon-auto" disabled={!upgrades.size} onClick={state.autoEquipBestWeapons}>⚡ 一键最强换装</button>
+      <button className="weapon-auto"
+        disabled={!Object.values(equippedWeapons).some(w => w && (w.enhanceLevel ?? 0) < MAX_WEAPON_ENHANCE && state.gold >= weaponEnhanceCost(w))}
+        onClick={state.enhanceAllEquippedWeapons}>⚒️ 一键全强装备</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && (item.rarity === 'epic' || item.rarity === 'legendary'))}
         onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
       <button className="weapon-salvage" disabled={!weaponInventory.some(item => !item.locked)}
