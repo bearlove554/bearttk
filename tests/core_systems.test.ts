@@ -7487,3 +7487,15 @@ describe('Z139 500th-test milestone: battle report completion & Z121-Z139 integr
     assert.equal(getLoadoutSlotsSummary(state.buildLoadouts).savedCount, 1);
   });
 });
+
+describe('Z140 optimizeAndRetry one-tap power-up rematch', () => {
+  test('runs full optimization before clearing gameOver and restarting the stage', () => {
+    setState({ gold: 100_000, gameOver: true, breachHp: 0, waveIndex: 3 });
+    getState().optimizeAndRetry();
+    const after = getState();
+    assert.isFalse(after.gameOver);
+    assert.equal(after.waveIndex, 0);
+    assert.equal(after.breachHp, after.breachMaxHp);
+    assert.isAtLeast(Object.values(after.units).filter(u => u.unlocked).length, 2);
+  });
+});

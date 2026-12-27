@@ -1984,7 +1984,9 @@ function DefeatDebrief({ state, stageName }: { state: TowerGameState; stageName:
       <div><dt>装配芯片</dt><dd>{state.activeChips.length}</dd></div>
     </dl>
     <div className="battle-advice"><b>智能战术建议</b>{getDefeatAdvice(state)}</div>
-    <button className="rally" onClick={state.restartGame}>立即重整再战</button>
+    <button className="rally" onClick={state.optimizeAndRetry}>🚀 一键拉满后重战</button>
+    <button className="mt-2 w-full rounded-lg border border-amber-200/35 bg-black/40 py-2 text-xs font-bold text-amber-100"
+      onClick={state.restartGame}>仅重整再战</button>
     {!!state.endlessWave && <button className="mt-3 w-full py-1 text-sm font-bold text-cyan-200"
       onClick={() => state.teleport(state.stageIndex)}>返回常规防区</button>}
   </>;

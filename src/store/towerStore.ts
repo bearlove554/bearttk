@@ -278,6 +278,7 @@ export interface TowerGameState extends Progress {
   castSkill: (skillId: ActiveSkillDef['id']) => boolean;
   castHeroBuff: (heroBuffId: HeroActiveBuffDef['id']) => boolean;
   getTotalDps: () => number;
+  optimizeAndRetry: () => void;
   restartGame: () => void;
   executePrestige: () => boolean;
 }
@@ -2425,6 +2426,13 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     get().engine.onRestart?.();
     return true;
+  },
+
+  optimizeAndRetry: () => {
+    const state = get();
+    if (state.trialCampaign) return;
+    state.runFullOptimization();
+    get().restartGame();
   },
 
   restartGame: () => {
