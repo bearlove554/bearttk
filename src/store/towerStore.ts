@@ -134,6 +134,7 @@ export interface TowerGameState extends Progress {
   forgeWeapon: () => boolean;
   setAutoSalvageBelow: (filter: AutoSalvageFilter) => void;
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem', lockedAffixIndex?: number | null) => boolean;
+  smartReforgeWeapon: (weaponId: string, currency: 'shard' | 'gem', lockedAffixIndex?: number | null, maxTries?: number) => { tries: number; improved: boolean };
   enhanceWeapon: (weaponId: string) => boolean;
   enhanceWeaponMax: (weaponId: string) => number;
   enhanceAllEquippedWeapons: () => number;
@@ -1067,6 +1068,44 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     playSfx('anvil');
     return true;
+  },
+
+  smartReforgeWeapon: (weaponId, currency, lockedAffixIndex, maxTries = 5) => {
+    const state = get();
+    if (state.offline) return { tries: 0, improved: false };
+    const weapon = findWeapon(state, weaponId);
+    if (!weapon || weapon.rarity === 'common') return { tries: 0, improved: false };
+    const { shards, gems } = reforgeWeaponCost(canLockWeaponAffix(weapon, lockedAffixIndex));
+    const balance = currency === 'shard' ? 'relicShards' : 'gems';
+    const cost = currency === 'shard' ? shards : gems;
+    const cap = Math.min(Math.max(1, Math.floor(maxTries)), Math.floor(state[balance] / cost));
+    if (cap <= 0) return { tries: 0, improved: false };
+
+    const baseScore = weaponPowerScore(weapon);
+    let best = weapon;
+    let bestScore = baseScore;
+    let tries = 0;
+    let improved = false;
+    for (let i = 0; i < cap; i++) {
+      tries++;
+      const candidate = reforgeWeaponAffixes(weapon, Math.random, lockedAffixIndex);
+      const score = weaponPowerScore(candidate);
+      if (score > bestScore) {
+        best = candidate;
+        bestScore = score;
+        improved = true;
+        break;
+      }
+    }
+    set({
+      [balance]: state[balance] - cost * tries,
+      ...replaceWeapon(state, best),
+      toast: supplyToast(improved
+        ? `🎯 智能重铸成功（${tries}次）· 战力 ${baseScore} → ${bestScore} (+${bestScore - baseScore})`
+        : `智能重铸 ${tries} 次未超越原评分，已为你保留原词缀 (${baseScore})`),
+    });
+    playSfx('anvil');
+    return { tries, improved };
   },
 
   grantGem: (type, tier = 1, count = 1) => {

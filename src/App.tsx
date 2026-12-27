@@ -490,6 +490,13 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
         }}>
         <span>重铸</span> <span>🔄 {price}</span>
       </button>}
+      {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < reforgeCost.gems}
+        title="最多连洗 5 次，一旦洗出更高评分立即停手；若未超越则自动保留原词缀"
+        onClick={() => {
+          if (state.smartReforgeWeapon(weapon.id, useShard ? 'shard' : 'gem', lockedAffixIndex, 5).improved) setLock(null);
+        }}>
+        <span>🎯 洗至更强</span>
+      </button>}
       {ascent && <button className="weapon-ascend"
         disabled={!!state.offline || !!state.trialCampaign || state.relicShards < ascent.shards || state.gold < ascent.gold}
         title={`晋升为${WEAPON_RARITIES[ascent.nextRarity].label}，保留强化等级并提升词缀${ascent.nextRarity === 'legendary' ? '，新增一条词缀' : ''}`}
@@ -1844,6 +1851,10 @@ export default function App(): ReactElement {
     setSfxMuted(state.muted);
     setSfxVolume(state.volume);
   }, [state.muted, state.volume]);
+
+  useEffect(() => {
+    if (!state.offline) useTowerStore.getState().checkInDailyStreak();
+  }, [state.offline]);
 
   useEffect(() => {
     if (!viewportRef.current || gameRef.current) return;

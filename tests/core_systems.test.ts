@@ -6140,3 +6140,31 @@ describe('Z61 weapon rarity filter', () => {
     assert.deepEqual(filterWeaponsByRarity(list, 'rare').map(w => w.id), ['r1']);
   });
 });
+
+describe('Z62 smartReforgeWeapon reforge-until-better', () => {
+  test('stops early on first upgrade, preserves original weapon if none beat it, and spends exact tries', () => {
+    const lowRoll = {
+      ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }),
+      rarity: 'epic' as const,
+      affixes: [{ type: 'atkPct' as const, value: 1 }, { type: 'critChance' as const, value: 1 }],
+    };
+    setState({ equippedWeapons: { [lowRoll.heroId]: lowRoll }, relicShards: 10 });
+    const res = getState().smartReforgeWeapon(lowRoll.id, 'shard', null, 5);
+    assert.isTrue(res.improved);
+    assert.equal(res.tries, 1);
+    assert.equal(getState().relicShards, 9);
+    assert.isAbove(weaponPowerScore(getState().equippedWeapons[lowRoll.heroId]!), weaponPowerScore(lowRoll));
+
+    // When weapon is already maxed out impossibly high, preserves original affixes after cap tries
+    const godRoll = {
+      ...lowRoll,
+      affixes: [{ type: 'atkPct' as const, value: 9999 }, { type: 'critChance' as const, value: 9999 }],
+    };
+    setState({ equippedWeapons: { [godRoll.heroId]: godRoll }, relicShards: 3 });
+    const miss = getState().smartReforgeWeapon(godRoll.id, 'shard', null, 5);
+    assert.isFalse(miss.improved);
+    assert.equal(miss.tries, 3);
+    assert.equal(getState().relicShards, 0);
+    assert.deepEqual(getState().equippedWeapons[godRoll.heroId]?.affixes, godRoll.affixes);
+  });
+});
