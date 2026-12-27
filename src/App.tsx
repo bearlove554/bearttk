@@ -35,13 +35,13 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBestiary, canClaimBossCodex, chestGold, comboBonus, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, cheapestTalentUpgrade, chestGold, comboBonus, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
-  FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
+  FORGE_COST, REFORGE_GEM_COST, REFORGE_SHARD_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
   MAX_WEAPON_ENHANCE, formatAffix, salvageValue, weaponEnhanceCost, weaponLabel, weaponPowerDelta, weaponPowerScore, type Weapon,
 } from '@/data/weapons';
 import { exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
@@ -352,6 +352,7 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
   const { delta, isUpgrade, isNewSlot } = weaponPowerDelta(weapon, state.equippedWeapons[weapon.heroId]);
   const { gold, shards } = salvageValue(weapon);
   const cost = weaponEnhanceCost(weapon);
+  const ascent = equipped && WEAPON_ASCEND_COST[weapon.rarity];
   const maxed = (weapon.enhanceLevel ?? 0) >= MAX_WEAPON_ENHANCE;
   const useShard = state.relicShards >= REFORGE_SHARD_COST;
   const price = useShard ? `${REFORGE_SHARD_COST}碎片` : `${REFORGE_GEM_COST}💎`;
@@ -388,12 +389,18 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
     {(equipped || weapon.rarity !== 'common') && <div className="weapon-smith">
       {equipped && <button className="weapon-enhance" disabled={maxed || state.gold < cost}
         title="每级提升原始词缀的 10%，分解返还一半强化金币" onClick={() => state.enhanceWeapon(weapon.id)}>
-        🔨 {maxed ? '强化已满' : `强化 (${cost}金)`}
+        <span>🔨 {maxed ? '强化已满' : '强化'}</span>{!maxed && <span> ({cost}金)</span>}
       </button>}
       {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < REFORGE_GEM_COST}
         aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title="重铸保留强化等级，随机刷新词缀，评分可能升降"
         onClick={() => state.reforgeWeapon(weapon.id, useShard ? 'shard' : 'gem')}>
-        重铸 🔄 {price}
+        <span>重铸 🔄</span> <span>{price}</span>
+      </button>}
+      {ascent && <button className="weapon-ascend"
+        disabled={!!state.offline || !!state.trialCampaign || state.relicShards < ascent.shards || state.gold < ascent.gold}
+        title={`晋升为${WEAPON_RARITIES[ascent.nextRarity].label}，保留强化等级并提升词缀${ascent.nextRarity === 'legendary' ? '，新增一条词缀' : ''}`}
+        onClick={() => state.ascendWeapon(weapon.id)}>
+        <span>🌟 升品</span> <span>({ascent.shards}碎片+{ascent.gold}金)</span>
       </button>}
     </div>}
   </article>;
@@ -1341,6 +1348,7 @@ export default function App(): ReactElement {
   }, [pendingStory, state.openStory]);
   const [showDamage, setShowDamage] = useState(false);
   const [tab, setTab] = useState<Tab>('防守');
+  const nextTalent = tab === '天赋' && cheapestTalentUpgrade(state);
   const [shopPage, setShopPage] = useState<typeof shopPages[number]>(shopPages[0]);
   const [weaponHero, setWeaponHero] = useState<HeroId | null>(null);
   const tutorial = inTrial ? null : getTutorialStep(state);
@@ -1672,9 +1680,11 @@ export default function App(): ReactElement {
             </div> : tab === '商店' ? <div className="shop-pages" role="group" aria-label="商店分类">
               {shopPages.map(page => <button key={page} aria-pressed={shopPage === page}
                 onClick={() => { setShopPage(page); setWeaponHero(null); }}>{page}</button>)}
-            </div> : <span className="text-[11px] font-bold text-slate-400">
-              {tab === '技能' ? '钻石升级 · 下次施放生效' : '永久提升 · 全队共享'}
-            </span>}
+            </div> : tab === '天赋' ? <button className="talent-quick" disabled={!nextTalent} onClick={state.upgradeCheapestTalent}
+              title={nextTalent ? `升级${nextTalent.def.name} · 永久提升，全队共享` : '暂无可升级天赋'}>
+              ⚡ 一键点最划算天赋
+              {nextTalent && <span>{nextTalent.def.currency === 'gems' ? '💎' : '🪙'}{nextTalent.cost}</span>}
+            </button> : <span className="text-[11px] font-bold text-slate-400">钻石升级 · 下次施放生效</span>}
           </div>
 
           <div className="quick-cast" data-armory={tab === '商店' && shopPage === shopPages[0]}>

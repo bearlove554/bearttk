@@ -456,6 +456,22 @@ button:enabled:active { transform: scale(.96); }
   color: var(--hud-ink);
 }
 
+.talent-quick {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 3px 7px;
+  border: 1px solid #45aaa6;
+  border-radius: 8px;
+  background: linear-gradient(#18585b, #10383f);
+  color: #a2fff0;
+  font-size: clamp(11px, 3cqw, 13px);
+  font-weight: 800;
+}
+.talent-quick span { padding: 1px 4px; border-radius: 5px; background: #0a2630; color: #fff1c2; }
+.talent-quick:disabled { color: #9eadbf; background: #172231; border-color: #344358; }
+
 .quick-cast {
   display: flex;
   align-items: center;
@@ -796,6 +812,19 @@ button:enabled:active { transform: scale(.96); }
 .weapon-detail .weapon-card { flex-wrap: wrap; }
 .weapon-smith { display: flex; gap: 5px; width: 100%; }
 .weapon-smith button { flex: 1; font-size: clamp(11px, 3cqw, 13px); }
+.weapon-smith:has(.weapon-ascend) button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.4;
+}
+.weapon-smith .weapon-ascend {
+  flex: 1.45;
+  color: #fff1bc;
+  background: linear-gradient(105deg, #47286b, #663b78 55%, #643e30);
+  border: 1px solid #e5ae68;
+}
 .weapon-enhance:enabled {
   color: #482007;
   border: 1px solid #ffca63;

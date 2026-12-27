@@ -6,7 +6,7 @@ import {
   unitAttack,
   SHOP_COSTS, TALENT_DEFS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, buffDuration, combatStats,
   computeBulkUnitUpgrade, computeBulkWallUpgrade, goldMultiplier, maxBreach, skillCooldown, skillUpgradeCost,
-  talentUpgradeCost, unitAtLevel, type BuyMode, type ShopItem, type TalentId, type SkillId, type BuffId,
+  talentUpgradeCost, unitAtLevel, type BuyMode, type ShopItem, type TalentDef, type TalentId, type SkillId, type BuffId,
   comboBonus, hasDoubleGold, heroBuffCooldown, type UnitId, type ActiveSkillDef,
   type HeroActiveBuffDef,
 } from '@/data/towerData';
@@ -38,7 +38,7 @@ import { activeSpec, AEGIS_KILLS, SPEC_UNLOCK_LEVEL, validSpec } from '@/data/sp
 import { applyLoadoutWeapons, LOADOUT_NAMES, SMART_BUILD_PRESETS, type ArchetypeId, type LoadoutSlot } from '@/data/loadouts';
 import { BESTIARY, BESTIARY_REWARD, type MobId } from '@/data/bestiary';
 import {
-  addWeapon, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_CAPACITY,
+  addWeapon, ascendWeaponRarity, autoEquipBestWeapons, FORGE_COST, rollWeapon, salvageUnusedWeapons, WEAPON_ASCEND_COST, WEAPON_CAPACITY,
   MAX_WEAPON_ENHANCE, weaponEnhanceCost, weaponLabel, salvageValue, shouldAutoSalvageWeapon, type AutoSalvageFilter,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, WEAPON_RARITIES, type Weapon,
 } from '@/data/weapons';
@@ -109,6 +109,7 @@ export interface TowerGameState extends Progress {
   setAutoSalvageBelow: (filter: AutoSalvageFilter) => void;
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem') => boolean;
   enhanceWeapon: (weaponId: string) => boolean;
+  ascendWeapon: (weaponId: string) => boolean;
   equipWeapon: (id: string) => boolean;
   toggleWeaponLock: (weaponId: string) => boolean;
   salvageWeapon: (id: string) => boolean;
@@ -180,6 +181,7 @@ export interface TowerGameState extends Progress {
   setBuyMode: (mode: BuyMode) => void;
   upgradeSkill: (id: SkillId | BuffId) => void;
   upgradeTalent: (id: TalentId) => void;
+  upgradeCheapestTalent: () => boolean;
   buyItem: (item: ShopItem) => void;
   teleport: (stage: number) => void;
   setWaveProgress: (waveIndex: number, zombiesRemaining: number) => void;
@@ -285,6 +287,18 @@ function salvageRewards(state: Progress, weapons: Weapon[], message: string) {
     gold: state.gold + gold, relicShards: state.relicShards + shards,
     toast: supplyToast(`${message} · +${gold} 金币 · +${shards} 遗物碎片`),
   };
+}
+
+export function cheapestTalentUpgrade(state: TowerGameState) {
+  if (state.offline || state.trialCampaign) return null;
+  let best: { def: TalentDef; cost: number } | null = null;
+  for (const def of TALENT_DEFS) {
+    const level = state.talentLevels[def.id];
+    if (level >= MAX_TALENT_LEVEL) continue;
+    const cost = talentUpgradeCost(def, level);
+    if (cost <= state[def.currency] && (!best || cost < best.cost)) best = { def, cost };
+  }
+  return best;
 }
 
 function findWeapon(state: Progress, id: string) {
@@ -630,6 +644,23 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     set({
       ...replaceWeapon(state, { ...weapon, enhanceLevel: level + 1 }),
       gold: state.gold - cost, toast: supplyToast(`🔨 武器强化成功！+${level + 1}`),
+    });
+    playSfx('anvil');
+    return true;
+  },
+
+  ascendWeapon: weaponId => {
+    const state = get();
+    const weapon = findWeapon(state, weaponId);
+    if (state.offline || state.trialCampaign || !weapon) return false;
+    const cost = WEAPON_ASCEND_COST[weapon.rarity];
+    if (!cost || state.relicShards < cost.shards || state.gold < cost.gold) return false;
+    const ascended = ascendWeaponRarity(weapon);
+    if (!ascended) return false;
+    set({
+      ...replaceWeapon(state, ascended),
+      relicShards: state.relicShards - cost.shards, gold: state.gold - cost.gold,
+      toast: supplyToast(`🌟 武器突破升品！晋升为【${ascended.name}】`),
     });
     playSfx('anvil');
     return true;
@@ -1059,6 +1090,14 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (!level || level >= MAX_SKILL_LEVEL || state.gems < cost) return;
     set({ gems: state.gems - cost, [key]: { ...state[key], [id]: level + 1 } });
     playSfx('level');
+  },
+
+  upgradeCheapestTalent: () => {
+    const state = get();
+    const upgrade = cheapestTalentUpgrade(state);
+    if (!upgrade) return false;
+    state.upgradeTalent(upgrade.def.id);
+    return true;
   },
 
   upgradeTalent: (id) => {

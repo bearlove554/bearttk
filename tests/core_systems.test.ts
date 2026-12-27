@@ -31,10 +31,11 @@ import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/da
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
+  WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
   REFORGE_GEM_COST, REFORGE_SHARD_COST, reforgeWeaponAffixes, weaponPowerScore, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
-  ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, UNIT_DEFS,
+  ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
   combatStats, computeBulkUnitUpgrade, goldMultiplier, heroBuffCooldown, maxBreach, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
@@ -1571,6 +1572,76 @@ describe('exclusive weapons', () => {
   const item = (id: string, minRarity: WeaponRarity, heroId: Weapon['heroId'] = 'laosi') =>
     ({ ...rollWeapon({ minRarity, heroId, rng: () => 0 }), id });
 
+  test('Z32 ascension scales and caps existing affixes, adding only a distinct legendary third roll', () => {
+    const rare: Weapon = { ...item('rifle', 'rare', 'wangmengxin'), locked: true, enhanceLevel: 4, rollProgress: 1,
+      affixes: [{ type: 'atkPct', value: 20 }, { type: 'goldPct', value: 23 }] };
+    const before = structuredClone(rare);
+    const epic = ascendWeaponRarity(rare, () => 0);
+    assert.ok(epic);
+    assert.isTrue(isWeapon(epic));
+    assert.deepEqual(rare, before);
+    assert.deepEqual(epic, { ...before, rarity: 'epic', name: item('rifle', 'epic', rare.heroId).name,
+      affixes: [{ type: 'atkPct', value: 29 }, { type: 'goldPct', value: 33 }] });
+    const legendary = ascendWeaponRarity(epic, () => 0.999);
+    assert.ok(legendary);
+    assert.deepEqual(legendary, { ...before, rarity: 'legendary', name: item('rifle', 'legendary', rare.heroId).name,
+      affixes: [{ type: 'atkPct', value: 37 }, { type: 'goldPct', value: 41 }, { type: 'bossDmgPct', value: 87 }] });
+    assert.isTrue(isWeapon(legendary));
+    assert.isAbove(weaponPowerScore(legendary), weaponPowerScore(epic));
+  });
+
+  test('Z32 saves exact ascension payments in both slots and activates equipped resonance', () => {
+    const rifle = { ...item('rifle', 'rare'), locked: true, enhanceLevel: 3 };
+    const spare = item('spare', 'epic');
+    const other = item('other', 'common');
+    setState({ equippedWeapons: { laosi: rifle }, weaponInventory: [other, spare], gold: 2100, relicShards: 6,
+      relicLevels: { ...getState().relicLevels, abacus: 1 } });
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    assert.isEmpty(computeBuildBreakdown(getState()).resonances);
+    assert.isTrue(getState().ascendWeapon(rifle.id));
+    assert.equal(getState().toast?.message, '🌟 武器突破升品！晋升为【穿甲魔导枪】');
+    const equipped = loadGame();
+    assert.deepEqual([equipped.gold, equipped.relicShards], [1500, 4]);
+    assert.deepEqual(equipped.equippedWeapons.laosi, ascendWeaponRarity(rifle, () => 0));
+    assert.deepEqual(equipped.weaponInventory, [other, spare]);
+    assert.deepEqual(getActiveResonances(equipped.equippedWeapons, equipped.relicLevels), [RESONANCE_DEFS[0]]);
+    assert.isTrue(getState().ascendWeapon(spare.id));
+    const saved = loadGame();
+    assert.deepEqual([saved.gold, saved.relicShards], [0, 0]);
+    assert.deepEqual(saved.equippedWeapons, equipped.equippedWeapons);
+    assert.deepEqual(saved.weaponInventory, [other, ascendWeaponRarity(spare, () => 0)]);
+  });
+
+  test('Z32 rejects unsupported tiers, missing IDs and either short balance without spending', () => {
+    const rare = item('rare', 'rare');
+    const { gold, shards } = WEAPON_ASCEND_COST.rare;
+    setState({ weaponInventory: [rare, item('common', 'common'), item('legendary', 'legendary')], gold, relicShards: shards });
+    const before = getState();
+    for (const rarity of ['common', 'legendary'] as const) {
+      assert.isNull(WEAPON_ASCEND_COST[rarity]);
+      assert.isNull(ascendWeaponRarity(item(rarity, rarity)));
+      assert.isFalse(before.ascendWeapon(rarity));
+    }
+    assert.isFalse(before.ascendWeapon('missing'));
+    assert.strictEqual(getState(), before);
+    for (const balances of [{ gold: gold - 1, relicShards: shards }, { gold, relicShards: shards - 1 }]) {
+      setState(balances);
+      const short = getState();
+      assert.isFalse(short.ascendWeapon(rare.id));
+      assert.strictEqual(getState(), short);
+    }
+  });
+
+  test.each(['offline', 'trial'])('Z32 blocks ascension and quick talent upgrades during %s', mode => {
+    setState({ weaponInventory: [item('rare', 'rare')], gold: 1500, relicShards: 4, gems: 10 });
+    if (mode === 'trial') assert.isTrue(getState().startDpsTrial());
+    else setState({ offline: { seconds: 120, gold: 10, gems: 0, estimatedKills: 1 } });
+    const before = getState();
+    assert.isFalse(before.ascendWeapon('rare'));
+    assert.isFalse(before.upgradeCheapestTalent());
+    assert.strictEqual(getState(), before);
+  });
+
   test('power delta compares enhanced scores, including ties and empty slots', () => {
     const base = item('base', 'rare');
     const better = { ...base, id: 'better', enhanceLevel: 5 };
@@ -2882,6 +2953,36 @@ describe('Z26 emergency wall aegis', () => {
 });
 
 describe('skills, talents and defense', () => {
+  test('Z32 breaks talent ties in definition order, then buys the cheapest affordable upgrade', () => {
+    const talentLevels = { ...getState().talentLevels, critDamage: 1, knockback: 1, goldBonus: 1 };
+    setState({ talentLevels, gold: 340, gems: 13, breachHp: 17 });
+    const { upgradeCheapestTalent } = getState();
+    assert.isTrue(upgradeCheapestTalent());
+    assert.deepEqual(getState().talentLevels, { ...talentLevels, critChance: 1 });
+    assert.isTrue(upgradeCheapestTalent());
+    const saved = loadGame();
+    assert.deepEqual(saved.talentLevels, { ...talentLevels, critChance: 1, fireRate: 1 });
+    assert.deepEqual([saved.gold, saved.gems], [340, 3]);
+
+    assert.isTrue(upgradeCheapestTalent());
+    assert.deepEqual(loadGame().talentLevels, { ...saved.talentLevels, wallArmor: 1 });
+    const { gold, gems, breachHp, breachMaxHp } = getState();
+    assert.deepEqual([gold, gems, breachHp, breachMaxHp], [140, 3, 19, 22]);
+  });
+
+  test('Z32 spends nothing when talents are unaffordable or maxed', () => {
+    setState({ gold: 199, gems: 4 });
+    const short = getState();
+    assert.isFalse(short.upgradeCheapestTalent());
+    assert.strictEqual(getState(), short);
+    const talentLevels = { ...short.talentLevels };
+    for (const { id } of TALENT_DEFS) talentLevels[id] = MAX_TALENT_LEVEL;
+    setState({ talentLevels, gold: 100000, gems: 1000 });
+    const capped = getState();
+    assert.isFalse(capped.upgradeCheapestTalent());
+    assert.strictEqual(getState(), capped);
+  });
+
   test('critical defense alerts preempt routine notices and respect the advisor setting', () => {
     getState().broadcast('daily');
     getState().broadcast('daily');
