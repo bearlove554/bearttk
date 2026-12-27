@@ -7447,3 +7447,43 @@ describe('Z138 build loadout slots summary', () => {
     assert.deepEqual(getLoadoutSlotsSummary([sample, sample, sample]), { savedCount: 3, totalSlots: LOADOUT_SLOTS, emptyCount: 0 });
   });
 });
+
+describe('Z139 500th-test milestone: battle report completion & Z121-Z139 integrated suite', () => {
+  test('includes overall game completion in battle report and validates Z121-Z139 helpers harmoniously', () => {
+    for (const type of GEM_TYPES) getState().grantGem(type, 3, 1);
+    setState({
+      gold: 250_000,
+      gems: 150,
+      relicShards: 10,
+      highestStageIndex: 15,
+      stageIndex: 15,
+      endlessUnlocked: true,
+      bestEndlessWave: 15,
+      streakDays: 5,
+      perfectClearStreak: 4,
+    });
+    getState().runDailyAndOptimize();
+    getState().saveBuildLoadout(0);
+
+    const state = getState();
+    const report = formatBattleReport(state);
+    assert.include(report, '综合完成度：');
+    assert.include(report, '璀璨星环共振');
+
+    assert.isAbove(getUltimateReadiness(100, state.getTotalDps(), 5).estimatedDamage, 220);
+    assert.equal(getDailyBountySummary(state).totalCount, BOUNTIES.length);
+    assert.equal(getSevenDaySupplySummary(state.claimedSupplyDays).totalDays, 7);
+    assert.isAtLeast(getWallUpgradeSummary(state.wallLevel, state.gold).progressPct, 1);
+    assert.equal(getBreachHealthStatus(state.breachHp, state.breachMaxHp).level, 'healthy');
+    assert.equal(getNextStreakTier(state.streakDays)?.daysRemaining, 2);
+    assert.equal(getPerfectStreakProgress(state.perfectClearStreak).clearsUntilGem, 2);
+    assert.equal(getNextComboTier(45)?.killsNeeded, 5);
+    assert.isTrue(getStageWaveProgress(4, 0).isBossWave);
+    assert.isTrue(getQuestProgress(20, 20).ready);
+    assert.isAtLeast(getSquadMaturitySummary(state.units).unlockedCount, 5);
+    assert.equal(getNextStageWeather(0, 0).id, 'acid-rain');
+    assert.isAtLeast(getCommanderRank(state).pointsToNextRank, 0);
+    assert.isNull(getNextGemResonanceGoal(state.equippedGems));
+    assert.equal(getLoadoutSlotsSummary(state.buildLoadouts).savedCount, 1);
+  });
+});

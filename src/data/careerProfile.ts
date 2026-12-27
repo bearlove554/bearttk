@@ -1,5 +1,6 @@
 import type { Progress } from '@/engine/save';
 import { getCollectionMastery } from './collectionMastery';
+import { getOverallCompletion } from './completion';
 import { computeAccountScore } from './accountScore';
 import { getGemResonance } from './gems';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from './dpsTrial';
@@ -101,7 +102,7 @@ export function formatBattleReport(stats: Progress, collectionPct = getCollectio
     `累计击杀：${stats.totalKills}　首领击杀：${stats.bossKills}`,
     `最高连杀：${stats.maxComboRecord}　遗物总等级：${relicTotal}`,
     `激活羁绊：${synergies.length} 组${synergies.length ? `（${synergies.join('、')}）` : ''}${gemRes.tier > 0 ? `　💎 ${gemRes.name}` : ''}`,
-    `图鉴收藏：${collectionPct}%${medals}`,
+    `图鉴收藏：${collectionPct}%　综合完成度：${getOverallCompletion(stats).percent}%${medals}`,
     `成就：${achievements}　这座楼还在，你能守到第几波？`,
   ].join('\n');
 }
