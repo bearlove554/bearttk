@@ -25,6 +25,37 @@ export function targetDamage(amount: number, kind: string, levels: RelicLevels, 
   return Math.round(amount * (100 + levels.star * RELIC_STEP.eliteDamage) / 100 * (1 + chipBonus));
 }
 
+export interface RelicSummary {
+  unlockedCount: number;
+  totalRelics: number;
+  totalLevels: number;
+  maxTotalLevels: number;
+  maxedCount: number;
+  completionPct: number;
+}
+
+export function getRelicSummary(levels: RelicLevels): RelicSummary {
+  let unlockedCount = 0;
+  let totalLevels = 0;
+  let maxedCount = 0;
+  for (const def of RELIC_DEFS) {
+    const lv = Math.min(MAX_RELIC_LEVEL, Math.max(0, Math.floor(levels[def.id]) || 0));
+    if (lv > 0) unlockedCount += 1;
+    if (lv >= MAX_RELIC_LEVEL) maxedCount += 1;
+    totalLevels += lv;
+  }
+  const totalRelics = RELIC_DEFS.length;
+  const maxTotalLevels = totalRelics * MAX_RELIC_LEVEL;
+  return {
+    unlockedCount,
+    totalRelics,
+    totalLevels,
+    maxTotalLevels,
+    maxedCount,
+    completionPct: Math.round((totalLevels / maxTotalLevels) * 100),
+  };
+}
+
 export const BOSS_DEFS = [
   { id: 'ch1', name: '老城暴君', subtitle: '钢铁尸潮统领',
     lore: '旧城的最后一道铁门成了它的战甲。', escorts: '两名疾行尸' },

@@ -43,7 +43,7 @@ import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/da
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS } from '../src/data/medals';
-import { BOSS_DEFS, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
+import { BOSS_DEFS, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, RESONANCE_DEFS } from '../src/data/resonances';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
@@ -6809,5 +6809,21 @@ describe('Z102 facility defense summary telemetry', () => {
     assert.equal(upgraded.totalFacilityDps, upgraded.teslaDps + upgraded.sentryDps);
     assert.isAbove(upgraded.totalFacilityDps, 100);
     assert.isAbove(upgraded.repairPerMin, 5);
+  });
+});
+
+describe('Z103 relic armory collection summary', () => {
+  test('aggregates unlocked relics, maxed count, total levels and completion percentage', () => {
+    const empty = getRelicSummary({ abacus: 0, bowl: 0, tome: 0, bond: 0, horn: 0, star: 0 });
+    assert.equal(empty.unlockedCount, 0);
+    assert.equal(empty.totalLevels, 0);
+    assert.equal(empty.completionPct, 0);
+
+    const mid = getRelicSummary({ abacus: 5, bowl: 2, tome: 0, bond: 5, horn: 3, star: 0 });
+    assert.equal(mid.unlockedCount, 4);
+    assert.equal(mid.maxedCount, 2);
+    assert.equal(mid.totalLevels, 15);
+    assert.equal(mid.maxTotalLevels, 30);
+    assert.equal(mid.completionPct, 50);
   });
 });

@@ -43,7 +43,7 @@ import {
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
-import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
@@ -798,9 +798,10 @@ function WeaponArmory({ state, hero, selectHero }: {
 
 function RelicArmory({ state }: { state: TowerGameState }) {
   const nextRelic = cheapestRelicUpgrade(state);
+  const relicSummary = getRelicSummary(state.relicLevels);
   return <section className="relic-armory" aria-labelledby="relic-title">
     <div className="flex flex-wrap items-center justify-between gap-1 text-sm font-black text-amber-100">
-      <h2 id="relic-title">传奇遗物军械库</h2>
+      <h2 id="relic-title">传奇遗物军械库 <small className="font-mono text-[11px] text-amber-200/80">{relicSummary.totalLevels}/{relicSummary.maxTotalLevels}</small></h2>
       <div className="flex items-center gap-2">
         <span className="text-xs text-amber-300">◆ 碎片 × {formatNum(state.relicShards)}</span>
         <button type="button" className="defense-pill" disabled={!nextRelic}
@@ -813,7 +814,9 @@ function RelicArmory({ state }: { state: TowerGameState }) {
           onClick={state.upgradeAllAffordableRelics}>全锻</button>
       </div>
     </div>
-    <p className="mt-1 text-[11px] text-slate-300">击败首领必得 1 枚碎片 · 任选一种货币定向锻造</p>
+    <p className="mt-1 text-[11px] text-slate-300">
+      击败首领必得 1 枚碎片 · 已集齐 <b className="text-amber-200">{relicSummary.unlockedCount}/{relicSummary.totalRelics}</b> 件 · 总进度 <b className="text-teal-200">{relicSummary.completionPct}%</b>
+    </p>
     {RELIC_DEFS.map(({ id, name, summary }) => {
       const level = state.relicLevels[id];
       const maxed = level >= MAX_RELIC_LEVEL;
