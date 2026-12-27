@@ -255,6 +255,21 @@ export function weaponRollQuality(weapon: Weapon): { percent: number; grade: '�
   return { percent, grade: '普通', color: '#94a3b8' };
 }
 
+export function previewBestEquipChanges(equippedWeapons: EquippedWeapons, weaponInventory: readonly Weapon[]) {
+  const best = autoEquipBestWeapons({ equippedWeapons, weaponInventory: [...weaponInventory] }).equippedWeapons;
+  let count = 0;
+  let totalDelta = 0;
+  for (const heroId of heroes) {
+    const prev = equippedWeapons[heroId];
+    const next = best[heroId];
+    if (next && next.id !== prev?.id) {
+      count++;
+      totalDelta += weaponPowerScore(next) - (prev ? weaponPowerScore(prev) : 0);
+    }
+  }
+  return { count, totalDelta };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

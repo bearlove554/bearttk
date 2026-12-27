@@ -55,7 +55,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, previewBagSummary, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -6423,5 +6423,19 @@ describe('Z76 balanced bulk unit upgrades', () => {
 describe('Z77 save backup filename helper', () => {
   test('buildSaveFilename formats clean dated JSON backup filename', () => {
     assert.equal(buildSaveFilename('2026-12-28'), '五雄末日高楼_存档_2026-12-28.json');
+  });
+});
+
+describe('Z78 best-equip power delta preview', () => {
+  test('previewBestEquipChanges counts upgradeable slots and sums net weapon power gain', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const oldW = { ...base, id: 'old-1', heroId: 'laosi' as const, rarity: 'rare' as const, affixes: [{ type: 'atkPct' as const, value: 5 }] };
+    const newW = { ...base, id: 'new-1', heroId: 'laosi' as const, rarity: 'legendary' as const, affixes: [{ type: 'atkPct' as const, value: 30 }] };
+    const newW2 = { ...base, id: 'new-2', heroId: 'yanxiong' as const, rarity: 'epic' as const, affixes: [{ type: 'atkPct' as const, value: 20 }] };
+
+    const preview = previewBestEquipChanges({ laosi: oldW }, [newW, newW2]);
+    assert.equal(preview.count, 2);
+    assert.equal(preview.totalDelta, (weaponPowerScore(newW) - weaponPowerScore(oldW)) + weaponPowerScore(newW2));
+    assert.deepEqual(previewBestEquipChanges({ laosi: newW }, [oldW]), { count: 0, totalDelta: 0 });
   });
 });

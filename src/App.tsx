@@ -47,7 +47,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { getBossAbility } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, previewBagSummary, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getWeaponCodex, weaponKey } from '@/data/weaponCodex';
@@ -662,7 +662,12 @@ function WeaponArmory({ state, hero, selectHero }: {
     </div>
     <AutoSalvageSelector state={state} />
     <div className="weapon-tools">
-      <button className="weapon-auto" disabled={!upgrades.size} onClick={state.autoEquipBestWeapons}>⚡ 一键最强换装</button>
+      {(() => {
+        const preview = previewBestEquipChanges(equippedWeapons, weaponInventory);
+        return <button className="weapon-auto" disabled={preview.count === 0} onClick={state.autoEquipBestWeapons}>
+          ⚡ 一键最强换装{preview.count > 0 ? ` (${preview.count}件 +${preview.totalDelta})` : ''}
+        </button>;
+      })()}
       <button className="weapon-auto"
         disabled={!Object.values(equippedWeapons).some(w => w && (w.enhanceLevel ?? 0) < MAX_WEAPON_ENHANCE && state.gold >= weaponEnhanceCost(w))}
         onClick={state.enhanceAllEquippedWeapons}>⚒️ 一键全强装备</button>
@@ -966,6 +971,7 @@ function QuickGuide() {
       <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
       <dt><kbd>G</kbd></dt><dd>一键均升 · 强化当前最划算干员</dd>
       <dt><kbd>H</kbd></dt><dd>战力拉满 · 收菜/集结/宝石/换装/强化</dd>
+      <dt><kbd>S</kbd></dt><dd>立即存档 · 手动写入本地缓存</dd>
       <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
       <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
     </dl>
@@ -1887,7 +1893,7 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p' && key !== 't' && key !== 'f' && key !== 'm' && key !== 'g' && key !== 'h' && key !== 's') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
@@ -1899,6 +1905,7 @@ export default function App(): ReactElement {
       else if (key === 'm') current.setSettings({ muted: !current.muted });
       else if (key === 'g' && !current.trialActive) { if (current.upgradeCheapestUnit()) playSfx('level'); }
       else if (key === 'h' && !current.trialActive) current.runFullOptimization();
+      else if (key === 's') { current.save(); playSfx('coin'); }
       else if (key === 'r') current.castUltimate();
     };
     window.addEventListener('keydown', onKey);
