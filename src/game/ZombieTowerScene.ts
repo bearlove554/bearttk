@@ -36,7 +36,7 @@ import { getProjectileVisualTier, getWallVisualTier, PROJECTILE_COLORS, SKILL_CA
 export { getProjectileVisualTier, SKILL_CALLOUTS } from './combatVisuals';
 
 const battleOverlayOpen = (state: TowerGameState) => state.titleSplashOpen || !!state.activeStoryId || !!nextStory(state);
-const battlePaused = (state: TowerGameState) => !!state.trialResult || state.gameOver || !!state.offline || state.chipOptions.length > 0
+const battlePaused = (state: TowerGameState) => state.battlePaused || !!state.trialResult || state.gameOver || !!state.offline || state.chipOptions.length > 0
   || document.hidden || !!document.querySelector('dialog[open]');
 const TRIAL_SCENE = 'DpsTrialArena';
 
@@ -212,6 +212,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private themeId?: ThemeId;
   private weather!: Phaser.GameObjects.Graphics;
   private graphicsQuality?: TowerGameState['graphicsQuality'];
+  private sceneTime = 0;
   private nextWeatherFrame = 0;
   private nextFacilityFrame = 0;
   private gunGfx!: Phaser.GameObjects.Graphics;
@@ -332,12 +333,22 @@ export class ZombieTowerScene extends Phaser.Scene {
     const engine: TowerGameState['engine'] = {
       onWallUpgraded: () => {
         this.rebuildContainerWall();
+        const state = useTowerStore.getState();
+        if (state.battlePaused) {
+          const smooth = state.graphicsQuality === 'smooth';
+          this.drawFacilities(smooth);
+          if (getWallVisualTier(state.wallLevel) === 3) this.drawEnergyWall(this.sceneTime, smooth);
+          if (state.wallAegisUntil > state.getCombatTime()) this.drawWallAegis(this.sceneTime, smooth);
+          return;
+        }
         this.spawnBlast(TOWER_LEFT + TOWER_W / 2, this.getRoofY(), 78, 0xffcd32, true);
       },
       onUnitsChanged: () => {
-        const { units } = useTowerStore.getState();
+        const { units, battlePaused, graphicsQuality } = useTowerStore.getState();
         if (UNIT_DEFS.some(def => units[def.id]?.unlocked && !this.roofHeroes.some(actor => actor.unitId === def.id))) {
           this.rebuildRoofSquad();
+        } else if (battlePaused) {
+          this.updateRoofEffects(this.sceneTime, graphicsQuality === 'smooth');
         }
       },
       onSkill: (skillId) => this.executeActiveSkill(skillId),
@@ -369,7 +380,36 @@ export class ZombieTowerScene extends Phaser.Scene {
     };
     useTowerStore.getState().registerEngine(engine);
 
+    const syncPause = () => {
+      const state = useTowerStore.getState();
+      if (state.engine !== engine) return;
+      if (state.battlePaused && this.sys.isActive()) {
+        this.sys.pause();
+        this.flushDamage();
+        if (!this.campaignEngine) state.pauseOverclock(true);
+      } else if (!state.battlePaused && this.sys.isPaused()) {
+        this.tweens.getDelta(true);
+        this.sys.resume();
+        if (!this.campaignEngine) state.pauseOverclock(battlePaused(state) || battleOverlayOpen(state));
+      } else return;
+      const playState = state.battlePaused ? 'paused' : 'running';
+      this.callouts.querySelectorAll('span').forEach(label => { label.style.animationPlayState = playState; });
+      if (this.ultimateBanner) this.ultimateBanner.style.animationPlayState = playState;
+    };
+    this.events.once(Phaser.Scenes.Events.CREATE, syncPause);
+    this.events.on(Phaser.Scenes.Events.WAKE, syncPause);
+    const unsubscribe = useTowerStore.subscribe((state, previous) => {
+      if (state.engine !== engine) return;
+      if (state.battlePaused !== previous.battlePaused) syncPause();
+      if (state.battlePaused && state.facilityLevels !== previous.facilityLevels) {
+        this.nextFacilityFrame = 0;
+        this.drawFacilities(state.graphicsQuality === 'smooth');
+      }
+    });
+
     const detach = () => {
+      unsubscribe();
+      this.events.off(Phaser.Scenes.Events.WAKE, syncPause);
       this.events.off(Phaser.Scenes.Events.SHUTDOWN, detach);
       this.events.off(Phaser.Scenes.Events.DESTROY, detach);
       const state = useTowerStore.getState();
@@ -400,8 +440,11 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
   }
 
-  public update(time: number, delta: number): void {
+  public update(_time: number, delta: number): void {
     const state = useTowerStore.getState();
+    if (state.battlePaused) return;
+    this.sceneTime += delta;
+    const time = this.sceneTime;
     const chapter = this.wave.chapter;
     const texture = CHAPTERS[chapter].background;
     const chapterChanged = this.backdrop.texture.key !== texture;
@@ -432,7 +475,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.nextWeatherFrame = 0;
     }
     const paused = battlePaused(state);
-    if (!this.campaignEngine && state.wallAegisUntil > Date.now()) this.drawWallAegis(time, smooth);
+    if (!this.campaignEngine && state.wallAegisUntil > state.getCombatTime()) this.drawWallAegis(time, smooth);
     else if (this.aegisGfx.visible) this.aegisGfx.setVisible(false);
     if (!this.campaignEngine) state.pauseOverclock(paused || overlayOpen);
     if (!state.advisorEnabled || state.gameOver) this.banter.clear();
@@ -506,6 +549,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private activateWallAegis(): void {
+    if (useTowerStore.getState().battlePaused) return;
     for (const zombie of this.zombies) {
       if (!zombie.alive || zombie.x > WALL_RIGHT + 140) continue;
       if (zombie.isBoss) this.interruptCharge();
@@ -901,7 +945,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       this.wallGfx.fillStyle(0xfff2bd).fillRect(WALL_RIGHT + 3, roofY - 14, 5, 8);
     }
 
-    this.drawSpotlights(state.themeId, state.graphicsQuality === 'smooth' ? 0 : this.time.now / 1000);
+    this.drawSpotlights(state.themeId, state.graphicsQuality === 'smooth' ? 0 : this.sceneTime / 1000);
     this.rebuildRoofSquad();
   }
 
@@ -950,7 +994,7 @@ export class ZombieTowerScene extends Phaser.Scene {
         .setDepth(upper ? 30 : 31).play(key);
       this.roofHeroes.push({ unitId: def.id, heroId: def.heroId, sprite, aura, fireTimer: 0.1 + index * 0.08 });
     });
-    this.updateRoofEffects(this.time.now, state.graphicsQuality === 'smooth');
+    this.updateRoofEffects(this.sceneTime, state.graphicsQuality === 'smooth');
     const headY = Math.min(roofY, ...this.roofHeroes.map(({ sprite }) => sprite.y - sprite.displayHeight * sprite.originY));
     this.callouts.style.bottom = `${(H - headY + 2) / H * 100}%`;
     this.callouts.classList.toggle('compact', headY < 75);
@@ -1157,7 +1201,7 @@ export class ZombieTowerScene extends Phaser.Scene {
         this.setBossPhase(boss, 'charging', ability.chargeMs, '⚠️ 钢铁冲锋蓄力!');
         break;
       case 'ch2': {
-        const suppressed = Math.max(boss.chillUntil, boss.frozenUntil, boss.burnUntil) > this.time.now;
+        const suppressed = Math.max(boss.chillUntil, boss.frozenUntil, boss.burnUntil) > this.sceneTime;
         const budget = Math.round(boss.maxHp * ability.maxHealPercent / 100) - boss.healed;
         const heal = Math.min(budget, boss.maxHp - boss.hp, computeBossHealAmount(boss.maxHp, suppressed));
         boss.healed += heal;
@@ -1197,7 +1241,7 @@ export class ZombieTowerScene extends Phaser.Scene {
       useTowerStore.setState({ gold: state.gold + gold, ultimateEnergy: clampUltimateEnergy(state.ultimateEnergy + energy) });
       this.spawnPopup(x, y, `击碎！🪙 +${gold}  ⚡ +${energy}`, '#ffdf75', 16);
       playSfx('coin');
-    } else if (state.wallAegisUntil > Date.now()) {
+    } else if (state.wallAegisUntil > state.getCombatTime()) {
       this.spawnPopup(x, y, '🛡️ 陨石抵挡', '#7dfaff', 16);
     } else {
       state.damageBreach(breachDamage);
@@ -1215,7 +1259,7 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private syncBossHud(): void {
     const { bossHud, setBossHud } = useTowerStore.getState();
-    this.nextBossSync = this.time.now + 120;
+    this.nextBossSync = this.sceneTime + 120;
     if (this.boss) {
       const { sprite, hp, maxHp, enraged, shieldHp, phase } = this.boss;
       const chapter = this.wave.chapter;
@@ -1293,7 +1337,7 @@ export class ZombieTowerScene extends Phaser.Scene {
         const restored = Math.min(drone.repairHp, state.breachMaxHp - state.breachHp);
         if (restored > 0) {
           state.restoreBreach(restored);
-          this.beamUntil = this.time.now + 420;
+          this.beamUntil = this.sceneTime + 420;
           this.spawnPopup(WALL_RIGHT + 38, this.getRoofY() - 10, `+${restored} 城防`, '#61ffac', 14);
         }
       }
@@ -1310,7 +1354,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
     this.gridTimer %= grid.interval;
     nearWall.sort((first, second) => first.y - second.y || first.x - second.x);
-    this.zapUntil = this.time.now + 165;
+    this.zapUntil = this.sceneTime + 165;
     this.zapPoints.length = 0;
     const gridDamage = Math.round(grid.damage * (state.dailyMutator?.modifiers.gridDamageMultiplier ?? 1));
     for (const target of nearWall.slice(0, grid.targets)) {
@@ -1323,7 +1367,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   private drawFacilities(smooth: boolean): void {
     const { teslaGrid, sentryTurret, repairDrone } = useTowerStore.getState().facilityLevels;
     if (!teslaGrid && !sentryTurret && !repairDrone) return;
-    const now = this.time.now;
+    const now = this.sceneTime;
     if (smooth && now < this.nextFacilityFrame) return;
     this.nextFacilityFrame = now + 50;
     const gfx = this.facilityGfx.clear();
@@ -1539,14 +1583,14 @@ export class ZombieTowerScene extends Phaser.Scene {
         if (high) this.scatterPixels(target, bullet);
         if (bullet.tier === 4) {
           if (this.sparks.length < (high ? 16 : 7)) this.sparks.push({ x, y, color: bullet.color, age: 0 });
-          if (high && bullet.critical && this.time.now >= this.nextLegendBurst) {
+          if (high && bullet.critical && this.sceneTime >= this.nextLegendBurst) {
             this.playSkillFx(bullet.unitId === 'frostmage' ? 'frost' : 'shockwave', x, y, 52);
-            this.nextLegendBurst = this.time.now + 85;
+            this.nextLegendBurst = this.sceneTime + 85;
           }
         }
-        if (overdrive && bullet.critical && this.time.now >= this.nextCritBurst) {
+        if (overdrive && bullet.critical && this.sceneTime >= this.nextCritBurst) {
           this.playSkillFx('barrage', x, y, 52);
-          this.nextCritBurst = this.time.now + (high ? 75 : 160);
+          this.nextCritBurst = this.sceneTime + (high ? 75 : 160);
         }
         this.applyBulletHit(bullet, target, true);
         playSfx(splash >= 68 ? 'boom' : 'hit');
@@ -1586,7 +1630,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private get statusTime(): number {
-    return this.campaignEngine ? useTowerStore.getState().getCombatTime() : this.time.now;
+    return this.campaignEngine ? useTowerStore.getState().getCombatTime() : this.sceneTime;
   }
 
   private applyBulletHit(bullet: Bullet, target: Zombie, direct: boolean): void {
@@ -1625,9 +1669,9 @@ export class ZombieTowerScene extends Phaser.Scene {
     }
     if (direct && bullet.critical) {
       playSfx('crit');
-      if (bullet.tier < 4 && bullet.unitId !== 'rocket' && damage >= attack.damage * 3 && this.time.now >= this.nextCritNova) {
+      if (bullet.tier < 4 && bullet.unitId !== 'rocket' && damage >= attack.damage * 3 && this.sceneTime >= this.nextCritNova) {
         this.spawnNova(target.x, target.y, 88);
-        this.nextCritNova = this.time.now + (useTowerStore.getState().graphicsQuality === 'smooth' ? 300 : 120);
+        this.nextCritNova = this.sceneTime + (useTowerStore.getState().graphicsQuality === 'smooth' ? 300 : 120);
       }
     }
     if (!target.alive) this.checkSniperHeal(attack.healEvery);
@@ -1662,7 +1706,7 @@ export class ZombieTowerScene extends Phaser.Scene {
   }
 
   private updateZombieMountain(dt: number): void {
-    const now = this.time.now;
+    const now = this.sceneTime;
     if (this.campaignEngine) {
       const target = this.zombies[0];
       this.tickBurns(target, this.statusTime);
@@ -1707,7 +1751,7 @@ export class ZombieTowerScene extends Phaser.Scene {
 
       if (!z.treasureTag && z.y <= roofY + 8 && z.x <= WALL_RIGHT + 26) {
         const state = useTowerStore.getState();
-        if (state.wallAegisUntil > Date.now()) {
+        if (state.wallAegisUntil > state.getCombatTime()) {
           z.x = WALL_RIGHT + 112;
           this.playSkillFx('shockwave', WALL_RIGHT + 22, roofY, 92)?.setTint(0x62efff);
           continue;
@@ -1819,8 +1863,8 @@ export class ZombieTowerScene extends Phaser.Scene {
       effect = 'execute';
     }
     if (z.kind === 'shield') playSfx('block');
-    z.flashUntil = this.time.now + 55;
-    if (critical && state.graphicsQuality === 'high') z.critFlashUntil = this.time.now + 95;
+    z.flashUntil = this.sceneTime + 55;
+    if (critical && state.graphicsQuality === 'high') z.critFlashUntil = this.sceneTime + 95;
     if (slowMs > 0) z.slowUntil = Math.max(z.slowUntil, now + slowMs);
     if (bonus.slow) z.chillUntil = now + Math.max(2200, slowMs);
     if (effect === 'normal' && (z.isBoss || z.kind === 'brute' || z.kind === 'shield') && (bonus.bossDamage || state.relicLevels.star)) {
@@ -1983,7 +2027,7 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private showHeroBuff(id: BuffId): void {
     const state = useTowerStore.getState();
-    if (battleOverlayOpen(state)) return;
+    if (state.battlePaused || battleOverlayOpen(state)) return;
     this.showCallout(id);
     const high = state.graphicsQuality === 'high';
     if (id === 'laosi') {
@@ -2067,7 +2111,7 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private executeUltimate(): void {
     const state = useTowerStore.getState();
-    if (battleOverlayOpen(state)) return;
+    if (state.battlePaused || battleOverlayOpen(state)) return;
     this.resolveMeteor(true);
     const heroes = UNIT_DEFS.filter(hero => state.units[hero.id].unlocked);
     const damage = computeUltimateDamage(state.getTotalDps(), heroes.length);
@@ -2088,7 +2132,7 @@ export class ZombieTowerScene extends Phaser.Scene {
     for (const target of targets) {
       this.hitZombie(target, 'ultimate', damage, target.isBoss ? 0 : 160, 0, 'slayer');
       if (target.alive && !target.isBoss) {
-        target.frozenUntil = this.time.now + 2000;
+        target.frozenUntil = this.statusTime + 2000;
         target.sprite.anims.pause();
       }
     }
@@ -2096,7 +2140,7 @@ export class ZombieTowerScene extends Phaser.Scene {
 
   private executeActiveSkill(skillId: ActiveSkillDef['id']): void {
     const state = useTowerStore.getState();
-    if (battleOverlayOpen(state)) return;
+    if (state.battlePaused || battleOverlayOpen(state)) return;
     this.showCallout(skillId);
     const high = state.graphicsQuality === 'high';
     const alive = this.zombies.filter((z) => z.alive);
@@ -2264,16 +2308,16 @@ export class ZombieTowerScene extends Phaser.Scene {
   private drawZombieBar(z: Zombie): void {
     z.hpBar.clear();
     if (z === this.boss && this.boss.shieldHp > 0) {
-      const pulse = Math.sin(this.time.now / 170);
+      const pulse = Math.sin(this.sceneTime / 170);
       z.hpBar.fillStyle(0x53eaff, 0.14 + 0.05 * pulse).fillEllipse(z.x, z.y - 9, 74, 90);
       z.hpBar.lineStyle(2, 0x9cfbff, 0.8 + 0.2 * pulse).strokeEllipse(z.x, z.y - 9, 74, 90);
     }
     if (z.enraged) {
-      const pulse = Math.sin(this.time.now / 110);
+      const pulse = Math.sin(this.sceneTime / 110);
       z.hpBar.lineStyle(3, 0xff1744, 0.55 + 0.25 * pulse).strokeEllipse(z.x, z.sprite.y - 4, 65 + pulse * 10, 16);
     }
     if (z.kind === 'spitter') {
-      z.hpBar.fillStyle(0x72ff1c, 0.17 + 0.07 * Math.sin(this.time.now / 130)).fillCircle(z.x, z.y, 16);
+      z.hpBar.fillStyle(0x72ff1c, 0.17 + 0.07 * Math.sin(this.sceneTime / 130)).fillCircle(z.x, z.y, 16);
       z.hpBar.fillStyle(0xc3ff42).fillCircle(z.x - 6, z.y + 3, 2);
     }
     if (z.hp >= z.maxHp && !z.isBoss && !z.elite && !z.treasureTag) return;
@@ -2284,20 +2328,20 @@ export class ZombieTowerScene extends Phaser.Scene {
       z.treasureTag.setPosition(Math.min(W - 32, Math.round(z.x)), top - 2);
       const left = Math.round(z.x + 9);
       const base = Math.round(z.sprite.y - 11);
-      const pulse = Math.sin(this.time.now / 125);
+      const pulse = Math.sin(this.sceneTime / 125);
       z.hpBar.fillStyle(0xffcf29, 0.35 + pulse * 0.12).fillCircle(left, base, 12 + pulse * 2);
       z.hpBar.fillStyle(0x88430c).fillRect(left - 7, base - 5, 14, 12).fillRect(left - 4, base - 10, 8, 5);
       z.hpBar.fillStyle(0xffba23).fillRect(left - 6, base - 4, 12, 9).fillRect(left - 3, base - 10, 6, 3);
       z.hpBar.fillStyle(0xfff6ad).fillRect(left - 4, base - 3, 3, 5).fillRect(left - 4, base - 6, 8, 1);
       for (let index = 0; index < 4; index++) {
-        const phase = (this.time.now / 730 + index / 4) % 1;
+        const phase = (this.sceneTime / 730 + index / 4) % 1;
         const sparkX = Math.round(z.x + (index % 2 ? 1 : -1) * (15 + 5 * phase));
         const sparkY = Math.round(z.sprite.y - phase * 30);
         z.hpBar.fillStyle(0xfff5ac, Math.sin(phase * Math.PI)).fillRect(sparkX - 2, sparkY, 5, 1).fillRect(sparkX, sparkY - 2, 1, 5);
       }
     }
     if (z.elite) {
-      const pulse = Math.sin(this.time.now / 155);
+      const pulse = Math.sin(this.sceneTime / 155);
       const width = 51 + pulse * 5;
       const aura = z.elite.aura.clear().setPosition(z.x, z.sprite.y - 3);
       aura.lineStyle(8, 0x9933ff, 0.34 + pulse * 0.12).strokeEllipse(0, 0, width, 14);

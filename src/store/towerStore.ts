@@ -13,6 +13,7 @@ import {
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { getClaimablePassTiers, MAX_PASS_XP, PASS_XP } from '@/data/battlePass';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
 import { AMMO_OVERCLOCK, computeGoldenRaiderGold, type FieldEventId } from '@/data/fieldEvents';
 import { getUnlockedTitles } from '@/data/careerProfile';
@@ -70,6 +71,8 @@ export interface TowerGameState extends Progress {
   buyMarketOffer: (id: MarketOfferId) => boolean;
   claimBounty: (id: BountyId) => boolean;
   claimBountyChest: () => boolean;
+  claimPassTier: (tier: number) => boolean;
+  claimAllPassTiers: () => boolean;
   comboCount: number;
   comboExpiresAt: number;
   unitDamageLog: Record<string, number>;
@@ -121,6 +124,9 @@ export interface TowerGameState extends Progress {
   tickDpsTrial: (dt: number) => void;
   addTrialDamage: (amount: number, source: string, critical?: boolean) => void;
   getCombatTime: () => number;
+  battlePaused: boolean;
+  battlePausedAt: number;
+  toggleBattlePause: () => void;
   breachHp: number; // 20 / 20
   breachMaxHp: number;
   wallAegisUntil: number;
@@ -186,8 +192,9 @@ export interface TowerGameState extends Progress {
   executePrestige: () => boolean;
 }
 
-function combatBlocked(state: TowerGameState) {
-  return state.titleSplashOpen || state.activeStoryId || state.gameOver || state.offline || state.chipOptions.length || state.trialResult;
+function combatBlocked(state: TowerGameState, allowPaused = false) {
+  return (!allowPaused && state.battlePaused) || state.titleSplashOpen || state.activeStoryId || state.gameOver ||
+    state.offline || state.chipOptions.length || state.trialResult;
 }
 
 const withoutOverclock = (buffs: ActiveBuffBanner[]) => buffs.filter(buff => buff.id !== AMMO_OVERCLOCK.id);
@@ -236,6 +243,22 @@ const emptyCombo = { comboCount: 0, comboExpiresAt: 0 };
 const emptyBoss = { bossHud: undefined, bossCutIn: undefined };
 let comboTimer: ReturnType<typeof setTimeout> | undefined;
 
+function resumeTimers(state: TowerGameState) {
+  const resumed = { battlePaused: false, battlePausedAt: 0 };
+  if (!state.battlePaused || state.trialActive) return resumed;
+  const elapsed = Math.max(0, Date.now() - state.battlePausedAt);
+  const shift = (expiry: number) => expiry > state.battlePausedAt ? expiry + elapsed : expiry;
+  function shiftCooldowns<T extends Record<string, number>>(cooldowns: T) {
+    return Object.fromEntries(Object.entries(cooldowns).map(([id, expiry]) => [id, shift(expiry)])) as T;
+  }
+  return {
+    ...resumed,
+    skillCooldowns: shiftCooldowns(state.skillCooldowns), heroCooldowns: shiftCooldowns(state.heroCooldowns),
+    activeBuffs: state.activeBuffs.map(buff => ({ ...buff, expiresAt: shift(buff.expiresAt) })),
+    wallAegisUntil: shift(state.wallAegisUntil), comboExpiresAt: shift(state.comboExpiresAt),
+  };
+}
+
 function supplyToast(message: string) {
   return { message, portrait: 'whale_excited' as const, expiresAt: Date.now() + 3000 };
 }
@@ -264,6 +287,36 @@ function weaponReward(state: Progress, weapon: Weapon, forged = false) {
   const rewards = salvaged ? salvageRewards(state, [salvaged],
     `${forged ? `${forgedName} · ` : ''}背包已满，自动分解${salvaged.name}`) : {};
   return { weaponInventory, ...(forged && { gems: state.gems - FORGE_COST, toast: supplyToast(forgedName) }), ...rewards };
+}
+
+function earnPassXp(state: Progress, source: keyof typeof PASS_XP) {
+  return Math.min(MAX_PASS_XP, state.passXp + PASS_XP[source]);
+}
+
+function claimPassRewards(state: TowerGameState, set: (patch: Partial<TowerGameState>) => void, tier?: number) {
+  if (state.offline) return false;
+  let { gold, gems, relicShards, weaponInventory } = state;
+  const claimedPassTiers = [...state.claimedPassTiers];
+  const weapons: string[] = [];
+  for (const reward of getClaimablePassTiers(state.passXp, claimedPassTiers)) {
+    if (tier !== undefined && reward.tier !== tier) continue;
+    if (reward.weapon) {
+      if (weaponInventory.length >= WEAPON_CAPACITY) continue;
+      const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: reward.weapon });
+      weaponInventory = addWeapon({ equippedWeapons: state.equippedWeapons, weaponInventory }, weapon).weaponInventory;
+      weapons.push(`${WEAPON_RARITIES[weapon.rarity].label}·${weapon.name}`);
+    }
+    gold += reward.gold ?? 0;
+    gems += reward.gems ?? 0;
+    relicShards += reward.shards ?? 0;
+    claimedPassTiers.push(reward.tier);
+  }
+  const count = claimedPassTiers.length - state.claimedPassTiers.length;
+  if (!count) return false;
+  set({ gold, gems, relicShards, weaponInventory, claimedPassTiers,
+    toast: supplyToast([`战令领取 ${count} 档`, ...weapons].join(' · ')) });
+  playSfx(weapons.length ? 'level' : 'coin');
+  return true;
 }
 
 function tutorialUpdate(state: Progress, event: 'cast' | 'skip') {
@@ -309,6 +362,7 @@ function initialBattle(progress: Progress) {
   const maxHp = battleMaxHp(progress);
   return {
     ...progress,
+    battlePaused: false, battlePausedAt: 0,
     dailyMutator: progress.endlessWave ? getDailyMutator(localDateKey()) : null,
     activeStoryId: null,
     storyReplay: false,
@@ -417,6 +471,18 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   },
   setBuyMode: (buyMode) => set({ buyMode }),
   setGameSpeed: (gameSpeed) => set({ gameSpeed }),
+  toggleBattlePause: () => {
+    const state = get();
+    if (!state.battlePaused) {
+      if (combatBlocked(state)) return;
+      if (!state.trialActive) clearTimeout(comboTimer);
+      set({ battlePaused: true, battlePausedAt: Date.now() });
+      return;
+    }
+    const remaining = state.comboExpiresAt - state.battlePausedAt;
+    if (!state.trialActive && remaining > 0) comboTimer = setTimeout(() => set(emptyCombo), remaining);
+    set(resumeTimers(state));
+  },
   setAutoPickChips: (autoPickChips) => {
     const state = get();
     const pick = autoPickChips && state.chipOptions.length
@@ -483,6 +549,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (state.offline || !reward || !canClaimBounty(state, id)) return false;
     set({
       gold: state.gold + reward.gold, gems: state.gems + reward.gems,
+      passXp: earnPassXp(state, 'bounty'),
       claimedBounties: [...state.claimedBounties, id],
     });
     return true;
@@ -497,6 +564,9 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     });
     return true;
   },
+
+  claimPassTier: tier => Number.isInteger(tier) && claimPassRewards(get(), set, tier),
+  claimAllPassTiers: () => claimPassRewards(get(), set),
 
   claimSupply: () => {
     const state = get();
@@ -613,10 +683,10 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   },
 
   pauseOverclock: paused => {
-    const { activeBuffs } = get();
+    const { activeBuffs, getCombatTime } = get();
     const buff = activeBuffs.find(item => item.id === AMMO_OVERCLOCK.id);
     if (!buff || paused === (buff.pausedMs !== undefined)) return;
-    const now = Date.now();
+    const now = getCombatTime();
     const remaining = buff.pausedMs ?? buff.expiresAt - now;
     if (remaining <= 0) return;
     const next = paused ? { ...buff, pausedMs: remaining, expiresAt: Infinity }
@@ -626,6 +696,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   openDrop: (automatic, point) => {
     const state = get();
+    if (state.battlePaused) return '';
     const roll = automatic ? 0 : Math.floor(Math.random() * 3);
     let result: string;
     if (roll === 0) {
@@ -726,7 +797,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   addGoldAndKill: (goldGain, countKill = true, isBoss = false, point, isElite = false, attack, critical = false) => {
     const state = get();
-    if (state.trialCampaign) return 0;
+    if (state.trialCampaign || state.battlePaused) return 0;
     const now = Date.now();
     const doubled = hasDoubleGold(state.goldBoostUntil, state.activeBuffs, now);
     const comboCount = countKill ? (state.comboExpiresAt > now ? state.comboCount + 1 : 1) : 0;
@@ -751,6 +822,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       * (countKill ? 1 + synergyBonuses(state.units).gold : 1) * (state.dailyMutator?.modifiers.goldMultiplier ?? 1) * (1 + bounty));
     set({
       ...(countKill && advanceBounties(state, { kills: 1, drops: Number(isBoss) })),
+      ...(countKill && { passXp: earnPassXp(state, isBoss ? 'boss' : elite ? 'elite' : 'normal') }),
       ...(countKill && { ultimateEnergy: chargeUltimateEnergy(state.ultimateEnergy + (attack?.killEnergy ?? 0), isBoss ? 'boss' : elite ? 'elite' : 'normal') }),
       ...(aegis && { aegisKills: aegisKills % AEGIS_KILLS }),
       ...(aegisKills === AEGIS_KILLS && !state.gameOver && { breachHp: Math.min(state.breachMaxHp, state.breachHp + 1) }),
@@ -784,6 +856,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   setBossHud: (bossHud) => set({ bossHud }),
 
   advanceStage: (point) => {
+    if (get().battlePaused && !get().trialCampaign) get().toggleBattlePause();
     const state = get();
     if (state.trialCampaign) return;
     const { endlessWave, bestEndlessWave } = state;
@@ -806,6 +879,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       ? applyChip({ ...state, ...progress, breachHp }, pickBestChip(chipOptions), true) : { chipOptions };
     const prestigeNeedsClear = state.prestigeNeedsClear && state.stageIndex < PRESTIGE_RUN_CLEAR_INDEX;
     set({ ...progress, prestigeNeedsClear, breachHp, ...chips, waveIndex: 0, eliteGemClaimed: false, ...emptyBoss,
+      passXp: earnPassXp(state, 'clear'),
       wallAegisUntil: 0, notices: state.notices.filter(notice => notice.event !== 'aegis'),
       activeBuffs: endlessWave ? state.activeBuffs : withoutOverclock(state.activeBuffs) });
     if (!endlessWave && Math.random() < 0.35) {
@@ -819,7 +893,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   damageBreach: (amount = 1) => {
     const state = get();
     const now = state.getCombatTime();
-    if (state.gameOver || state.trialCampaign || state.wallAegisUntil > now || amount <= 0) return;
+    if (state.battlePaused || state.gameOver || state.trialCampaign || state.wallAegisUntil > now || amount <= 0) return;
     const next = Math.max(0, state.breachHp - amount);
     if (!state.wallAegisUntil && next <= 5 && (next > 0 || state.breachHp <= 5)) {
       set({ breachHp: next || state.breachHp, wallAegisUntil: now + WALL_AEGIS_MS });
@@ -998,15 +1072,17 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   getCombatTime: () => {
     const state = get();
-    return state.trialActive ? Math.round((DPS_TRIAL_DURATION_SEC - state.trialTimeLeft) * 1000) : Date.now();
+    if (state.trialActive) return Math.round((DPS_TRIAL_DURATION_SEC - state.trialTimeLeft) * 1000);
+    return state.battlePaused ? state.battlePausedAt : Date.now();
   },
 
   getTotalDps: () => totalDps(get(), get().activeBuffs, get().dailyMutator, get().getCombatTime()),
 
   startDpsTrial: () => {
     const state = get();
-    if (state.trialActive || (!state.trialResult && combatBlocked(state))) return false;
-    const { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs, dailyMutator } = state;
+    if (state.trialActive || (!state.trialResult && combatBlocked(state, true))) return false;
+    if (state.battlePaused) state.toggleBattlePause();
+    const { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs, dailyMutator } = get();
     set({
       ...emptyTrial(), ...freshSkills(),
       trialCampaign: state.trialCampaign ?? { ultimateEnergy, skillCooldowns, heroCooldowns, activeBuffs: withoutOverclock(activeBuffs), dailyMutator },
@@ -1018,7 +1094,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   addTrialDamage: (amount, source, critical = false) => {
     const state = get();
-    if (!state.trialActive || !Number.isFinite(amount) || amount <= 0) return;
+    if (state.battlePaused || !state.trialActive || !Number.isFinite(amount) || amount <= 0) return;
     const secondDamage = state.trialSecondDamage + amount;
     set({
       trialDamage: state.trialDamage + amount,
@@ -1030,7 +1106,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   tickDpsTrial: dt => {
     const state = get();
-    if (!state.trialActive || !Number.isFinite(dt) || dt <= 0) return;
+    if (state.battlePaused || !state.trialActive || !Number.isFinite(dt) || dt <= 0) return;
     const remaining = state.trialTimeLeft - dt;
     if (remaining > 1e-9) {
       const crossedSecond = Math.ceil(remaining - 1e-9) < Math.ceil(state.trialTimeLeft - 1e-9);
@@ -1047,6 +1123,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     set({
       ...state.trialCampaign,
       trialActive: false, trialTimeLeft: 0,
+      passXp: earnPassXp(state, 'trial'),
       trialResult: { damage, peakDps: state.trialPeakDps, rating, isNewRecord, newlyUnlockedIds, gemsEarned, shardsEarned },
       bestTrialDamage: Math.max(state.bestTrialDamage, damage),
       claimedTrialMilestones: tiers.length ? [...state.claimedTrialMilestones, ...newlyUnlockedIds] : state.claimedTrialMilestones,
@@ -1058,7 +1135,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
   exitDpsTrial: () => {
     const state = get();
     if (!state.trialCampaign) return;
-    set({ ...state.trialCampaign, ...emptyTrial(), toast: null });
+    set({ ...state.trialCampaign, ...emptyTrial(), battlePaused: false, battlePausedAt: 0, toast: null });
     state.engine.onTrialChange?.(false);
   },
 
@@ -1102,6 +1179,7 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     clearTimeout(comboTimer);
     const breachMaxHp = maxBreach(state.talentLevels, state.relicLevels);
     set({
+      ...resumeTimers(state),
       ...emptyCombo,
       activeChips: [], chipOptions: [], toast: null,
       runKills: 0, aegisKills: 0, runBossKills: 0, runDamageLog: {},
@@ -1142,6 +1220,7 @@ useTowerStore.subscribe((state, prev) => {
       state.activeChips !== prev.activeChips || state.chipOptions !== prev.chipOptions ||
       state.autoPickChips !== prev.autoPickChips || state.tutorialDone !== prev.tutorialDone ||
       state.bestTrialDamage !== prev.bestTrialDamage || state.claimedTrialMilestones !== prev.claimedTrialMilestones ||
+      state.passXp !== prev.passXp || state.claimedPassTiers !== prev.claimedPassTiers ||
       (!state.trialCampaign && !prev.trialCampaign && state.ultimateEnergy !== prev.ultimateEnergy) || state.ultimateCasts !== prev.ultimateCasts ||
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
       state.autoUpgradeEnabled !== prev.autoUpgradeEnabled ||

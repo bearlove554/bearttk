@@ -1,5 +1,6 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
+import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress } from '../src/data/battlePass';
 import { computeBuildBreakdown } from '../src/data/buildBreakdown';
 import { getDailyMarketOffers } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD } from '../src/data/bestiary';
@@ -64,6 +65,361 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z28 battle pass', () => {
+  test('each 100 XP unlocks one of 20 tiers and only the remainder counts toward the next', () => {
+    assert.deepEqual(BATTLE_PASS_TIERS.map(reward => reward.tier), Array.from({ length: 20 }, (_, index) => index + 1));
+    for (const [xp, level, currentXp] of [
+      [-1, 0, 0], [NaN, 0, 0], [0, 0, 0], [99, 0, 99], [100, 1, 0], [345.9, 3, 45],
+      [1999, 19, 99], [2000, 20, 0], [2050, 20, 0],
+    ]) {
+      assert.deepEqual(getPassProgress(xp), { level, currentXp, nextXp: 100, maxLevel: 20 });
+      assert.deepEqual(getClaimablePassTiers(xp, []), BATTLE_PASS_TIERS.slice(0, level));
+    }
+    assert.deepEqual(getClaimablePassTiers(399, [2]), [BATTLE_PASS_TIERS[0], BATTLE_PASS_TIERS[2]]);
+  });
+
+  test('only real kills earn XP: 1 normal, 12 elite or 50 boss, never stacked', () => {
+    const { addGoldAndKill } = getState();
+    addGoldAndKill(100, false, true);
+    assert.equal(getState().passXp, 0);
+    addGoldAndKill(1);
+    assert.equal(getState().passXp, 1);
+    addGoldAndKill(1, true, false, undefined, true);
+    assert.equal(getState().passXp, 13);
+    addGoldAndKill(1, true, true);
+    assert.equal(getState().passXp, 63);
+    addGoldAndKill(1, true, true, undefined, true);
+    assert.equal(getState().passXp, 113);
+    assert.deepEqual(getState().claimedPassTiers, []);
+  });
+
+  test('campaign and endless clears each earn 35 XP; travel alone earns none', () => {
+    setState({ stageIndex: lastStage, highestStageIndex: lastStage, autoPickChips: true });
+    getState().advanceStage();
+    assert.equal(getState().passXp, 35);
+    getState().enterEndless();
+    assert.equal(getState().passXp, 35);
+    getState().advanceStage();
+    assert.equal(getState().endlessWave, 2);
+    assert.equal(getState().passXp, 70);
+    getState().teleport(0);
+    assert.equal(getState().passXp, 70);
+  });
+
+  test('each successful bounty claim earns 45 XP, not failed attempts or the bonus chest', () => {
+    const { claimBounty, claimBountyChest } = getState();
+    assert.isFalse(claimBounty('kills'));
+    assert.equal(getState().passXp, 0);
+    setState({ dailyBountyProgress: { kills: 120, casts: 4, upgrades: 6, drops: 1 } });
+    for (const [index, { id }] of BOUNTIES.entries()) {
+      assert.isTrue(claimBounty(id));
+      assert.equal(getState().passXp, (index + 1) * 45);
+      assert.isFalse(claimBounty(id));
+      assert.equal(getState().passXp, (index + 1) * 45);
+    }
+    assert.isTrue(claimBountyChest());
+    assert.equal(getState().passXp, 180);
+  });
+
+  test('trials grant 30 XP once per finish, never for campaign actions or early exits', () => {
+    const { startDpsTrial, addTrialDamage, tickDpsTrial, exitDpsTrial } = getState();
+    assert.isTrue(startDpsTrial());
+    getState().addGoldAndKill(1, true, true);
+    getState().advanceStage();
+    addTrialDamage(10_000, 'rifleman');
+    tickDpsTrial(59);
+    exitDpsTrial();
+    assert.equal(getState().passXp, 0);
+    for (const expected of [30, 60]) {
+      assert.isTrue(startDpsTrial());
+      addTrialDamage(10_000, 'rifleman');
+      tickDpsTrial(DPS_TRIAL_DURATION_SEC);
+      tickDpsTrial(1);
+      assert.equal(getState().passXp, expected);
+      assert.equal(loadGame().passXp, expected);
+    }
+    exitDpsTrial();
+    assert.equal(getState().passXp, 60);
+  });
+
+  test('XP stops at 2000 even when a reward overshoots or another source pays later', () => {
+    setState({ passXp: 1999 });
+    getState().addGoldAndKill(1, true, true);
+    assert.equal(getState().passXp, 2000);
+    getState().advanceStage();
+    assert.equal(getState().passXp, 2000);
+    assert.equal(loadGame().passXp, 2000);
+    assert.deepEqual(getState().claimedPassTiers, []);
+  });
+
+  test('pending offline earnings block individual and bulk claims until collected', () => {
+    setState({ passXp: 200 });
+    getState().resume(Date.now() - 120_000);
+    assert.ok(getState().offline);
+    const before = exportGame(getState());
+    getState().claimPassTier(1);
+    getState().claimAllPassTiers();
+    assert.equal(exportGame(getState()), before);
+    getState().claimOffline();
+    getState().claimAllPassTiers();
+    assert.deepEqual(getState().claimedPassTiers, [1, 2]);
+  });
+
+  test('locked, invalid and duplicate claims pay nothing; claim-all skips paid and locked tiers', () => {
+    setState({ passXp: 399 });
+    const { claimPassTier, claimAllPassTiers, gold, gems, relicShards } = getState();
+    const before = exportGame(getState());
+    for (const tier of [0, 1.5, 4, 21]) claimPassTier(tier);
+    assert.equal(exportGame(getState()), before);
+    claimPassTier(2);
+    assert.deepEqual(getState().claimedPassTiers, [2]);
+    assert.equal(getState().gems, gems + 6);
+    const once = exportGame(getState());
+    claimPassTier(2);
+    assert.equal(exportGame(getState()), once);
+    claimAllPassTiers();
+    assert.sameMembers(getState().claimedPassTiers, [1, 2, 3]);
+    assert.equal(getState().passXp, 399);
+    assert.equal(getState().gold, gold + 500);
+    assert.equal(getState().gems, gems + 6);
+    assert.equal(getState().relicShards, relicShards + 1);
+    const all = exportGame(getState());
+    claimAllPassTiers();
+    assert.equal(exportGame(getState()), all);
+  });
+
+  test('milestones 5, 10, 15 and 20 grant their specified weapons, shards and gems', () => {
+    assert.deepEqual(BATTLE_PASS_TIERS.filter(reward => reward.tier % 5 === 0), [
+      { tier: 5, weapon: 'rare' }, { tier: 10, weapon: 'epic' },
+      { tier: 15, shards: 2, gems: 18 }, { tier: 20, weapon: 'legendary', gems: 30 },
+    ]);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    setState({ passXp: 2000 });
+    const { claimPassTier, gems, relicShards } = getState();
+    claimPassTier(5);
+    assert.deepEqual(getState().weaponInventory.map(item => item.rarity), ['rare']);
+    claimPassTier(10);
+    assert.sameMembers(getState().weaponInventory.map(item => item.rarity), ['rare', 'epic']);
+    claimPassTier(15);
+    assert.equal(getState().gems, gems + 18);
+    assert.equal(getState().relicShards, relicShards + 2);
+    claimPassTier(20);
+    assert.equal(getState().gems, gems + 48);
+    assert.sameMembers(getState().weaponInventory.map(item => item.rarity), ['rare', 'epic', 'legendary']);
+    assert.sameMembers(getState().claimedPassTiers, [5, 10, 15, 20]);
+  });
+
+  test('claim-all pays every currency and guaranteed weapon exactly once at the cap', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    setState({ passXp: 2000 });
+    const { gold, gems, relicShards, claimAllPassTiers } = getState();
+    claimAllPassTiers();
+    assert.equal(getState().gold, gold + 25_700);
+    assert.equal(getState().gems, gems + 148);
+    assert.equal(getState().relicShards, relicShards + 8);
+    assert.sameMembers(getState().weaponInventory.map(item => item.rarity), ['rare', 'epic', 'legendary']);
+    assert.deepEqual(getClaimablePassTiers(2000, getState().claimedPassTiers), []);
+    assert.sameMembers(loadGame().claimedPassTiers, getState().claimedPassTiers);
+    const paid = exportGame(getState());
+    claimAllPassTiers();
+    assert.equal(exportGame(getState()), paid);
+  });
+
+  test('a full backpack defers weapon tiers including tier 20 gems without blocking other rewards', () => {
+    const weaponInventory = Array.from({ length: WEAPON_CAPACITY }, () => rollWeapon());
+    setState({ passXp: 2000, weaponInventory });
+    const { claimPassTier, claimAllPassTiers, gems, gold, relicShards } = getState();
+    const before = exportGame(getState());
+    for (const tier of [5, 10, 20]) claimPassTier(tier);
+    assert.equal(exportGame(getState()), before);
+    claimAllPassTiers();
+    assert.deepEqual(getState().weaponInventory, weaponInventory);
+    assert.equal(getState().gold, gold + 25_700);
+    assert.equal(getState().gems, gems + 118);
+    assert.equal(getState().relicShards, relicShards + 8);
+    assert.deepEqual(getClaimablePassTiers(2000, getState().claimedPassTiers).map(item => item.tier), [5, 10, 20]);
+    setState({ weaponInventory: weaponInventory.slice(1) });
+    claimPassTier(20);
+    assert.lengthOf(getState().weaponInventory, WEAPON_CAPACITY);
+    assert.include(getState().claimedPassTiers, 20);
+    assert.equal(getState().gems, gems + 148);
+    assert.equal(getState().weaponInventory[0].rarity, 'legendary');
+    const once = exportGame(getState());
+    claimPassTier(20);
+    assert.equal(exportGame(getState()), once);
+  });
+
+  test('claim-all fills the last slot in tier order and saves the remaining weapons for later', () => {
+    const weaponInventory = Array.from({ length: WEAPON_CAPACITY - 1 }, () => rollWeapon());
+    setState({ passXp: 2000, weaponInventory });
+    const { gems, claimAllPassTiers } = getState();
+    claimAllPassTiers();
+    assert.lengthOf(getState().weaponInventory, WEAPON_CAPACITY);
+    assert.deepEqual(getState().weaponInventory.slice(1), weaponInventory);
+    assert.equal(getState().gems, gems + 118);
+    const saved = loadGame();
+    assert.deepEqual(getClaimablePassTiers(saved.passXp, saved.claimedPassTiers).map(item => item.tier), [10, 20]);
+    setState({ weaponInventory: getState().weaponInventory.slice(0, -2) });
+    claimAllPassTiers();
+    assert.lengthOf(getState().weaponInventory, WEAPON_CAPACITY);
+    assert.lengthOf(getState().claimedPassTiers, 20);
+    assert.equal(getState().gems, gems + 148);
+  });
+
+  test('legacy saves start at zero and invalid or unearned claims cannot survive migration', () => {
+    const legacy = JSON.parse(exportGame({ ...newGame(), gold: 987 }));
+    delete legacy.passXp;
+    delete legacy.claimedPassTiers;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const progress of [loadGame(), importGame(json)]) {
+      assert.ok(progress);
+      assert.equal(progress.gold, 987);
+      assert.equal(progress.passXp, 0);
+      assert.deepEqual(progress.claimedPassTiers, []);
+    }
+    const invalid = JSON.stringify({ ...legacy, passXp: 250, claimedPassTiers: [0, 1, 1, 1.5, 3, 21] });
+    localStorage.setItem(SAVE_KEY, invalid);
+    assert.deepEqual(loadGame().claimedPassTiers, [1]);
+    assert.isNull(importGame(invalid));
+    for (const [passXp, expected] of [[-1, 0], [1.5, 0], [2001, 2000]]) {
+      const corrupt = JSON.stringify({ ...legacy, passXp, claimedPassTiers: [] });
+      localStorage.setItem(SAVE_KEY, corrupt);
+      assert.equal(loadGame().passXp, expected);
+      assert.isNull(importGame(corrupt));
+    }
+  });
+
+  test('XP saves independently and prestige preserves both earned progress and spent claims', () => {
+    setState({ passXp: 245 });
+    assert.equal(loadGame().passXp, 245);
+    getState().claimPassTier(1);
+    assert.deepEqual(loadGame().claimedPassTiers, [1]);
+    setState({ stageIndex: 8, highestStageIndex: 8 });
+    assert.isTrue(getState().executePrestige());
+    for (const progress of [getState(), loadGame(), importGame(exportGame(getState()))]) {
+      assert.ok(progress);
+      assert.equal(progress.passXp, 245);
+      assert.deepEqual(progress.claimedPassTiers, [1]);
+      assert.deepEqual(getClaimablePassTiers(progress.passXp, progress.claimedPassTiers), [BATTLE_PASS_TIERS[1]]);
+    }
+    const redeployed = exportGame(getState());
+    getState().claimPassTier(1);
+    assert.equal(exportGame(getState()), redeployed);
+  });
+});
+
+describe('Z28 battle pause', () => {
+  test('manual pause cannot latch over a blocking screen', () => {
+    const { toggleBattlePause } = getState();
+    setState({ titleSplashOpen: true });
+    toggleBattlePause();
+    assert.isFalse(getState().battlePaused);
+    setState({ titleSplashOpen: false, activeStoryId: 'ch1' });
+    toggleBattlePause();
+    assert.isFalse(getState().battlePaused);
+    setState({ activeStoryId: null, chipOptions: ['weld', 'loot', 'diamond'] });
+    toggleBattlePause();
+    assert.isFalse(getState().battlePaused);
+    setState({ chipOptions: [], gameOver: true });
+    toggleBattlePause();
+    assert.isFalse(getState().battlePaused);
+    assert.equal(getState().battlePausedAt, 0);
+  });
+
+  test('pause freezes the combat clock, cooldowns, buffs, aegis and remaining combo time', () => {
+    const { castSkill, castHeroBuff, addGoldAndKill, toggleBattlePause, getCombatTime } = getState();
+    assert.isTrue(castSkill('missile'));
+    assert.isTrue(castHeroBuff('laosi'));
+    addGoldAndKill(1);
+    setState({ wallAegisUntil: Date.now() + 3000 });
+    vi.advanceTimersByTime(1000);
+    const before = getState();
+    const pausedAt = Date.now();
+    toggleBattlePause();
+    assert.isTrue(getState().battlePaused);
+    assert.equal(getState().battlePausedAt, pausedAt);
+    vi.advanceTimersByTime(60_000);
+    assert.equal(getCombatTime(), pausedAt);
+    assert.equal(getState().comboCount, 1);
+    toggleBattlePause();
+    const resumed = getState();
+    assert.isFalse(resumed.battlePaused);
+    assert.equal(resumed.battlePausedAt, 0);
+    assert.equal(getCombatTime(), Date.now());
+    assert.equal(resumed.skillCooldowns.missile, before.skillCooldowns.missile + 60_000);
+    assert.equal(resumed.heroCooldowns.laosi, before.heroCooldowns.laosi + 60_000);
+    assert.equal(resumed.activeBuffs[0].expiresAt, before.activeBuffs[0].expiresAt + 60_000);
+    assert.equal(resumed.wallAegisUntil, before.wallAegisUntil + 60_000);
+    assert.equal(resumed.comboExpiresAt, before.comboExpiresAt + 60_000);
+    vi.advanceTimersByTime(before.comboExpiresAt - pausedAt - 1);
+    assert.equal(getState().comboCount, 1);
+    vi.advanceTimersByTime(1);
+    assert.equal(getState().comboCount, 0);
+  });
+
+  test('paused combat blocks damage, XP, drops, casts and automatic spending without saving pause state', () => {
+    setState({ gold: 1000, autoUpgradeEnabled: true, ultimateEnergy: 100 });
+    const state = getState();
+    const before = exportGame(state);
+    state.toggleBattlePause();
+    assert.isTrue(getState().battlePaused);
+    state.damageBreach(2);
+    assert.equal(getState().breachHp, state.breachHp);
+    assert.equal(state.addGoldAndKill(100, true, true), 0);
+    assert.equal(state.openDrop(false), '');
+    assert.isFalse(state.castSkill('missile'));
+    assert.isFalse(state.castHeroBuff('laosi'));
+    assert.isFalse(state.castUltimate());
+    assert.isFalse(state.runAutoUpgrade());
+    assert.equal(exportGame(getState()), before);
+    assert.notProperty(JSON.parse(before), 'battlePaused');
+    assert.notProperty(JSON.parse(before), 'battlePausedAt');
+    state.toggleBattlePause();
+    assert.isTrue(state.castSkill('missile'));
+  });
+
+  test('restart, travel, stage clear, prestige and restore all clear manual pause', () => {
+    function checkReset(transition: () => void) {
+      getState().toggleBattlePause();
+      assert.isTrue(getState().battlePaused);
+      transition();
+      assert.isFalse(getState().battlePaused);
+      assert.equal(getState().battlePausedAt, 0);
+    }
+    setState({ highestStageIndex: lastStage, stageIndex: 8, endlessUnlocked: true, autoPickChips: true });
+    const { restartGame, teleport, advanceStage, enterEndless, executePrestige, restoreProgress } = getState();
+    checkReset(restartGame);
+    checkReset(() => teleport(7));
+    checkReset(advanceStage);
+    checkReset(enterEndless);
+    checkReset(() => assert.isTrue(executePrestige()));
+    checkReset(() => assert.isTrue(restoreProgress(newGame())));
+  });
+
+  test('entering and leaving a trial clear pause, and a paused trial takes neither time nor damage', () => {
+    const { toggleBattlePause, startDpsTrial, addTrialDamage, tickDpsTrial, exitDpsTrial } = getState();
+    toggleBattlePause();
+    assert.isTrue(getState().battlePaused);
+    assert.isTrue(startDpsTrial());
+    assert.isFalse(getState().battlePaused);
+    assert.equal(getState().battlePausedAt, 0);
+    tickDpsTrial(5);
+    addTrialDamage(100, 'rifleman');
+    toggleBattlePause();
+    assert.isTrue(getState().battlePaused);
+    tickDpsTrial(60);
+    addTrialDamage(200, 'rifleman');
+    assert.equal(getState().trialTimeLeft, 55);
+    assert.equal(getState().trialDamage, 100);
+    assert.equal(getState().passXp, 0);
+    exitDpsTrial();
+    assert.isFalse(getState().battlePaused);
+    assert.equal(getState().battlePausedAt, 0);
+    assert.isFalse(getState().trialActive);
+  });
 });
 
 describe('live build breakdown', () => {

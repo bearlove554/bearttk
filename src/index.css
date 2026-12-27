@@ -64,6 +64,7 @@
 }
 
 .boss-hud {
+  right: max(84px, 50% - 132px);
   width: min(64%, 264px);
   padding: 2px 10px 4px;
   white-space: nowrap;
@@ -74,6 +75,8 @@
 }
 
 .boss-hud[data-compact=true] {
+  right: 50%;
+  translate: 50% 0;
   width: max(37%, 142px);
   padding-inline: 6px;
 }
@@ -891,6 +894,25 @@ button:enabled:active { transform: scale(.96); }
   box-shadow: inset 0 0 0 3px #180f1b, inset 0 0 0 4px #b886463d, 0 22px 65px #000b;
 }
 .armory::backdrop { background: #04050dd6; backdrop-filter: blur(4px); }
+.activity-tabs .reward-dot { top: 1px; right: 2px; width: 8px; height: 8px; }
+
+.pass-tier {
+  display: grid;
+  grid-template-columns: 40px 1fr 58px;
+  align-items: center;
+  gap: 7px;
+  padding: 7px;
+  border: 1px solid #504353;
+  border-radius: 10px;
+  background: linear-gradient(110deg, #392c3b, #201e2d);
+}
+.pass-tier > b { padding-block: 6px; border-radius: 6px; background: #100f1b80; }
+.pass-tier[data-milestone=true] {
+  border-color: #cb965c;
+  background: linear-gradient(110deg, #744221, #352330 58%, #472937);
+}
+.pass-tier[data-claimed=true] { opacity: .65; }
+.pass-tier .reward-label { white-space: nowrap; }
 
 .mob-dossier {
   display: flex;

@@ -57,6 +57,7 @@ import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest } from '@/data/bounties';
+import { BATTLE_PASS_TIERS, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
 import { getCollectionMastery } from '@/data/collectionMastery';
@@ -253,7 +254,7 @@ function PrestigeCard({ state }: { state: TowerGameState }) {
         <h3 className="font-black text-rose-300">重置本轮 · 回到老城 1-1</h3>
         <p>金币变为 120，城墙和老司回到 1 级，其余小队重新招募。设施、芯片、终极能量和本局战绩清零，防线回满。</p>
         <h3 className="mt-3 font-black text-emerald-300">永久保留</h3>
-        <p>钻石、武器、遗物和碎片、技能、天赋、成就、签到与悬赏、图鉴、漫画和精通奖励、最高防区、无尽解锁与纪录、火力试炼纪录与奖励进度、累计战绩及全部设置。</p>
+        <p>钻石、武器、遗物和碎片、技能、天赋、成就、签到与悬赏、战令等级与领取记录、图鉴、漫画和精通奖励、最高防区、无尽解锁与纪录、火力试炼纪录与奖励进度、累计战绩及全部设置。</p>
         <p className="mt-3 text-xs text-rose-200">操作不可撤销，确认要开始新一轮防守吗？</p>
         <div className="mt-4 grid grid-cols-2 gap-2 font-bold">
           <button className="rounded-lg border border-white/30 py-2" onClick={() => dialog.current?.close()}>再想想</button>
@@ -889,7 +890,7 @@ function EnemyCodex({ state }: { state: TowerGameState }) {
 function DailyBounties({ state }: { state: TowerGameState }) {
   const chestReady = canClaimBountyChest(state);
   return <div className="space-y-2 overflow-y-auto overscroll-contain pt-3">
-    <p className="text-center text-xs text-slate-300">每日战术悬赏 · 本地时间 0 点重置</p>
+    <p className="text-center text-xs text-slate-300">每日 0 点重置 · 每项战令 +{PASS_XP.bounty} XP</p>
     {BOUNTIES.map(def => {
       const progress = state.dailyBountyProgress[def.id];
       const claimed = state.claimedBounties.includes(def.id);
@@ -926,7 +927,56 @@ function DailyBounties({ state }: { state: TowerGameState }) {
   </div>;
 }
 
-const activityPages = ['7日补给', '每日悬赏', '永久成就', '图鉴百科', '收藏大师'] as const;
+function BattlePass({ state, ready }: { state: TowerGameState; ready: PassTier[] }) {
+  const { level, currentXp, nextXp, maxLevel } = getPassProgress(state.passXp);
+  const capped = level === maxLevel;
+  const bagFull = state.weaponInventory.length >= WEAPON_CAPACITY;
+  const canCollect = ready.some(reward => !reward.weapon || !bagFull);
+  return <section aria-label="战地通行证" className="flex min-h-0 flex-col gap-2 pt-3 text-xs tabular-nums">
+    <header className="shrink-0 rounded-xl border border-amber-200/30 bg-gradient-to-br from-amber-900/50 to-slate-950/70 p-2.5">
+      <div className="flex items-center justify-between gap-1 whitespace-nowrap">
+        <h3 className="text-sm font-black text-amber-100">🎖️ 战地通行证</h3>
+        {ready.length > 0 ? <button className="reward-label" disabled={!canCollect} onClick={state.claimAllPassTiers}>⚡ 一键全领</button>
+          : <span className="py-1.5 text-amber-200">{capped ? '全部已领取' : '全程免费'}</span>}
+      </div>
+      <div className="mt-1 flex items-baseline justify-between font-bold text-amber-200" aria-live="polite">
+        <strong className="text-base">Lv.{level} <small className="text-slate-300">/ {maxLevel}</small></strong>
+        <span>{capped ? `${state.passXp} XP · 已满级` : `${currentXp} / ${nextXp} XP`}</span>
+      </div>
+      <div className="my-1.5 h-2 overflow-hidden rounded-full bg-black/60" role="progressbar" aria-label="战令经验"
+        aria-valuemin={0} aria-valuemax={nextXp} aria-valuenow={capped ? nextXp : currentXp}>
+        <div className="h-full bg-gradient-to-r from-orange-500 to-yellow-200" style={{ width: `${capped ? 100 : currentXp / nextXp * 100}%` }} />
+      </div>
+      <p className="text-[11px] leading-4 text-slate-300">击杀 +{PASS_XP.normal} · 精英 +{PASS_XP.elite} · 首领 +{PASS_XP.boss} XP<br />
+        通关 +{PASS_XP.clear} · 领取悬赏 +{PASS_XP.bounty} · 完成试炼 +{PASS_XP.trial} XP</p>
+      {bagFull && ready.some(reward => reward.weapon) && <p className="mt-1 text-amber-200" role="status">背包已满，武器箱保留至腾出空位。</p>}
+    </header>
+    <ol className="min-h-0 space-y-1.5 overflow-y-auto overscroll-contain" aria-label="战令奖励">
+      {BATTLE_PASS_TIERS.map(reward => {
+        const { tier, weapon, gold, gems, shards } = reward;
+        const claimed = state.claimedPassTiers.includes(tier);
+        const unlocked = tier <= level;
+        const full = weapon && bagFull;
+        const label = claimed ? '已领取' : !unlocked ? '未解锁' : full ? '背包满' : '领取';
+        return <li key={tier} className="pass-tier" data-milestone={tier % 5 === 0} data-claimed={claimed}>
+          <b className="text-center text-amber-100">Lv.{tier}</b>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-bold">
+            {tier === maxLevel && <strong className="w-full text-amber-300">终极大奖</strong>}
+            {weapon && <span style={{ color: WEAPON_RARITIES[weapon].color }}>{weapon === 'legendary' ? '必出传奇专属武器箱' : `${WEAPON_RARITIES[weapon].label}+武器箱`}</span>}
+            {shards && <span className="text-cyan-200">遗物碎片 ×{shards}</span>}
+            {gold && <span className="text-yellow-200">🪙 +{gold}</span>}
+            {gems && <span className="text-violet-200">💎 +{gems}</span>}
+          </div>
+          <button className="reward-label" aria-label={`战令 Lv.${tier} ${label}`} disabled={claimed || !unlocked || !!full}
+            onClick={() => state.claimPassTier(tier)}>{label}</button>
+        </li>;
+      })}
+    </ol>
+  </section>;
+}
+
+const activityLabels = { '7日补给': '补给', '每日悬赏': '悬赏', '战令': '战令', '永久成就': '成就', '图鉴百科': '图鉴', '收藏大师': '收藏' };
+const activityPages = Object.keys(activityLabels) as (keyof typeof activityLabels)[];
 
 function Armory({ state, today }: { state: TowerGameState; today: string }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -940,10 +990,11 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
   const achievementReady = achievements.some((item) => item.ready);
   const codexReady = BOSS_DEFS.some(({ id }) => canClaimBossCodex(state, id)) || BESTIARY.some(({ id }) => canClaimBestiary(state, id));
   const bountyReady = canClaimBountyChest(state) || BOUNTIES.some(({ id }) => canClaimBounty(state, id));
+  const passReady = getClaimablePassTiers(state.passXp, state.claimedPassTiers);
   const mastery = getCollectionMastery(state);
   const readyPages = {
     '7日补给': supplyReady, '每日悬赏': bountyReady, '永久成就': achievementReady, '图鉴百科': codexReady,
-    '收藏大师': mastery.tiers.some(tier => tier.claimable),
+    '收藏大师': mastery.tiers.some(tier => tier.claimable), '战令': passReady.length > 0,
   };
   const bonus = Math.round((achievementMultiplier(state.claimedAchievements) - 1) * 100);
   return <>
@@ -963,14 +1014,15 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
         <div className="mt-1 mb-3 text-center text-xs font-bold text-amber-300" aria-live="polite">
           永久全队攻击 · 成就 +{bonus}% <span className="text-cyan-200">· 收藏 +{mastery.attackPercent}%</span>
         </div>
-        <div className="grid shrink-0 grid-cols-5 gap-1 rounded-lg bg-black/35 p-1" role="group" aria-label="活动分类">
-          {activityPages.map(name => <button key={name} aria-pressed={page === name}
-            className="relative min-h-10 rounded-md text-[clamp(10px,3.5vw,12px)] font-black whitespace-nowrap text-slate-400 aria-pressed:bg-amber-200 aria-pressed:text-amber-950"
-            onClick={() => setPage(name)}>{name}
+        <div className="activity-tabs grid shrink-0 grid-cols-6 gap-1 rounded-lg bg-black/35 p-1" role="group" aria-label="活动分类">
+          {activityPages.map(name => <button key={name} aria-pressed={page === name} aria-label={name}
+            className="relative min-h-10 rounded-md text-xs font-black whitespace-nowrap text-slate-400 aria-pressed:bg-amber-200 aria-pressed:text-amber-950"
+            onClick={() => setPage(name)}>{activityLabels[name]}
             {readyPages[name] && <span className="reward-dot" />}
           </button>)}
         </div>
         {page === '每日悬赏' && <DailyBounties state={state} />}
+        {page === '战令' && <BattlePass state={state} ready={passReady} />}
         {page === '图鉴百科' && <EnemyCodex state={state} />}
         {page === '收藏大师' && <section className="min-h-0 space-y-3 overflow-y-auto overscroll-contain pt-3 tabular-nums" aria-label="图鉴收藏大师">
           <div className="rounded-xl border border-cyan-200/25 bg-gradient-to-br from-cyan-900/50 to-slate-950/70 p-3">
@@ -1207,7 +1259,7 @@ function UltimatePill({ state }: { state: TowerGameState }) {
   return <button type="button" className="ultimate-pill" aria-keyshortcuts="R"
     title={`五雄合击 · 能量 ${charge} · 全屏打击，冰冻 2 秒，防线 +2 · R`}
     aria-label={`五雄合击，${ready ? '可释放' : `能量 ${charge}`}`}
-    disabled={!ready || state.gameOver || !!state.activeStoryId || !!state.chipOptions.length}
+    disabled={!ready || state.battlePaused || state.gameOver || !!state.activeStoryId || !!state.chipOptions.length}
     onClick={state.castUltimate}>
     <span className="ultimate-fill" style={{ width: charge }} />
     {ready ? '⚡ 五雄合击!' : <><span>⚡ {charge}</span><small>合击 · R</small></>}
@@ -1287,12 +1339,13 @@ export default function App(): ReactElement {
       const key = event.key.toLowerCase();
       const skill = ACTIVE_SKILLS[['1', '2', '3'].indexOf(key)];
       const buff = HERO_BUFF_SKILLS[['q', 'w', 'e'].indexOf(key)];
-      if (!skill && !buff && key !== ' ' && key !== 'r') return;
+      if (!skill && !buff && key !== ' ' && key !== 'r' && key !== 'p') return;
       event.preventDefault();
       if (event.repeat) return;
       if (skill) current.castSkill(skill.id);
       else if (buff) current.castHeroBuff(buff.id);
       else if (key === ' ') cycleSpeed(current);
+      else if (key === 'p') current.toggleBattlePause();
       else if (key === 'r') current.castUltimate();
     };
     window.addEventListener('keydown', onKey);
@@ -1392,7 +1445,7 @@ export default function App(): ReactElement {
             style={{ bottom: overclock ? 40 : 8 }}>
             ⚡ {overdrive.title} · {Math.ceil((overdrive.expiresAt - combatNow) / 1000)}s
           </div>}
-          {!inTrial && state.comboCount >= 10 && state.comboExpiresAt > now && <div
+          {!inTrial && state.comboCount >= 10 && state.comboExpiresAt > combatNow && <div
             className="pointer-events-none absolute left-1/2 z-20 -translate-x-1/2 whitespace-nowrap rounded-full border border-orange-300/80 bg-gradient-to-r from-red-950/95 to-orange-900/95 px-3 py-1 text-xs font-black text-amber-100 shadow-[0_0_16px_#ff731877]"
             style={advisor ? { bottom: 42 } : { top: bossHud ? 114 : 72 }}>
             <span className="inline-block motion-safe:animate-pulse">🔥</span> {state.comboCount} 连杀
@@ -1400,7 +1453,7 @@ export default function App(): ReactElement {
             <span className="absolute inset-0 rounded-full ring-2 ring-amber-300/50 motion-safe:animate-pulse" />
           </div>}
           {bossHud && bossAbility && (
-            <div className="boss-hud pointer-events-none absolute left-1/2 top-[68px] z-20 -translate-x-1/2" data-compact={compactBossHud}>
+            <div className="boss-hud pointer-events-none absolute top-[68px] z-20" data-compact={compactBossHud}>
               <div className="flex items-center justify-between gap-2 text-xs leading-[14px]">
                 <strong className={bossHud.enraged ? 'text-rose-300' : 'text-amber-100'}>{bossHud.enraged ? '💢 狂暴' : bossHud.name}</strong>
                 <span className="font-pixel text-amber-200">
@@ -1492,19 +1545,25 @@ export default function App(): ReactElement {
               <span className="font-mono font-bold hud-accent">🧟 {state.zombiesRemaining}</span>
             </div>
             </>}
-            <button
-              type="button"
-              onClick={() => cycleSpeed(state)} title="切换战斗速度 · 空格键" aria-keyshortcuts="Space"
-              className={
-                'rounded-md border px-2 py-0.5 text-xs font-black transition ' +
-                (state.gameSpeed > 1
-                  ? 'border-emerald-300 bg-emerald-600/80 text-white'
-                  : 'border-zinc-600 bg-black/60 text-zinc-300')
-              }
-            >
-              ▶▶ ×{state.gameSpeed}
-            </button>
+            <div className="flex h-7 gap-1 text-xs font-black">
+              <button type="button" onClick={() => cycleSpeed(state)} title="切换战斗速度 · 空格键" aria-keyshortcuts="Space"
+                className={'w-8 rounded-md border transition ' + (state.gameSpeed > 1
+                  ? 'border-emerald-300 bg-emerald-600/80 text-white' : 'border-zinc-600 bg-black/60 text-zinc-300')}>
+                ×{state.gameSpeed}
+              </button>
+              <button type="button" onClick={state.toggleBattlePause} aria-keyshortcuts="P" aria-pressed={state.battlePaused}
+                aria-label={state.battlePaused ? '继续战斗' : '暂停战斗'} title={state.battlePaused ? '继续战斗 · P' : '暂停战斗 · P'}
+                disabled={state.gameOver || !!state.chipOptions.length || !!state.trialResult}
+                className="w-8 rounded-md border border-amber-200/50 bg-black/75 text-sm text-amber-100 aria-pressed:bg-amber-200 aria-pressed:text-amber-950">
+                {state.battlePaused ? '▶' : '⏸'}
+              </button>
+            </div>
           </div>
+
+          {state.battlePaused && <button type="button" onClick={state.toggleBattlePause} aria-label="已暂停，点击继续战斗"
+            className="absolute top-[61%] left-1/2 z-40 -translate-x-1/2 rounded-full border border-amber-200/60 bg-slate-950/85 px-4 py-2 text-xs font-black whitespace-nowrap text-amber-100 shadow-lg">
+            ⏸ 已暂停 <span className="ml-1 text-amber-200">▶</span>
+          </button>}
 
           {!inTrial && !state.offline && <Armory state={state} today={today} />}
 
@@ -1592,7 +1651,7 @@ export default function App(): ReactElement {
                   <button
                     key={sk.id}
                     type="button"
-                    disabled={cd > 0}
+                    disabled={cd > 0 || state.battlePaused}
                     onClick={() => state.castSkill(sk.id)}
                     title={`${sk.description} · ${index + 1}`} aria-keyshortcuts={String(index + 1)}
                     className={
@@ -1621,7 +1680,7 @@ export default function App(): ReactElement {
                   <button
                     key={hb.id}
                     type="button"
-                    disabled={cd > 0}
+                    disabled={cd > 0 || state.battlePaused}
                     onClick={() => state.castHeroBuff(hb.id)}
                     title={`${hb.name} · ${hb.buffTitle}：${hb.description} · 持续 ${buffDuration(hb, state.heroBuffLevels[hb.id])} 秒 · ${'QWE'[index]}`}
                     aria-keyshortcuts={'QWE'[index]}

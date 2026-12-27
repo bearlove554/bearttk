@@ -1,4 +1,5 @@
 import { BOUNTIES, freshBounties } from '@/data/bounties';
+import { BATTLE_PASS_TIERS, MAX_PASS_XP, PASS_XP_PER_TIER } from '@/data/battlePass';
 import { BESTIARY, type MobId } from '@/data/bestiary';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
 import { BGM_MODES, type BgmTrackMode } from '@/engine/bgm';
@@ -38,6 +39,8 @@ export interface Progress extends ReturnType<typeof freshBounties>, Armory {
   bestEndlessWave: number;
   bestTrialDamage: number;
   claimedTrialMilestones: string[];
+  passXp: number;
+  claimedPassTiers: number[];
   advisorEnabled: boolean;
   wallLevel: number;
   facilityLevels: FacilityLevels;
@@ -207,6 +210,7 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     maxComboRecord: integer(saved.maxComboRecord, 0), prestigeCount: integer(saved.prestigeCount, 0),
   };
   const questTarget = integer(saved.questTarget, 25, 1);
+  const passXp = Math.min(MAX_PASS_XP, integer(saved.passXp, 0));
   const claimed = new Set(Array.isArray(saved.claimedAchievements) ? saved.claimedAchievements : []);
   const heroSpecs: HeroSpecs = {};
   for (const { id, heroId } of UNIT_DEFS) {
@@ -230,6 +234,9 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     prestigeMedals: integer(saved.prestigeMedals, 0),
     prestigeNeedsClear: saved.prestigeNeedsClear === true, stageIndex,
     endlessUnlocked, seenStoryIds, claimedStoryRewards,
+    passXp,
+    claimedPassTiers: BATTLE_PASS_TIERS.map(item => item.tier).filter(tier => tier * PASS_XP_PER_TIER <= passXp &&
+      Array.isArray(saved.claimedPassTiers) && saved.claimedPassTiers.includes(tier)),
     claimedTrialMilestones: TRIAL_MILESTONES.map(tier => tier.id).filter(id =>
       Array.isArray(saved.claimedTrialMilestones) && saved.claimedTrialMilestones.includes(id)),
     endlessWave: endlessUnlocked ? integer(saved.endlessWave, 0, 0, bestEndlessWave + 1) : 0,
@@ -289,6 +296,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     advisorEnabled: state.advisorEnabled, endlessUnlocked: state.endlessUnlocked,
     endlessWave: state.endlessWave, bestEndlessWave: state.bestEndlessWave,
     bestTrialDamage: state.bestTrialDamage, claimedTrialMilestones: state.claimedTrialMilestones,
+    passXp: state.passXp, claimedPassTiers: state.claimedPassTiers,
     prestigeMedals, prestigeCount, prestigeNeedsClear: state.prestigeNeedsClear,
     gold, gems, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
@@ -310,6 +318,7 @@ export function importGame(json: string): Progress | null {
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
+      passXp: 0, claimedPassTiers: [],
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {},
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
       ...normalizeArmory({}), ...normalizeBestiary(input), ...normalizeRun({}), tutorialDone: resolveTutorialDone(input), ...input };
