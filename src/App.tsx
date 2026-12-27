@@ -1829,9 +1829,11 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
           aria-label="关闭军备活动" onClick={() => dialog.current?.close()}>×</button>
         <header className="flex min-h-8 shrink-0 flex-wrap items-center justify-center gap-2">
           <h2 id="armory-title" className="text-center text-xl font-black tracking-widest text-amber-100">军备活动</h2>
-          {totalClaimableCount > 0 && <button className="activity-claim-all" onClick={() => {
-            if (state.claimAllActivityRewards().claimedCount) dialog.current?.close();
-          }}>⚡ 一键全领 ({totalClaimableCount})</button>}
+          {totalClaimableCount > 0 && <button className="activity-claim-all"
+            title="一键领取全部活动、图鉴、成就、悬赏、荣誉勋章与漫画钻奖"
+            onClick={() => {
+              if (state.claimAllEverything().totalClaimed) dialog.current?.close();
+            }}>⚡ 一键全领 ({totalClaimableCount})</button>}
         </header>
         <div className="mt-1 mb-3 text-center text-xs font-bold text-amber-300" aria-live="polite">
           永久全队攻击 · 成就 +{bonus}% <span className="text-cyan-200">· 收藏 +{mastery.attackPercent}%</span>

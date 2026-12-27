@@ -99,6 +99,7 @@ export interface TowerGameState extends Progress {
   };
   spinSupplyWheel: (rng?: () => number) => (SupplyWheelPrize & { result: string }) | null;
   claimAllActivityRewards: () => ActivitySummary;
+  claimAllEverything: () => { totalClaimed: number; gemsEarned: number; shardsEarned: number };
   claimBounty: (id: BountyId) => boolean;
   claimBountyChest: () => boolean;
   claimBossBounty: () => boolean;
@@ -1071,6 +1072,28 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       if (get().claimEndlessMilestone(def.wave)) claimed += 1;
     }
     return claimed;
+  },
+  claimAllEverything: () => {
+    const before = get();
+    if (before.offline || before.trialCampaign) {
+      return { totalClaimed: 0, gemsEarned: 0, shardsEarned: 0 };
+    }
+    const gemsBefore = before.gems;
+    const shardsBefore = before.relicShards;
+    const activity = get().claimAllActivityRewards().claimedCount;
+    const medals = get().claimAllChallengeMedals();
+    const stories = get().claimAllStoryRewards();
+    const totalClaimed = activity + medals + stories;
+    const after = get();
+    const gemsEarned = Math.max(0, after.gems - gemsBefore);
+    const shardsEarned = Math.max(0, after.relicShards - shardsBefore);
+    if (totalClaimed > 0) {
+      set({
+        toast: supplyToast(`🎁 全游奖励一网打尽！共领 ${totalClaimed} 项 · +${gemsEarned}💎${shardsEarned > 0 ? ` +${shardsEarned}◆` : ''}`),
+      });
+      playSfx('level');
+    }
+    return { totalClaimed, gemsEarned, shardsEarned };
   },
 
   claimAllActivityRewards: () => {

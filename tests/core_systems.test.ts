@@ -7893,3 +7893,21 @@ describe('Z168 game speed cycle helper & labels', () => {
     assert.equal(GAME_SPEED_LABELS[3], '极速');
   });
 });
+
+describe('Z169 claimAllEverything universal reward collector', () => {
+  test('sweeps activity rewards, challenge medals and story comics in one call with accurate gem/shard delta', () => {
+    setState({
+      highestStageIndex: 8,
+      flawlessBossClears: 1,
+      speed3Clears: 1,
+      totalKills: 200,
+      gems: 10,
+      relicShards: 0,
+    });
+    const res = getState().claimAllEverything();
+    assert.isAtLeast(res.totalClaimed, 5);
+    assert.isAbove(res.gemsEarned, 20);
+    assert.equal(getState().gems, 10 + res.gemsEarned);
+    assert.equal(getState().claimAllEverything().totalClaimed, 0);
+  });
+});
