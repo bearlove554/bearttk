@@ -39,7 +39,7 @@ import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endle
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
-import { isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
+import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
@@ -7252,5 +7252,14 @@ describe('Z126 daily login streak next-tier countdown', () => {
     assert.deepEqual(getNextStreakTier(6), { targetDays: 7, bonusPct: 10, daysRemaining: 1 });
     assert.isNull(getNextStreakTier(7));
     assert.isNull(getNextStreakTier(14));
+  });
+});
+
+describe('Z127 flawless defense streak progress tracker', () => {
+  test('computes current gold bonus, clears until next bonus gem, and total milestone gems earned', () => {
+    assert.deepEqual(getPerfectStreakProgress(0), { streak: 0, goldBonusPct: 0, clearsUntilGem: 3, bonusGemsEarned: 0 });
+    assert.deepEqual(getPerfectStreakProgress(2), { streak: 2, goldBonusPct: 20, clearsUntilGem: 1, bonusGemsEarned: 0 });
+    assert.deepEqual(getPerfectStreakProgress(3), { streak: 3, goldBonusPct: 30, clearsUntilGem: 3, bonusGemsEarned: 1 });
+    assert.deepEqual(getPerfectStreakProgress(6), { streak: 6, goldBonusPct: 50, clearsUntilGem: 3, bonusGemsEarned: 2 });
   });
 });

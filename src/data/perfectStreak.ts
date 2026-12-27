@@ -13,3 +13,20 @@ export function perfectStreakGoldBonusPct(streak: number): number {
 export function isPerfectStreakMilestone(streak: number): boolean {
   return streak > 0 && streak % 3 === 0;
 }
+
+export interface PerfectStreakProgress {
+  streak: number;
+  goldBonusPct: number;
+  clearsUntilGem: number;
+  bonusGemsEarned: number;
+}
+
+export function getPerfectStreakProgress(rawStreak: number): PerfectStreakProgress {
+  const streak = Math.max(0, Math.floor(rawStreak) || 0);
+  return {
+    streak,
+    goldBonusPct: perfectStreakGoldBonusPct(streak),
+    clearsUntilGem: 3 - (streak % 3),
+    bonusGemsEarned: Math.floor(streak / 3),
+  };
+}
