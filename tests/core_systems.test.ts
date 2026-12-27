@@ -70,7 +70,7 @@ import * as sfx from '../src/engine/sfx';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
-import { computePendingPrestigeMedals, getPrestigeBonuses } from '../src/data/prestige';
+import { computePendingPrestigeMedals, getPrestigeBonuses, previewPrestigeGain } from '../src/data/prestige';
 import { comboBonus, computeTabAwayGold, getActivityPlan, useTowerStore } from '../src/store/towerStore';
 
 const { getState, setState, getInitialState } = useTowerStore;
@@ -6640,5 +6640,19 @@ describe('Z92 quick theme & wall skin cycling', () => {
     const firstSkin = getState().wallSkinId;
     assert.isTrue(getState().cycleWallSkin());
     assert.notEqual(getState().wallSkinId, firstSkin);
+  });
+});
+
+describe('Z93 prestige gain multiplier preview', () => {
+  test('previewPrestigeGain computes exact before/after attack & gold multipliers and net relative boost', () => {
+    const locked = previewPrestigeGain({ highestStageIndex: 3, bestEndlessWave: 0, stageIndex: 3, prestigeMedals: 0 });
+    assert.equal(locked.pendingMedals, 0);
+    assert.equal(locked.atkRelativeGainPct, 0);
+
+    const ready = previewPrestigeGain({ highestStageIndex: 15, bestEndlessWave: 12, stageIndex: 12, prestigeMedals: 5 });
+    assert.isAbove(ready.pendingMedals, 0);
+    assert.isAbove(ready.nextAtkMult, ready.currentAtkMult);
+    assert.isAbove(ready.nextGoldMult, ready.currentGoldMult);
+    assert.isAbove(ready.atkRelativeGainPct, 0);
   });
 });

@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { createTowerGame } from '@/game/PhaserTowerGame';
 import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
 import { useHoldRepeat } from '@/hooks/useHoldRepeat';
-import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX } from '@/data/prestige';
+import { computePendingPrestigeMedals, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
 import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { SKILL_RUNES } from '@/data/skillRunes';
@@ -262,6 +262,7 @@ function PrestigeCard({ state }: { state: TowerGameState }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const pending = computePendingPrestigeMedals(state);
   const { atkMult, goldMult } = getPrestigeBonuses(state.prestigeMedals);
+  const preview = previewPrestigeGain(state);
   const locked = state.highestStageIndex < PRESTIGE_UNLOCK_STAGE_INDEX;
   return <article className="mb-2 rounded-xl border border-amber-300/40 bg-linear-to-br from-amber-950/70 via-slate-900 to-cyan-950 p-3">
     <div className="flex flex-wrap items-center justify-between gap-1">
@@ -269,6 +270,9 @@ function PrestigeCard({ state }: { state: TowerGameState }) {
       <span className="rounded-full bg-amber-300/10 px-2 py-1 text-[11px] font-bold text-amber-200">军功勋章 × {state.prestigeMedals}</span>
     </div>
     <p className="my-2 text-xs text-slate-200">永久加成　全队攻击 +{Math.round((atkMult - 1) * 100)}% · 金币 +{Math.round((goldMult - 1) * 100)}%</p>
+    {pending > 0 && <p className="mb-2 text-[11px] font-bold text-teal-200">
+      转生后预测：攻击 ×{preview.currentAtkMult.toFixed(2)} → ×{preview.nextAtkMult.toFixed(2)} (净增 +{preview.atkRelativeGainPct}%) · 金币 ×{preview.currentGoldMult.toFixed(2)} → ×{preview.nextGoldMult.toFixed(2)}
+    </p>}
     <div className="flex flex-wrap items-center justify-between gap-1 border-t border-white/10 pt-2">
       <div className="text-xs font-bold text-cyan-200">本次重部署可获 +{pending} 🎖️
         <p className="mt-1 text-[10px] text-slate-400">{locked ? '最高防区达到港口 2-4 解锁' : !pending ? '本轮需通关 2-1 或更高防区' : `已重部署 ${state.prestigeCount} 次`}</p>

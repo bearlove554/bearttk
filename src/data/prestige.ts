@@ -21,3 +21,18 @@ export function getPrestigeBonuses(medals: number) {
   const count = Math.max(0, Math.floor(medals));
   return { atkMult: 1 + count * 0.08, goldMult: 1 + count * 0.06 };
 }
+
+export function previewPrestigeGain(state: PrestigeProgress & { prestigeMedals: number }) {
+  const pendingMedals = computePendingPrestigeMedals(state);
+  const current = getPrestigeBonuses(state.prestigeMedals);
+  const next = getPrestigeBonuses(state.prestigeMedals + pendingMedals);
+  return {
+    pendingMedals,
+    currentAtkMult: current.atkMult,
+    nextAtkMult: next.atkMult,
+    currentGoldMult: current.goldMult,
+    nextGoldMult: next.goldMult,
+    atkRelativeGainPct: Math.round(((next.atkMult / current.atkMult) - 1) * 100),
+    goldRelativeGainPct: Math.round(((next.goldMult / current.goldMult) - 1) * 100),
+  };
+}
