@@ -78,6 +78,7 @@ export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<t
   totalKills: number;
   bossKills: number;
   flawlessBossClears: number;
+  perfectClearStreak: number;
   meteorsIntercepted: number;
   bossBreaks: number;
   speed3Clears: number;
@@ -301,7 +302,8 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     highestStageIndex, bestEndlessWave, bestTrialDamage: integer(saved.bestTrialDamage, 0),
     peakDpsRecord: integer(saved.peakDpsRecord, 0),
     totalKills: integer(saved.totalKills, 0), bossKills: integer(saved.bossKills, 0),
-    flawlessBossClears: integer(saved.flawlessBossClears, 0), meteorsIntercepted: integer(saved.meteorsIntercepted, 0),
+    flawlessBossClears: integer(saved.flawlessBossClears, 0),
+    perfectClearStreak: integer(saved.perfectClearStreak, 0), meteorsIntercepted: integer(saved.meteorsIntercepted, 0),
     bossBreaks: integer(saved.bossBreaks, 0), speed3Clears: integer(saved.speed3Clears, 0),
     maxComboRecord: integer(saved.maxComboRecord, 0), prestigeCount: integer(saved.prestigeCount, 0),
   };
@@ -398,7 +400,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     endlessHall: state.endlessHall,
     claimedEndlessMilestones: state.claimedEndlessMilestones,
     damageNumberMode: state.damageNumberMode, claimedMedals: state.claimedMedals,
-    flawlessBossClears: state.flawlessBossClears, meteorsIntercepted: state.meteorsIntercepted,
+    flawlessBossClears: state.flawlessBossClears, perfectClearStreak: state.perfectClearStreak, meteorsIntercepted: state.meteorsIntercepted,
     bossBreaks: state.bossBreaks, speed3Clears: state.speed3Clears,
     fieldEventsTriggered: state.fieldEventsTriggered,
     runKills: state.runKills, runBossKills: state.runBossKills, runDamageLog: state.runDamageLog,
@@ -449,7 +451,7 @@ export function importGame(json: string): Progress | null {
     const legacy = !Object.keys(daily).some(key => Object.hasOwn(input, key));
     const saved = { graphicsQuality: 'high', lowPowerMode: false, muted: false, volume: 1, hapticsEnabled: true, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       ...freshBossBounty(),
-      damageNumberMode: 'full', claimedMedals: [], flawlessBossClears: 0, meteorsIntercepted: 0, bossBreaks: 0, speed3Clears: 0,
+      damageNumberMode: 'full', claimedMedals: [], flawlessBossClears: 0, perfectClearStreak: 0, meteorsIntercepted: 0, bossBreaks: 0, speed3Clears: 0,
       bestTrialDamage: 0, peakDpsRecord: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
       ...freshSupplyWheel(daily.dailyBountyDate),
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off', streakDays: 0, lastStreakDate: '',

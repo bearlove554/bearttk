@@ -62,6 +62,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     ['遗物总等级', `${summary.relicTotal} 级`], ['成就进度', summary.achievements],
     ...(stats.peakDpsRecord > 0 ? [['历史峰值秒伤', stats.peakDpsRecord.toLocaleString()]] : []),
     ...(stats.streakDays > 0 ? [['连续打卡', `${stats.streakDays} 天`]] : []),
+    ...(stats.perfectClearStreak > 0 ? [['无伤连胜', `${stats.perfectClearStreak} 关`]] : []),
     ...(stats.bestTrialDamage > 0 ? [
       ['试炼最高总伤', stats.bestTrialDamage.toLocaleString()],
       [`${DPS_TRIAL_DURATION_SEC}秒火力试炼评级`, getTrialRating(stats.bestTrialDamage)],

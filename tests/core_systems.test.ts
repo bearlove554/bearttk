@@ -32,6 +32,7 @@ import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endle
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
+import { isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
@@ -6198,5 +6199,35 @@ describe('Z64 batch gem forging & idle farming preset', () => {
     assert.isTrue(getState().autoPickChips);
     assert.isTrue(getState().autoUpgradeEnabled);
     assert.isTrue(getState().lowPowerMode);
+  });
+});
+
+describe('Z65 perfect defense clear streak', () => {
+  test('tracks consecutive flawless campaign clears, awards a bonus gem every 3rd streak, and resets on damage', () => {
+    assert.equal(nextPerfectStreak(2, true), 3);
+    assert.equal(nextPerfectStreak(2, false), 0);
+    assert.equal(perfectStreakGoldBonusPct(3), 30);
+    assert.equal(perfectStreakGoldBonusPct(9), 50);
+    assert.isTrue(isPerfectStreakMilestone(3));
+    assert.isFalse(isPerfectStreakMilestone(2));
+
+    setState({ breachHp: 20, breachMaxHp: 20, perfectClearStreak: 2 });
+    const gemsBefore = Object.values(getState().gemInventory).reduce((s, n) => s + n, 0);
+    getState().advanceStage();
+    assert.equal(getState().perfectClearStreak, 3);
+    assert.equal(Object.values(getState().gemInventory).reduce((s, n) => s + n, 0), gemsBefore + 1);
+
+    // Clearing with damaged wall resets streak to 0
+    setState({ breachHp: 15, breachMaxHp: 20 });
+    getState().advanceStage();
+    assert.equal(getState().perfectClearStreak, 0);
+
+    // Export/import & legacy save compatibility
+    setState({ perfectClearStreak: 4 });
+    const exported = exportGame(getState());
+    assert.equal(importGame(exported)?.perfectClearStreak, 4);
+    const legacy = JSON.parse(exported);
+    delete legacy.perfectClearStreak;
+    assert.equal(importGame(JSON.stringify(legacy))?.perfectClearStreak, 0);
   });
 });

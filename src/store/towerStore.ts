@@ -13,6 +13,7 @@ import {
 
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSupply, localDateKey } from '@/data/eventsAndAchievements';
 import { advanceDailyStreak } from '@/data/dailyStreak';
+import { isPerfectStreakMilestone, nextPerfectStreak } from '@/data/perfectStreak';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { discoverWeapon, getWeaponCodex } from '@/data/weaponCodex';
 import { calculateMvp } from '@/data/defeatAdvice';
@@ -1730,12 +1731,15 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     const milestone = !endlessWave || endlessWave % BOSS_INTERVAL === 0;
     const repair = 5 + state.relicLevels.bowl * RELIC_STEP.wall;
     const stageIndex = Math.min(FINAL_STAGE, state.stageIndex + 1);
+    const flawlessClear = !endlessWave && state.breachHp === state.breachMaxHp;
+    const perfectClearStreak = endlessWave ? state.perfectClearStreak : nextPerfectStreak(state.perfectClearStreak, flawlessClear);
     const progress = endlessWave ? {
       endlessWave: endlessWave + 1, bestEndlessWave: Math.max(bestEndlessWave, endlessWave),
       gems: state.gems + (milestone && endlessWave > bestEndlessWave ? 10 : 0),
     } : {
       stageIndex, highestStageIndex: Math.max(state.highestStageIndex, stageIndex),
       speed3Clears: state.speed3Clears + Number(state.gameSpeed === 3),
+      perfectClearStreak,
       endlessUnlocked: state.endlessUnlocked || state.stageIndex === FINAL_STAGE,
       gold: state.gold + rewardGold(state, 260 * (state.stageIndex + 1)),
       gems: state.gems + 10,
@@ -1752,6 +1756,11 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
       activeBuffs: endlessWave ? state.activeBuffs : withoutOverclock(state.activeBuffs) });
     if (!endlessWave && Math.random() < 0.35) {
       grantWeaponDrop(get(), set, rollWeapon(state), point);
+    }
+    if (!endlessWave && isPerfectStreakMilestone(perfectClearStreak)) {
+      const gemType = rollRandomGemType();
+      get().grantGem(gemType, 1, 1);
+      set({ toast: supplyToast(`✨ 完美无伤 ${perfectClearStreak} 连胜！额外奖励 ${formatGemLabel(gemType, 1)}`) });
     }
     if (milestone) state.broadcast('clear');
   },
@@ -2144,7 +2153,7 @@ useTowerStore.subscribe((state, prev) => {
       state.prestigeMedals !== prev.prestigeMedals || state.prestigeCount !== prev.prestigeCount ||
       state.autoUpgradeEnabled !== prev.autoUpgradeEnabled || state.autoSalvageBelow !== prev.autoSalvageBelow ||
       state.targetPriority !== prev.targetPriority || state.formationId !== prev.formationId || state.chronicle !== prev.chronicle ||
-      state.streakDays !== prev.streakDays || state.lastStreakDate !== prev.lastStreakDate ||
+      state.streakDays !== prev.streakDays || state.lastStreakDate !== prev.lastStreakDate || state.perfectClearStreak !== prev.perfectClearStreak ||
       state.autoCast !== prev.autoCast || state.gameSpeed !== prev.gameSpeed || state.goldBoostUntil !== prev.goldBoostUntil) {
     state.save();
   }
