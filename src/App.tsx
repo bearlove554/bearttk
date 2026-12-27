@@ -57,7 +57,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -1249,7 +1249,7 @@ function Settings({ state }: { state: TowerGameState }) {
         </>}
         <div className="mt-3">
           <AutoSalvageSelector state={state} />
-          <p className="mt-1 text-xs text-slate-300">仅过滤战斗掉落，跳过空槽英雄、史诗和传奇。背包满时仍按评分处理。</p>
+          <p className="mt-1 text-xs text-slate-300">{getAutoSalvageDescription(state.autoSalvageBelow)}</p>
         </div>
         <div className="mt-4 mb-2 flex items-center justify-between font-bold">音效静音
           <button role="switch" aria-label="音效静音" aria-checked={state.muted} onClick={() => state.setSettings({ muted: !state.muted })}

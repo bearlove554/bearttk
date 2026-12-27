@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -8008,5 +8008,17 @@ describe('Z174 smart build archetype match counter', () => {
       eligible: 5,
       fullyMatched: false,
     });
+  });
+});
+
+describe('Z175 auto-salvage filter policy descriptions', () => {
+  test('returns distinct non-empty Chinese policy descriptions for off, common and rare filters', () => {
+    const off = getAutoSalvageDescription('off');
+    const common = getAutoSalvageDescription('common');
+    const rare = getAutoSalvageDescription('rare');
+    assert.equal(new Set([off, common, rare]).size, 3);
+    assert.include(off, '关闭');
+    assert.include(common, '普通');
+    assert.include(rare, '稀有');
   });
 });

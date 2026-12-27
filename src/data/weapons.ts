@@ -345,6 +345,12 @@ export function getBagCapacityStatus(count: number, capacity = WEAPON_CAPACITY):
   };
 }
 
+export function getAutoSalvageDescription(filter: AutoSalvageFilter): string {
+  if (filter === 'off') return '已关闭：所有战斗掉落均直接收入背包（背包满时按最低评分处理）。';
+  if (filter === 'common') return '自动分解普通掉落（跳过空槽英雄），保留稀有、史诗与传奇。';
+  return '自动分解稀有及以下掉落（跳过空槽英雄），仅保留史诗与传奇极品。';
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;
