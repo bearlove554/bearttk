@@ -37,7 +37,7 @@ import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilestone } from '../src/data/endlessMilestones';
-import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
+import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
@@ -7195,5 +7195,25 @@ describe('Z122 daily bounty remaining rewards summary', () => {
     assert.equal(done.remainingGems, 0);
     assert.equal(done.remainingShards, 0);
     assert.equal(done.remainingGold, 0);
+  });
+});
+
+describe('Z123 7-day supply remaining haul summary', () => {
+  test('totals remaining gold and gems across unclaimed daily supply days', () => {
+    const fresh = getSevenDaySupplySummary(0);
+    assert.equal(fresh.claimedDays, 0);
+    assert.equal(fresh.totalDays, 7);
+    assert.equal(fresh.remainingGold, 6800);
+    assert.equal(fresh.remainingGems, 71);
+    assert.isFalse(fresh.completed);
+
+    const mid = getSevenDaySupplySummary(3);
+    assert.equal(mid.remainingGold, 5750);
+    assert.equal(mid.remainingGems, 56);
+
+    const done = getSevenDaySupplySummary(7);
+    assert.equal(done.remainingGold, 0);
+    assert.equal(done.remainingGems, 0);
+    assert.isTrue(done.completed);
   });
 });

@@ -41,7 +41,7 @@ import {
   wallUpgradeCost,
 } from '@/data/towerData';
 import {
-  ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
+  ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, getSevenDaySupplySummary, localDateKey,
   remainingAchievementGems, sortAchievementsByPriority,
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
@@ -1783,7 +1783,13 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
           <p className="text-center text-xs text-amber-200">集齐全部图鉴，100% 档额外获得 1 枚遗物碎片</p>
         </section>}
         {page === '7日补给' && <div className="overflow-y-auto">
-          <p className="my-3 text-center text-xs text-slate-300">每日可领一次 · 漏签不重置 · 已领 {state.claimedSupplyDays}/7</p>
+          {(() => {
+            const sup = getSevenDaySupplySummary(state.claimedSupplyDays);
+            return <p className="my-3 text-center text-xs text-slate-300">
+              每日可领一次 · 漏签不重置 · 已领 <b className="text-amber-200">{sup.claimedDays}/{sup.totalDays}</b>
+              {sup.completed ? ' · 🏆 全部领完！' : <> · 余奖 <b className="text-amber-200">🪙{formatNum(sup.remainingGold)}</b> <b className="text-cyan-200">💎{sup.remainingGems}</b></>}
+            </p>;
+          })()}
           <div className="grid grid-cols-3 gap-2">
             {DAILY_SUPPLY_DAYS.map((reward, index) => {
               const claimed = index < state.claimedSupplyDays;

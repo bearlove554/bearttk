@@ -111,3 +111,28 @@ export function remainingAchievementGems(claimedAchievements: readonly string[])
     0,
   );
 }
+
+export interface SevenDaySupplySummary {
+  claimedDays: number;
+  totalDays: number;
+  remainingGold: number;
+  remainingGems: number;
+  completed: boolean;
+}
+
+export function getSevenDaySupplySummary(claimedSupplyDays: number): SevenDaySupplySummary {
+  const claimedDays = Math.min(DAILY_SUPPLY_DAYS.length, Math.max(0, Math.floor(claimedSupplyDays) || 0));
+  let remainingGold = 0;
+  let remainingGems = 0;
+  for (let i = claimedDays; i < DAILY_SUPPLY_DAYS.length; i++) {
+    remainingGold += DAILY_SUPPLY_DAYS[i].gold;
+    remainingGems += DAILY_SUPPLY_DAYS[i].gems;
+  }
+  return {
+    claimedDays,
+    totalDays: DAILY_SUPPLY_DAYS.length,
+    remainingGold,
+    remainingGems,
+    completed: claimedDays >= DAILY_SUPPLY_DAYS.length,
+  };
+}
