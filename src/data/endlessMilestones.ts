@@ -34,3 +34,48 @@ export function getNextEndlessMilestone(
     wavesRemaining: Math.max(0, next.wave - bestEndlessWave),
   };
 }
+
+export interface EndlessHallEntryLike {
+  wave: number;
+  kills: number;
+  mvpHeroId: string;
+}
+
+export interface EndlessHallStats {
+  runsCount: number;
+  avgWave: number;
+  bestWave: number;
+  totalHallKills: number;
+  topMvpHeroId: string | null;
+}
+
+export function getEndlessHallStats(entries: readonly EndlessHallEntryLike[]): EndlessHallStats {
+  if (!entries.length) {
+    return { runsCount: 0, avgWave: 0, bestWave: 0, totalHallKills: 0, topMvpHeroId: null };
+  }
+  let waveSum = 0;
+  let bestWave = 0;
+  let totalHallKills = 0;
+  const mvpCounts = new Map<string, number>();
+  for (const e of entries) {
+    waveSum += e.wave;
+    if (e.wave > bestWave) bestWave = e.wave;
+    totalHallKills += e.kills;
+    mvpCounts.set(e.mvpHeroId, (mvpCounts.get(e.mvpHeroId) ?? 0) + 1);
+  }
+  let topMvpHeroId: string | null = null;
+  let maxCount = 0;
+  for (const [heroId, count] of mvpCounts.entries()) {
+    if (count > maxCount) {
+      maxCount = count;
+      topMvpHeroId = heroId;
+    }
+  }
+  return {
+    runsCount: entries.length,
+    avgWave: Math.round((waveSum / entries.length) * 10) / 10,
+    bestWave,
+    totalHallKills,
+    topMvpHeroId,
+  };
+}

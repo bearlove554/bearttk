@@ -36,7 +36,7 @@ import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collection
 import { calculateMvp, getDefeatAdvice } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
-import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getNextEndlessMilestone } from '../src/data/endlessMilestones';
+import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
@@ -7497,5 +7497,23 @@ describe('Z140 optimizeAndRetry one-tap power-up rematch', () => {
     assert.equal(after.waveIndex, 0);
     assert.equal(after.breachHp, after.breachMaxHp);
     assert.isAtLeast(Object.values(after.units).filter(u => u.unlocked).length, 2);
+  });
+});
+
+describe('Z141 Endless Hall of Fame statistics summary', () => {
+  test('computes average wave, best wave, total hall kills and most frequent MVP hero', () => {
+    assert.deepEqual(getEndlessHallStats([]), {
+      runsCount: 0, avgWave: 0, bestWave: 0, totalHallKills: 0, topMvpHeroId: null,
+    });
+    const stats = getEndlessHallStats([
+      { wave: 18, kills: 1200, mvpHeroId: 'laosi' },
+      { wave: 14, kills: 900, mvpHeroId: 'yanxiong' },
+      { wave: 10, kills: 600, mvpHeroId: 'laosi' },
+    ]);
+    assert.equal(stats.runsCount, 3);
+    assert.equal(stats.avgWave, 14);
+    assert.equal(stats.bestWave, 18);
+    assert.equal(stats.totalHallKills, 2700);
+    assert.equal(stats.topMvpHeroId, 'laosi');
   });
 });

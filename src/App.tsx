@@ -92,7 +92,7 @@ import CareerProfile from '@/components/CareerProfile';
 import DefensePower from '@/components/BuildBreakdown';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
 import { getDailyMutator } from '@/data/mutators';
-import { ENDLESS_MILESTONES, getNextEndlessMilestone } from '@/data/endlessMilestones';
+import { ENDLESS_MILESTONES, getEndlessHallStats, getNextEndlessMilestone } from '@/data/endlessMilestones';
 import { nextStory } from '@/data/storyComics';
 
 const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
@@ -321,10 +321,15 @@ function TalentCards({ state }: { state: TowerGameState }) {
 
 function EndlessHall({ entries }: { entries: TowerGameState['endlessHall'] }) {
   if (!entries.length) return null;
+  const hs = getEndlessHallStats(entries);
   return <details className="endless-hall">
     <summary className="cursor-pointer font-black text-violet-100">
       🏆 无尽荣誉榜 · Top 5 <span className="float-right text-amber-200">第 {entries[0].wave} 波</span>
     </summary>
+    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1 text-[11px] text-violet-200/85">
+      <span>均波 <b className="text-amber-200">{hs.avgWave}</b> · 榜内击杀 <b className="text-cyan-200">{hs.totalHallKills.toLocaleString()}</b></span>
+      {hs.topMvpHeroId && <span>👑 常驻MVP：{heroNames[hs.topMvpHeroId as HeroId] ?? hs.topMvpHeroId}</span>}
+    </div>
     <ol className="mt-2 space-y-1">
       {entries.map(({ wave, date, mvpHeroId, mutatorName, kills }, index) => <li key={index}>
         <b className="hall-rank">#{index + 1}</b>
