@@ -132,6 +132,7 @@ export interface TowerGameState extends Progress {
   triggerFieldEvent: (id: FieldEventId) => boolean;
   pauseOverclock: (paused: boolean) => void;
   forgeWeapon: () => boolean;
+  forgeWeaponBatch: (count?: number) => number;
   setAutoSalvageBelow: (filter: AutoSalvageFilter) => void;
   reforgeWeapon: (weaponId: string, currency: 'shard' | 'gem', lockedAffixIndex?: number | null) => boolean;
   smartReforgeWeapon: (weaponId: string, currency: 'shard' | 'gem', lockedAffixIndex?: number | null, maxTries?: number) => { tries: number; improved: boolean };
@@ -957,6 +958,29 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     set(weaponReward(state, weapon, true));
     playSfx('level');
     return true;
+  },
+
+  forgeWeaponBatch: (count = 5) => {
+    const state = get();
+    const n = Math.max(1, Math.floor(count));
+    if (state.offline || state.gems < FORGE_COST * n) return 0;
+    const counts = { legendary: 0, epic: 0, rare: 0 };
+    for (let i = 0; i < n; i++) {
+      const cur = get();
+      const weapon = rollWeapon({ stageIndex: cur.stageIndex, endlessWave: cur.endlessWave, minRarity: 'rare' });
+      if (weapon.rarity === 'legendary') counts.legendary++;
+      else if (weapon.rarity === 'epic') counts.epic++;
+      else counts.rare++;
+      set(weaponReward(cur, weapon, true));
+    }
+    const parts = [
+      counts.legendary > 0 ? `传奇×${counts.legendary}` : '',
+      counts.epic > 0 ? `史诗×${counts.epic}` : '',
+      counts.rare > 0 ? `稀有×${counts.rare}` : '',
+    ].filter(Boolean).join(' ');
+    set({ toast: supplyToast(`🎲 ${n}连锻造完成！出货：${parts}`) });
+    playSfx('level');
+    return n;
   },
 
   enhanceWeapon: weaponId => {

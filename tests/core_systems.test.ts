@@ -6168,3 +6168,17 @@ describe('Z62 smartReforgeWeapon reforge-until-better', () => {
     assert.deepEqual(getState().equippedWeapons[godRoll.heroId]?.affixes, godRoll.affixes);
   });
 });
+
+describe('Z63 forgeWeaponBatch 5x weapon forging', () => {
+  test('forges 5 rare+ weapons in one action, spends 5x cost, records codex, and rejects insufficient gems', () => {
+    setState({ gems: FORGE_COST * 4 });
+    assert.equal(getState().forgeWeaponBatch(5), 0);
+
+    setState({ gems: FORGE_COST * 5 });
+    assert.equal(getState().forgeWeaponBatch(5), 5);
+    assert.equal(getState().gems, 0);
+    assert.lengthOf(getState().weaponInventory, 5);
+    assert.isAtLeast(getState().discoveredWeaponKeys.length, 1);
+    assert.include(getState().toast?.message ?? '', '5连锻造完成');
+  });
+});

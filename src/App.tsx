@@ -661,6 +661,8 @@ function WeaponArmory({ state, hero, selectHero }: {
         onClick={state.salvageUnusedWeapons}>♻️ 分解未锁定装备</button>
       <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST} title="随机锻造一件稀有或更高品质的武器"
         onClick={() => { state.forgeWeapon(); selectHero(null); }}>🎲 锻造武器箱 ({FORGE_COST} 💎)</button>
+      <button className="purchase" data-gems="true" disabled={state.gems < FORGE_COST * 5} title="一次连续锻造 5 件稀有或更高品质武器"
+        onClick={() => { state.forgeWeaponBatch(5); selectHero(null); }}>🎲 五连锻造 ({FORGE_COST * 5} 💎)</button>
     </div>
     {weaponInventory.length >= WEAPON_CAPACITY && <p className="text-center text-[11px] text-amber-200">背包已满 · 自动分解评分最低的未锁定武器（含新武器）</p>}
     <div className="weapon-slots" role="group" aria-label="按英雄筛选武器">
