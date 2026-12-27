@@ -36,7 +36,7 @@ import {
 import {
   ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, localDateKey,
 } from '@/data/eventsAndAchievements';
-import { canClaimBestiary, canClaimBossCodex, cheapestTalentUpgrade, chestGold, comboBonus, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
+import { canClaimBestiary, canClaimBossCodex, cheapestTalentUpgrade, chestGold, comboBonus, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
@@ -48,6 +48,7 @@ import {
 import { DAMAGE_NUMBER_MODES, exportGame, importGame, newGame, offlineSupplyBonus } from '@/engine/save';
 import { BGM_MODES, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers } from '@/data/blackMarket';
+import { SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig } from '@/data/stages';
@@ -562,6 +563,61 @@ function RelicArmory({ state }: { state: TowerGameState }) {
   </section>;
 }
 
+const wheelCells = [1, 2, 3, 6, 9, 8, 7, 4];
+
+function SupplyWheel({ state }: { state: TowerGameState }) {
+  const [active, setActive] = useState(-1);
+  const [spinning, setSpinning] = useState(false);
+  const [result, setResult] = useState('');
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const free = !state.freeSpinUsed;
+  const remaining = WHEEL_MAX_PAID_SPINS - state.paidSpinsToday;
+  const capped = !free && remaining <= 0;
+  const short = !free && state.gems < WHEEL_PAID_COST;
+  const spin = (button: HTMLButtonElement) => {
+    const prize = state.spinSupplyWheel();
+    if (!prize) return;
+    button.closest('.supply-wheel')?.scrollIntoView({ block: 'center' });
+    const winner = SUPPLY_WHEEL_PRIZES.findIndex(item => item.id === prize.id);
+    const land = () => {
+      setActive(winner);
+      setResult(`${prize.icon} ${prize.result}`);
+      setSpinning(false);
+      playSfx('minRarity' in prize ? 'level' : 'coin');
+    };
+    if (state.graphicsQuality === 'smooth') return land();
+    setSpinning(true);
+    const chase = (step: number) => {
+      if (step === 16) return land();
+      setActive((winner + step) % wheelCells.length);
+      timer.current = window.setTimeout(() => chase(step + 1), 32 + step * 3.5);
+    };
+    chase(1);
+  };
+  return <section className="supply-wheel" aria-labelledby="wheel-title">
+    <header className="flex flex-wrap items-center justify-between gap-1">
+      <h3 id="wheel-title" className="text-sm font-black text-amber-100">🎰 每日军备补给盘</h3>
+      <small className="text-[11px] text-cyan-100" role="status">
+        {spinning ? '抽取中…' : result || '每日 0 点刷新'}
+      </small>
+    </header>
+    <div className="wheel-grid">
+      {SUPPLY_WHEEL_PRIZES.map((prize, index) => {
+        const cell = wheelCells[index] - 1;
+        return <div key={prize.id} className="wheel-prize" data-active={active === index}
+          style={{ gridRow: Math.floor(cell / 3) + 1, gridColumn: cell % 3 + 1 }}>
+          <span>{prize.icon}{'gems' in prize && <b> +{prize.gems}</b>}</span>{prize.name}
+        </div>;
+      })}
+      <button className="wheel-spin" onClick={event => spin(event.currentTarget)} disabled={spinning || capped || short || !!state.offline || !!state.trialCampaign}>
+        {spinning ? '抽取中…' : capped ? '今日已抽完' : free ? '免费抽取' : `${WHEEL_PAID_COST} 💎 抽取`}
+        {!spinning && <small>{free ? '今日免费 1/1' : `剩 ${remaining}/${WHEEL_MAX_PAID_SPINS}${short && !capped ? ' · 缺钻' : ''}`}</small>}
+      </button>
+    </div>
+  </section>;
+}
+
 function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => void }) {
   const full = state.breachHp >= state.breachMaxHp;
   return <>
@@ -587,6 +643,7 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
         </div>;
       })}
     </section>
+    <SupplyWheel key={state.wheelDate} state={state} />
     <MetaCard icon="🧰" title="紧急城墙维修包" detail={`立即修复至 ${state.breachMaxHp} 点防线`} gems cost={SHOP_COSTS.repair}
       disabled={state.trialActive || full || state.gems < SHOP_COSTS.repair} label={full ? '已修满' : undefined} onClick={() => state.buyItem('repair')} />
     <MetaCard icon="🪙" title="战地金币箱" detail={`5 分钟驻守收益 · +${formatNum(chestGold(state))} 金币`} gems cost={SHOP_COSTS.chest}
@@ -1065,6 +1122,7 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
     '收藏大师': mastery.tiers.some(tier => tier.claimable), '战令': passReady.length > 0,
   };
   const bonus = Math.round((achievementMultiplier(state.claimedAchievements) - 1) * 100);
+  const totalClaimableCount = page ? getActivityPlan(state, today).claimedCount : 0;
   return <>
     <button className="armory-badge" aria-haspopup="dialog" onClick={() => {
       setPage(codexReady ? '图鉴百科' : activityPages.find(name => readyPages[name]) ?? '7日补给');
@@ -1078,7 +1136,12 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
       <div className="flex max-h-[88dvh] flex-col p-4">
         <button className="absolute top-3 right-3 size-8 rounded-full border border-amber-200/30 bg-black/30 text-xl text-amber-100"
           aria-label="关闭军备活动" onClick={() => dialog.current?.close()}>×</button>
-        <h2 id="armory-title" className="text-center text-xl font-black tracking-widest text-amber-100">军备活动</h2>
+        <header className="flex min-h-8 shrink-0 flex-wrap items-center justify-center gap-2">
+          <h2 id="armory-title" className="text-center text-xl font-black tracking-widest text-amber-100">军备活动</h2>
+          {totalClaimableCount > 0 && <button className="activity-claim-all" onClick={() => {
+            if (state.claimAllActivityRewards().claimedCount) dialog.current?.close();
+          }}>⚡ 一键全领 ({totalClaimableCount})</button>}
+        </header>
         <div className="mt-1 mb-3 text-center text-xs font-bold text-amber-300" aria-live="polite">
           永久全队攻击 · 成就 +{bonus}% <span className="text-cyan-200">· 收藏 +{mastery.attackPercent}%</span>
         </div>
@@ -1363,6 +1426,7 @@ export default function App(): ReactElement {
   const [tab, setTab] = useState<Tab>('防守');
   const nextTalent = tab === '天赋' && cheapestTalentUpgrade(state);
   const [shopPage, setShopPage] = useState<typeof shopPages[number]>(shopPages[0]);
+  const supplyShop = tab === '商店' && shopPage === shopPages[2];
   const [weaponHero, setWeaponHero] = useState<HeroId | null>(null);
   const tutorial = inTrial ? null : getTutorialStep(state);
   const guidedUnit = tutorial === 1 ? 'rifleman' : tutorial === 2 ? 'shotgunner' : null;
@@ -1695,6 +1759,7 @@ export default function App(): ReactElement {
             </button> : <span className="text-[11px] font-bold text-slate-400">钻石升级 · 下次施放生效</span>}
           </div>
 
+          <div className={supplyShop ? 'card-list' : 'contents'}>
           <div className="quick-cast" data-armory={tab === '商店' && shopPage === shopPages[0]}>
             <button
               type="button"
@@ -1771,7 +1836,7 @@ export default function App(): ReactElement {
             <button onClick={state.skipTutorial}>跳过</button>
           </aside>}
           {/* Scrollable Upgrade Cards: Wall + 5 Hero/Soldier Squads */}
-          <div key={`${tab}-${showDamage}-${shopPage}`} className="card-list">
+          <div key={`${tab}-${showDamage}-${shopPage}`} className={supplyShop ? 'contents' : 'card-list'}>
             {tab === '技能' && <SkillCards state={state} />}
             {tab === '天赋' && <>{!inTrial && <PrestigeCard state={state} />}<TalentCards state={state} /></>}
             {tab === '商店' && <>
@@ -1898,6 +1963,7 @@ export default function App(): ReactElement {
               );
             })}
             </>}
+          </div>
           </div>
         </div>
         <nav className="bottom-nav" aria-label="防线管理">

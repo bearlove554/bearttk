@@ -15,6 +15,7 @@ import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, canClaimSuppl
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { getClaimablePassTiers, MAX_PASS_XP, PASS_XP } from '@/data/battlePass';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
+import { freshSupplyWheel, rollSupplyWheel, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST, type SupplyWheelPrize } from '@/data/supplyWheel';
 import { AMMO_OVERCLOCK, computeGoldenRaiderGold, type FieldEventId } from '@/data/fieldEvents';
 import { getUnlockedTitles } from '@/data/careerProfile';
 import { CHALLENGE_MEDALS, type MedalId } from '@/data/medals';
@@ -49,6 +50,7 @@ import { computePendingPrestigeMedals, PRESTIGE_RUN_CLEAR_INDEX } from '@/data/p
 export type UnitState = Progress['units'][string];
 export const WALL_AEGIS_MS = 4000;
 type DropPoint = { x: number; y: number };
+type ActivitySummary = { claimedCount: number; gems: number; gold: number; shards: number; weapons: number };
 
 export interface ActiveBuffBanner {
   id: string;
@@ -71,6 +73,8 @@ export interface TowerGameState extends Progress {
   startDefense: () => void;
   refreshBounties: () => void;
   buyMarketOffer: (id: MarketOfferId) => boolean;
+  spinSupplyWheel: (rng?: () => number) => (SupplyWheelPrize & { result: string }) | null;
+  claimAllActivityRewards: () => ActivitySummary;
   claimBounty: (id: BountyId) => boolean;
   claimBountyChest: () => boolean;
   claimPassTier: (tier: number) => boolean;
@@ -344,15 +348,23 @@ function earnPassXp(state: Progress, source: keyof typeof PASS_XP) {
   return Math.min(MAX_PASS_XP, state.passXp + PASS_XP[source]);
 }
 
-function claimPassRewards(state: TowerGameState, set: (patch: Partial<TowerGameState>) => void, tier?: number) {
-  if (state.offline) return false;
+function collectiblePassTiers(state: Progress, passXp: number, tier?: number) {
+  let slots = WEAPON_CAPACITY - state.weaponInventory.length;
+  return getClaimablePassTiers(passXp, state.claimedPassTiers).filter(reward => {
+    if (tier !== undefined && tier !== reward.tier) return false;
+    if (!reward.weapon) return true;
+    if (slots <= 0) return false;
+    slots--;
+    return true;
+  });
+}
+
+function passRewards(state: Progress, tiers: ReturnType<typeof collectiblePassTiers>) {
   let { gold, gems, relicShards, weaponInventory } = state;
   const claimedPassTiers = [...state.claimedPassTiers];
   const weapons: string[] = [];
-  for (const reward of getClaimablePassTiers(state.passXp, claimedPassTiers)) {
-    if (tier !== undefined && reward.tier !== tier) continue;
+  for (const reward of tiers) {
     if (reward.weapon) {
-      if (weaponInventory.length >= WEAPON_CAPACITY) continue;
       const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: reward.weapon });
       weaponInventory = addWeapon({ equippedWeapons: state.equippedWeapons, weaponInventory }, weapon).weaponInventory;
       weapons.push(`${WEAPON_RARITIES[weapon.rarity].label}·${weapon.name}`);
@@ -362,12 +374,44 @@ function claimPassRewards(state: TowerGameState, set: (patch: Partial<TowerGameS
     relicShards += reward.shards ?? 0;
     claimedPassTiers.push(reward.tier);
   }
-  const count = claimedPassTiers.length - state.claimedPassTiers.length;
-  if (!count) return false;
-  set({ gold, gems, relicShards, weaponInventory, claimedPassTiers,
-    toast: supplyToast([`战令领取 ${count} 档`, ...weapons].join(' · ')) });
+  return { patch: { gold, gems, relicShards, weaponInventory, claimedPassTiers }, weapons };
+}
+
+function claimPassRewards(state: TowerGameState, set: (patch: Partial<TowerGameState>) => void, tier?: number) {
+  if (state.offline) return false;
+  const tiers = collectiblePassTiers(state, state.passXp, tier);
+  if (!tiers.length) return false;
+  const { patch, weapons } = passRewards(state, tiers);
+  set({ ...patch, toast: supplyToast([`战令领取 ${tiers.length} 档`, ...weapons].join(' · ')) });
   playSfx(weapons.length ? 'level' : 'coin');
   return true;
+}
+
+export function getActivityPlan(state: Progress, today: string) {
+  const supply = canClaimSupply(state, today) ? DAILY_SUPPLY_DAYS[state.claimedSupplyDays] : null;
+  const bounties = BOUNTIES.filter(({ id }) => canClaimBounty(state, id));
+  const claimedBounties = [...state.claimedBounties, ...bounties.map(item => item.id)];
+  const chest = canClaimBountyChest({ ...state, claimedBounties });
+  const passXp = Math.min(MAX_PASS_XP, state.passXp + bounties.length * PASS_XP.bounty);
+  const tiers = collectiblePassTiers(state, passXp);
+  const achievements = ACHIEVEMENT_DEFS.filter(def => !state.claimedAchievements.includes(def.id) && achievementProgress(state, def) >= def.target);
+  const claimedAchievements = [...state.claimedAchievements, ...achievements.map(item => item.id)];
+  const mastery = getCollectionMastery({ ...state, claimedAchievements }).tiers.filter(tier => tier.claimable);
+  const bosses = BOSS_DEFS.filter(({ id }) => canClaimBossCodex(state, id));
+  const mobs = BESTIARY.filter(({ id }) => canClaimBestiary(state, id));
+  const claimedCount = Number(!!supply) + bounties.length + Number(chest) + tiers.length + achievements.length
+    + mastery.length + bosses.length + mobs.length;
+  return { claimedCount, tiers, supply, patch: {
+    claimedBounties, claimedBountyChest: state.claimedBountyChest || chest, passXp, claimedAchievements,
+    claimedSupplyDays: state.claimedSupplyDays + Number(!!supply), lastSupplyDate: supply ? today : state.lastSupplyDate,
+    claimedMasteryTiers: [...state.claimedMasteryTiers, ...mastery.map(item => item.percent)],
+    claimedBossCodex: [...state.claimedBossCodex, ...bosses.map(item => item.id)],
+    claimedBestiaryIds: [...state.claimedBestiaryIds, ...mobs.map(item => item.id)],
+    gold: bounties.reduce((sum, item) => sum + item.gold, state.gold + (supply?.gold ?? 0)),
+    gems: [...bounties, ...achievements, ...mastery].reduce((sum, item) => sum + item.gems, state.gems)
+      + (supply?.gems ?? 0) + (chest ? BOUNTY_CHEST.gems : 0) + bosses.length * CODEX_REWARD + mobs.length * BESTIARY_REWARD,
+    relicShards: mastery.reduce((sum, item) => sum + item.shards, state.relicShards) + (chest ? BOUNTY_CHEST.relicShards : 0),
+  } };
 }
 
 function tutorialUpdate(state: Progress, event: 'cast' | 'skip') {
@@ -592,6 +636,36 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
     if (get().dailyMutator !== dailyMutator) set({ dailyMutator });
     if (get().dailyBountyDate !== today) set(freshBounties(today));
     if (get().dailyMarketDate !== today) set({ dailyMarketDate: today, claimedMarketIds: [] });
+    if (get().wheelDate !== today) set(freshSupplyWheel(today));
+  },
+  spinSupplyWheel: (rng) => {
+    get().refreshBounties();
+    const state = get();
+    const paid = state.freeSpinUsed;
+    if (state.offline || state.trialCampaign || (paid && (state.paidSpinsToday >= WHEEL_MAX_PAID_SPINS || state.gems < WHEEL_PAID_COST))) return null;
+    const prize = rollSupplyWheel(rng);
+    const gems = state.gems - (paid ? WHEEL_PAID_COST : 0);
+    const spin = { freeSpinUsed: true, paidSpinsToday: state.paidSpinsToday + Number(paid), gems };
+    let result: string;
+    if (prize.id === 'gold-bag') {
+      const gold = 220 + 80 * state.highestStageIndex;
+      set({ ...spin, gold: state.gold + gold });
+      result = `战备金 +${gold}`;
+    } else if ('gems' in prize) {
+      set({ ...spin, gems: gems + prize.gems });
+      result = `晶钻 +${prize.gems}`;
+    } else if ('shards' in prize) {
+      set({ ...spin, relicShards: state.relicShards + prize.shards });
+      result = `遗物碎片 +${prize.shards}`;
+    } else if ('minRarity' in prize) {
+      const weapon = rollWeapon({ stageIndex: state.stageIndex, endlessWave: state.endlessWave, minRarity: prize.minRarity });
+      set({ ...spin, ...weaponReward(state, weapon) });
+      result = `${WEAPON_RARITIES[weapon.rarity].label}·${weapon.name}`;
+    } else {
+      set({ ...spin, goldBoostUntil: Math.max(Date.now(), state.goldBoostUntil) + 180_000 });
+      result = '双倍金币 +3 分钟';
+    }
+    return { ...prize, result };
   },
   buyMarketOffer: (id) => {
     get().refreshBounties();
@@ -640,6 +714,20 @@ export const useTowerStore = create<TowerGameState>((set, get) => ({
 
   claimPassTier: tier => Number.isInteger(tier) && claimPassRewards(get(), set, tier),
   claimAllPassTiers: () => claimPassRewards(get(), set),
+  claimAllActivityRewards: () => {
+    get().refreshBounties();
+    const state = get();
+    const empty = { claimedCount: 0, gems: 0, gold: 0, shards: 0, weapons: 0 };
+    if (state.offline || state.trialCampaign) return empty;
+    const { claimedCount, supply, tiers, patch } = getActivityPlan(state, localDateKey());
+    if (!claimedCount) return empty;
+    const pass = passRewards({ ...state, ...patch }, tiers);
+    set({ ...patch, ...pass.patch, toast: supplyToast(`⚡ 已一键领取 ${claimedCount} 项奖励！`) });
+    if (supply) state.broadcast('daily');
+    playSfx(pass.weapons.length ? 'level' : 'coin');
+    return { claimedCount, gems: pass.patch.gems - state.gems, gold: pass.patch.gold - state.gold,
+      shards: pass.patch.relicShards - state.relicShards, weapons: pass.weapons.length };
+  },
 
   claimSupply: () => {
     const state = get();
@@ -1370,6 +1458,7 @@ useTowerStore.subscribe((state, prev) => {
       state.advisorEnabled !== prev.advisorEnabled || state.endlessWave !== prev.endlessWave || state.endlessUnlocked !== prev.endlessUnlocked ||
       state.bgmEnabled !== prev.bgmEnabled || state.bgmVolume !== prev.bgmVolume || state.bgmTrackMode !== prev.bgmTrackMode ||
       state.dailyMarketDate !== prev.dailyMarketDate || state.claimedMarketIds !== prev.claimedMarketIds ||
+      state.wheelDate !== prev.wheelDate || state.freeSpinUsed !== prev.freeSpinUsed || state.paidSpinsToday !== prev.paidSpinsToday ||
       state.fieldEventsTriggered !== prev.fieldEventsTriggered || state.eliteKills !== prev.eliteKills ||
       state.gems !== prev.gems || state.bossKills !== prev.bossKills ||
       state.maxComboRecord !== prev.maxComboRecord || state.units !== prev.units || state.heroSpecs !== prev.heroSpecs || state.wallLevel !== prev.wallLevel ||

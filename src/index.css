@@ -592,6 +592,63 @@ button:enabled:active { transform: scale(.96); }
   font-weight: 900;
 }
 .market-offer button:disabled { background: #ffffff12; color: #c1cadd; }
+.supply-wheel {
+  margin-bottom: 8px;
+  padding: 7px 9px 10px;
+  border: 1px solid #5a9caf;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #193f50, #1c203e 65%, #352344);
+  box-shadow: inset 0 0 0 3px #07152266;
+}
+.wheel-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 6px;
+}
+.wheel-prize, .wheel-spin, .activity-claim-all {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #47617c;
+  border-radius: 8px;
+  background: linear-gradient(#273956, #142039);
+  box-shadow: 0 2px #080e21, inset 0 1px #ffffff18;
+  color: #e1efff;
+  font-size: clamp(11px, 3cqw, 13px);
+  font-weight: 800;
+  line-height: 1.3;
+}
+.wheel-prize span { font-size: 17px; }
+.wheel-prize b { color: #8feaff; font-size: 11px; }
+.wheel-prize[data-active=true] {
+  color: #fff9d6;
+  border-color: #fff4a1;
+  background: linear-gradient(#97611c, #76331c);
+  box-shadow: 0 0 9px #ffba48bd, inset 0 0 0 1px #ffce58;
+}
+.wheel-spin, .activity-claim-all {
+  border-color: #fff2a0;
+  background: linear-gradient(#fff292, #ffb23e);
+  color: #492309;
+  box-shadow: 0 3px #a34d17, 0 0 12px #ffb32966;
+  font-size: clamp(12px, 3.4cqw, 14px);
+  font-weight: 900;
+}
+.wheel-spin { grid-area: 2 / 2; }
+.wheel-spin small { font-size: 10px; }
+@media (max-height: 700px) {
+  .supply-wheel { padding-block: 3px 5px; }
+  .wheel-grid { gap: 4px; margin-top: 2px; }
+  .wheel-prize, .wheel-spin { min-height: clamp(34px, 10dvh - 23px, 44px); line-height: 1.1; }
+  .wheel-prize span { font-size: 15px; }
+}
+.wheel-spin:disabled { border-color: #61768e; background: #35465d; box-shadow: 0 2px #122033; color: #d0deed; }
+.wheel-spin:enabled:active, .activity-claim-all:active { transform: translateY(2px); box-shadow: none; }
+.activity-claim-all { min-height: 32px; margin-right: 28px; padding-inline: 8px; font-size: 12px; }
 .jukebox { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .jukebox button {
   flex: 1 0 56px;

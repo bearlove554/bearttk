@@ -25,6 +25,7 @@ import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator } from '../src/data/mutators';
 import { STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
+import { freshSupplyWheel, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, synergyBonuses } from '../src/data/synergies';
 import { SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
@@ -46,7 +47,7 @@ import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWa
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
 import { computePendingPrestigeMedals, getPrestigeBonuses } from '../src/data/prestige';
-import { comboBonus, computeTabAwayGold, useTowerStore } from '../src/store/towerStore';
+import { comboBonus, computeTabAwayGold, getActivityPlan, useTowerStore } from '../src/store/towerStore';
 
 const { getState, setState, getInitialState } = useTowerStore;
 
@@ -69,6 +70,184 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+describe('Z35 supply wheel', () => {
+  test('each weighted prize covers its lower bound through just below the next boundary', () => {
+    assert.deepEqual(SUPPLY_WHEEL_PRIZES.map(({ id, weight }) => [id, weight]), [
+      ['gold-bag', 22], ['gems-8', 20], ['gems-15', 10], ['shard-1', 16],
+      ['shard-2', 7], ['weapon-rare', 11], ['weapon-epic', 4], ['frenzy-boost', 10],
+    ]);
+    let start = 0;
+    for (const prize of SUPPLY_WHEEL_PRIZES) {
+      assert.deepEqual(rollSupplyWheel(() => start / 100), prize);
+      start += prize.weight;
+      assert.deepEqual(rollSupplyWheel(() => (start - 0.001) / 100), prize);
+    }
+    assert.equal(start, 100);
+  });
+
+  test('one free spin needs no gems; paid spins require ten up front and credit the net prize', () => {
+    setState({ gems: 0 });
+    const { spinSupplyWheel } = getState();
+    assert.equal(spinSupplyWheel(() => 0.3)?.id, 'gems-8');
+    assert.include(getState(), { gems: 8, freeSpinUsed: true, paidSpinsToday: 0 });
+    const before = exportGame(getState());
+    assert.isNull(spinSupplyWheel(() => 0.45));
+    assert.equal(exportGame(getState()), before);
+    assert.equal(WHEEL_PAID_COST, 10);
+    setState({ gems: WHEEL_PAID_COST });
+    assert.equal(spinSupplyWheel(() => 0.45)?.id, 'gems-15');
+    assert.include(loadGame(), { gems: 15, freeSpinUsed: true, paidSpinsToday: 1 });
+  });
+
+  test('gold scales with the highest stage and each boost adds three minutes', () => {
+    setState({ stageIndex: 1, highestStageIndex: 8, gems: 20 });
+    const { spinSupplyWheel, gold } = getState();
+    assert.equal(spinSupplyWheel(() => 0)?.id, 'gold-bag');
+    assert.include(loadGame(), { gold: gold + 860, gems: 20, freeSpinUsed: true });
+    const start = Date.now();
+    assert.equal(spinSupplyWheel(() => 0.95)?.id, 'frenzy-boost');
+    assert.equal(getState().goldBoostUntil, start + 180_000);
+    vi.advanceTimersByTime(30_000);
+    assert.equal(spinSupplyWheel(() => 0.95)?.id, 'frenzy-boost');
+    assert.include(loadGame(), { goldBoostUntil: start + 360_000, gems: 0, paidSpinsToday: 2 });
+  });
+
+  test('both weapon boxes guarantee their minimum rarity and respect locked inventory on overflow', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    const { spinSupplyWheel, gold } = getState();
+    assert.equal(spinSupplyWheel(() => 0.8)?.id, 'weapon-rare');
+    assert.equal(getState().weaponInventory[0].rarity, 'rare');
+    assert.equal(spinSupplyWheel(() => 0.88)?.id, 'weapon-epic');
+    assert.equal(getState().weaponInventory[0].rarity, 'epic');
+    const salvage = salvageValue(getState().weaponInventory[0]);
+    const weaponInventory = Array.from({ length: WEAPON_CAPACITY }, (_, index) => ({ ...rollWeapon(), id: `locked-${index}`, locked: true }));
+    setState({ weaponInventory, gems: 10 });
+    assert.equal(spinSupplyWheel(() => 0.88)?.id, 'weapon-epic');
+    assert.deepEqual(getState().weaponInventory, weaponInventory);
+    assert.include(loadGame(), { gold: gold + salvage.gold, relicShards: salvage.shards, gems: 0, paidSpinsToday: 2 });
+  });
+
+  test('five paid spins stay spent across saves and prestige, then reset at local midnight', () => {
+    vi.setSystemTime(new Date(2026, 0, 1, 23, 59, 59));
+    setState({ stageIndex: 7, highestStageIndex: 7, gems: 60 });
+    const { spinSupplyWheel } = getState();
+    assert.equal(spinSupplyWheel(() => 0.6)?.id, 'shard-1');
+    assert.equal(WHEEL_MAX_PAID_SPINS, 5);
+    for (let paid = 1; paid <= WHEEL_MAX_PAID_SPINS; paid++) {
+      assert.equal(spinSupplyWheel(() => 0.7)?.id, 'shard-2');
+      assert.include(getState(), { gems: 60 - paid * 10, relicShards: 1 + paid * 2, paidSpinsToday: paid });
+    }
+    assert.isTrue(getState().executePrestige());
+    const spent = exportGame(getState());
+    for (const state of [getState(), loadGame(), importGame(spent)!]) {
+      assert.include(state, { wheelDate: '2026-01-01', freeSpinUsed: true, paidSpinsToday: 5, gems: 10, relicShards: 11 });
+    }
+    assert.isNull(spinSupplyWheel(() => 0.6));
+    assert.equal(exportGame(getState()), spent);
+
+    vi.advanceTimersByTime(1000);
+    for (const state of [loadGame(), importGame(spent)!]) {
+      assert.include(state, { wheelDate: '2026-01-02', freeSpinUsed: false, paidSpinsToday: 0, gems: 10, relicShards: 11 });
+    }
+    assert.equal(spinSupplyWheel(() => 0.6)?.id, 'shard-1');
+    assert.include(loadGame(), { wheelDate: '2026-01-02', freeSpinUsed: true, paidSpinsToday: 0, gems: 10, relicShards: 12 });
+    assert.equal(spinSupplyWheel(() => 0.7)?.id, 'shard-2');
+    assert.include(getState(), { paidSpinsToday: 1, gems: 0, relicShards: 14 });
+  });
+
+  test('legacy saves start with a free spin and malformed wheel imports are rejected', () => {
+    const legacy = JSON.parse(exportGame({ ...newGame(), gems: 91 }));
+    delete legacy.wheelDate;
+    delete legacy.freeSpinUsed;
+    delete legacy.paidSpinsToday;
+    const json = JSON.stringify(legacy);
+    localStorage.setItem(SAVE_KEY, json);
+    for (const state of [loadGame(), importGame(json)!]) {
+      assert.include(state, { wheelDate: localDateKey(), freeSpinUsed: false, paidSpinsToday: 0, gems: 91 });
+    }
+    for (const invalid of [{ wheelDate: '2026-02-30' }, { freeSpinUsed: 1 }, { paidSpinsToday: -1 },
+      { paidSpinsToday: 1.5 }, { paidSpinsToday: 6 }]) {
+      assert.isNull(importGame(JSON.stringify({ ...legacy, ...invalid })));
+    }
+  });
+});
+
+describe('Z35 activity rewards', () => {
+  test.each(['offline', 'trial'])('blocks spins and bulk claims during %s without consuming rewards', mode => {
+    setState({ totalKills: 100, passXp: 100 });
+    if (mode === 'trial') assert.isTrue(getState().startDpsTrial());
+    else setState({ offline: { seconds: 120, gold: 10, gems: 0, estimatedKills: 1 } });
+    const before = exportGame(getState());
+    assert.isNull(getState().spinSupplyWheel(() => 0));
+    assert.deepEqual(getState().claimAllActivityRewards(), { claimedCount: 0, gold: 0, gems: 0, shards: 0, weapons: 0 });
+    assert.equal(exportGame(getState()), before);
+  });
+
+  test('one claim includes the chest, pass tiers and mastery unlocked by other tabs', () => {
+    const progress = newGame();
+    progress.dailyBountyProgress = { kills: 120, casts: 4, upgrades: 6, drops: 1 };
+    progress.passXp = 120;
+    progress.totalKills = 120;
+    progress.bossKills = 1;
+    progress.encounteredBosses = ['ch1', 'ch2'];
+    progress.bossDefeatCounts.ch1 = 1;
+    progress.encounteredMobs = ['walker', 'runner'];
+    progress.claimedBestiaryIds = ['walker'];
+    progress.facilityLevels = { teslaGrid: 1, sentryTurret: 1, repairDrone: 1 };
+    progress.relicLevels.star = 1;
+    setState(progress);
+    const before = getState();
+    assert.isFalse(canClaimBountyChest(before));
+    assert.isFalse(getCollectionMastery(before).tiers[0].claimable);
+    assert.deepEqual(getClaimablePassTiers(before.passXp, before.claimedPassTiers).map(item => item.tier), [1]);
+
+    const preview = getActivityPlan(before, localDateKey());
+    const totals = before.claimAllActivityRewards();
+    assert.deepEqual(totals, { claimedCount: 14, gold: 900, gems: 77, shards: 2, weapons: 0 });
+    assert.equal(preview.claimedCount, totals.claimedCount);
+    assert.equal(getState().toast?.message, '⚡ 已一键领取 14 项奖励！');
+    assert.equal(getActivityPlan(getState(), localDateKey()).claimedCount, 0);
+    for (const state of [getState(), loadGame(), importGame(exportGame(getState()))!]) {
+      assert.equal(state.gold, before.gold + 900);
+      assert.equal(state.gems, before.gems + 77);
+      assert.equal(state.relicShards, before.relicShards + 2);
+      assert.equal(state.claimedSupplyDays, 1);
+      assert.equal(state.lastSupplyDate, localDateKey());
+      assert.isFalse(state.freeSpinUsed);
+      assert.equal(state.paidSpinsToday, 0);
+      assert.sameMembers(state.claimedBounties, BOUNTIES.map(item => item.id));
+      assert.isTrue(state.claimedBountyChest);
+      assert.equal(state.passXp, 300);
+      assert.sameMembers(state.claimedPassTiers, [1, 2, 3]);
+      assert.sameMembers(state.claimedAchievements, ['kills-100', 'boss-1']);
+      assert.deepEqual(state.claimedBossCodex, ['ch1']);
+      assert.sameMembers(state.claimedBestiaryIds, ['walker', 'runner']);
+      assert.deepEqual(state.claimedMasteryTiers, [20]);
+    }
+    const paid = exportGame(getState());
+    assert.deepEqual(getState().claimAllActivityRewards(), { claimedCount: 0, gold: 0, gems: 0, shards: 0, weapons: 0 });
+    assert.equal(exportGame(getState()), paid);
+  });
+
+  test('a full inventory defers the entire weapon tier but not other activity rewards', () => {
+    const weaponInventory = Array.from({ length: WEAPON_CAPACITY }, () => rollWeapon());
+    setState({ passXp: MAX_PASS_XP, claimedPassTiers: BATTLE_PASS_TIERS.slice(0, 19).map(item => item.tier), weaponInventory });
+    const { claimAllActivityRewards, gems, gold } = getState();
+    assert.deepEqual(claimAllActivityRewards(), { claimedCount: 1, gold: 200, gems: 3, shards: 0, weapons: 0 });
+    assert.deepEqual(getState().weaponInventory, weaponInventory);
+    assert.notInclude(getState().claimedPassTiers, 20);
+    assert.equal(getState().gold, gold + 200);
+    assert.equal(getState().gems, gems + 3);
+
+    setState({ weaponInventory: weaponInventory.slice(1) });
+    assert.deepEqual(claimAllActivityRewards(), { claimedCount: 1, gold: 0, gems: 30, shards: 0, weapons: 1 });
+    assert.lengthOf(getState().weaponInventory, WEAPON_CAPACITY);
+    assert.equal(getState().weaponInventory[0].rarity, 'legendary');
+    assert.equal(getState().gems, gems + 33);
+    assert.include(loadGame().claimedPassTiers, 20);
+  });
 });
 
 describe('Z34 compact damage and challenge medals', () => {
@@ -3955,6 +4134,7 @@ describe('daily bounties', () => {
     const saved: ReturnType<typeof newGame> = {
       ...newGame(), totalKills: 150, skipTitleSplash: true,
       dailyBountyProgress: { kills: 120, casts: 3, upgrades: 6, drops: 0 }, claimedBounties: ['kills'],
+      freeSpinUsed: true, paidSpinsToday: 2,
     };
     const json = exportGame(saved);
     assert.deepEqual(importGame(json), saved);
@@ -3964,12 +4144,13 @@ describe('daily bounties', () => {
     assert.deepEqual(getState().claimedBounties, ['kills']);
     assert.isTrue(canClaimBounty(getState(), 'upgrades'));
     vi.advanceTimersByTime(1000);
-    const today = { ...saved, ...freshBounties('2026-01-02'), dailyMarketDate: '2026-01-02' };
+    const today = { ...saved, ...freshBounties('2026-01-02'), ...freshSupplyWheel('2026-01-02'), dailyMarketDate: '2026-01-02' };
     assert.isFalse(canClaimBounty(getState(), 'upgrades'));
     assert.deepEqual(importGame(json), today);
     assert.deepEqual(loadGame(), { ...today, savedAt: Date.now() - 1000 });
     getState().refreshBounties();
     assert.deepInclude(getState(), freshBounties('2026-01-02'));
+    assert.include(getState(), freshSupplyWheel('2026-01-02'));
     assert.isFalse(getState().claimBounty('upgrades'));
     assert.equal(getState().totalKills, 150);
   });

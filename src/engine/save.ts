@@ -2,6 +2,7 @@ import { BOUNTIES, freshBounties } from '@/data/bounties';
 import { BATTLE_PASS_TIERS, MAX_PASS_XP, PASS_XP_PER_TIER } from '@/data/battlePass';
 import { BESTIARY, type MobId } from '@/data/bestiary';
 import { getDailyMarketOffers, type MarketOfferId } from '@/data/blackMarket';
+import { freshSupplyWheel, WHEEL_MAX_PAID_SPINS } from '@/data/supplyWheel';
 import { BGM_MODES, type BgmTrackMode } from '@/engine/bgm';
 import { getUnlockedTitles, type CommanderTitleId } from '@/data/careerProfile';
 import { MASTERY_TIERS } from '@/data/collectionMastery';
@@ -28,7 +29,7 @@ export const SAVE_KEY = 'zombie-tower-save-v1';
 export const DAMAGE_NUMBER_MODES = [['full', '全部显示'], ['crit-only', '仅暴击与特效'], ['off', '关闭']] as const;
 export type DamageNumberMode = typeof DAMAGE_NUMBER_MODES[number][0];
 
-export interface Progress extends ReturnType<typeof freshBounties>, Armory {
+export interface Progress extends ReturnType<typeof freshBounties>, ReturnType<typeof freshSupplyWheel>, Armory {
   gold: number;
   gems: number;
   prestigeMedals: number;
@@ -217,7 +218,7 @@ export function loadGame(): SaveData {
   }
 }
 
-function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), marketDate = bountyDate): SaveData {
+function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), marketDate = bountyDate, wheelDate = bountyDate): SaveData {
   const stageIndex = integer(saved.stageIndex, 0, 0, STAGE_NAMES.length - 1);
   const highestStageIndex = integer(saved.highestStageIndex, stageIndex, stageIndex, FINAL_STAGE);
   const endlessUnlocked = highestStageIndex === FINAL_STAGE && saved.endlessUnlocked === true;
@@ -251,6 +252,9 @@ function normalizeSave(saved: Partial<SaveData>, bountyDate = localDateKey(), ma
     ...normalizeBestiary(saved),
     ...normalizeRun(saved),
     ...normalizeBounties(saved, bountyDate),
+    wheelDate,
+    freeSpinUsed: saved.wheelDate === wheelDate && saved.freeSpinUsed === true,
+    paidSpinsToday: saved.wheelDate === wheelDate ? integer(saved.paidSpinsToday, 0, 0, WHEEL_MAX_PAID_SPINS) : 0,
     dailyMarketDate: marketDate,
     claimedMarketIds: saved.dailyMarketDate === marketDate && Array.isArray(saved.claimedMarketIds)
       ? getDailyMarketOffers(marketDate).map(offer => offer.id).filter(id => saved.claimedMarketIds!.includes(id)) : [],
@@ -337,6 +341,7 @@ export function exportGame(state: Progress & { trialCampaign?: { ultimateEnergy:
     gold, gems, stageIndex, highestStageIndex, wallLevel, units, skillLevels, heroBuffLevels,
     talentLevels, totalKills, bossKills, maxComboRecord, questKills, questTarget, autoCast, gameSpeed, goldBoostUntil,
     bgmTrackMode: state.bgmTrackMode, dailyMarketDate: state.dailyMarketDate, claimedMarketIds: state.claimedMarketIds,
+    wheelDate: state.wheelDate, freeSpinUsed: state.freeSpinUsed, paidSpinsToday: state.paidSpinsToday,
     claimedSupplyDays, lastSupplyDate, claimedAchievements, graphicsQuality, muted, volume, bgmEnabled, bgmVolume, savedAt,
   } satisfies SaveData);
 }
@@ -355,6 +360,7 @@ export function importGame(json: string): Progress | null {
     const saved = { graphicsQuality: 'high', muted: false, volume: 1, ...defaultMusic, ...defaultTactics, ...defaultCosmetics,
       damageNumberMode: 'full', claimedMedals: [], flawlessBossClears: 0, meteorsIntercepted: 0, bossBreaks: 0, speed3Clears: 0,
       bestTrialDamage: 0, claimedTrialMilestones: [], dailyMarketDate: daily.dailyBountyDate, claimedMarketIds: [],
+      ...freshSupplyWheel(daily.dailyBountyDate),
       passXp: 0, claimedPassTiers: [], autoSalvageBelow: 'off',
       prestigeMedals: 0, prestigeCount: 0, prestigeNeedsClear: false, heroSpecs: {}, buildLoadouts: normalizeLoadouts(),
       skipTitleSplash: false, maxComboRecord: 0, eliteKills: 0, fieldEventsTriggered: 0, claimedMasteryTiers: [], ...(legacy ? daily : {}),
@@ -362,8 +368,9 @@ export function importGame(json: string): Progress | null {
     const dailyBountyDate = supplyDate(saved.dailyBountyDate);
     if (!dailyBountyDate || Object.keys(saved.dailyBountyProgress ?? {}).length !== BOUNTIES.length) return null;
     const marketDate = supplyDate(saved.dailyMarketDate);
-    if (!marketDate) return null;
-    const { savedAt, ...progress } = normalizeSave(saved, dailyBountyDate, marketDate);
+    const wheelDate = supplyDate(saved.wheelDate);
+    if (!marketDate || !wheelDate) return null;
+    const { savedAt, ...progress } = normalizeSave(saved, dailyBountyDate, marketDate, wheelDate);
     if (!('seenStoryIds' in saved) && !('claimedStoryRewards' in saved)) {
       saved.seenStoryIds = progress.seenStoryIds;
       saved.claimedStoryRewards = progress.claimedStoryRewards;
@@ -389,6 +396,7 @@ export function importGame(json: string): Progress | null {
         if (Object.entries(value).some(([id, level]) => saved[key]?.[id] !== level)) return null;
       } else if (saved[key] !== value) return null;
     }
+    if (wheelDate !== daily.dailyBountyDate) Object.assign(progress, freshSupplyWheel(daily.dailyBountyDate));
     if (marketDate !== daily.dailyBountyDate) {
       progress.dailyMarketDate = daily.dailyBountyDate;
       progress.claimedMarketIds = [];
