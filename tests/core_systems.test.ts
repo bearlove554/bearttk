@@ -10,7 +10,7 @@ import { getCosmeticCollectionProgress, getNextCosmeticUnlockHint } from '../src
 import { getLowestCompletionItem, getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips, getBuildReadinessSummary } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
-import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
+import { getBreachHealthStatus, getLastStandThresholdInfo, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
 import { getHotkeysByCategory, KEYBOARD_SHORTCUTS } from '../src/data/hotkeys';
 import { getNextStageWeather, getStageWeather, getWeatherTacticalTip, WEATHER_DEFS } from '../src/data/weather';
@@ -9149,5 +9149,24 @@ describe('Z244 battle report v8.0 header & highlight badge', () => {
     const report = formatBattleReport({ ...newGame(), bestEndlessWave: 36, highestStageIndex: 15 });
     assert.include(report, 'v8.0');
     assert.include(report, '无尽第36波主宰');
+  });
+});
+
+describe('Z245 last-stand threshold HP info', () => {
+  test('computes exact threshold HP, buffer above threshold and active tooltip cleanly', () => {
+    const safe = getLastStandThresholdInfo(16, 20, false);
+    assert.equal(safe.thresholdHp, 6);
+    assert.isFalse(safe.active);
+    assert.equal(safe.hpAboveThreshold, 10);
+    assert.include(safe.tooltip, '缓冲 10 点');
+
+    const active = getLastStandThresholdInfo(5, 20, false);
+    assert.isTrue(active.active);
+    assert.equal(active.hpAboveThreshold, 0);
+    assert.include(active.tooltip, '破釜沉舟生效中');
+
+    const trial = getLastStandThresholdInfo(2, 20, true);
+    assert.isFalse(trial.active);
+    assert.include(trial.tooltip, '试炼模式');
   });
 });

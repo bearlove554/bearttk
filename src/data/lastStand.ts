@@ -27,3 +27,28 @@ export function getBreachHealthStatus(breachHp: number, breachMaxHp: number): Br
   if (ratio <= 0.6) return { percent, level: 'warning', label: '受损' };
   return { percent, level: 'healthy', label: '稳固' };
 }
+
+export interface LastStandThresholdInfo {
+  thresholdHp: number;
+  active: boolean;
+  hpAboveThreshold: number;
+  tooltip: string;
+}
+
+export function getLastStandThresholdInfo(
+  breachHp: number,
+  breachMaxHp: number,
+  trialActive = false,
+): LastStandThresholdInfo {
+  const safeMax = Math.max(1, Math.floor(breachMaxHp) || 1);
+  const safeHp = Math.max(0, Math.floor(breachHp) || 0);
+  const thresholdHp = Math.floor(safeMax * LAST_STAND_THRESHOLD);
+  const active = isLastStandActive(safeHp, safeMax, trialActive);
+  const hpAboveThreshold = Math.max(0, safeHp - thresholdHp);
+  const tooltip = trialActive
+    ? '火力试炼模式：防线无损耗'
+    : active
+      ? `🔥 破釜沉舟生效中（≤ ${thresholdHp} HP）：全队伤害 +25% · 射速 +15% · 击退 +20%`
+      : `🧱 防线耐久 ${safeHp}/${safeMax} · 降至 ≤ ${thresholdHp} HP（缓冲 ${hpAboveThreshold} 点）自动触发破釜沉舟爆发`;
+  return { thresholdHp, active, hpAboveThreshold, tooltip };
+}

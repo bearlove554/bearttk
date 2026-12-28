@@ -10,7 +10,7 @@ import { getNextSkillRune, getSkillRunesOverview, SKILL_RUNES } from '@/data/ski
 import { recommendTargetPriority, TARGET_PRIORITIES } from '@/data/targeting';
 import { describeNextAutoUpgradeGoal } from '@/data/autoUpgrade';
 import { getFormationDef, recommendFormation } from '@/data/formations';
-import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
+import { getBreachHealthStatus, getLastStandThresholdInfo, isLastStandActive } from '@/data/lastStand';
 import { bossMomentumBonusPct, getBossMomentumProgress } from '@/data/bossMomentum';
 import { getHotkeysByCategory, HOTKEY_CATEGORY_LABELS, type HotkeyCategory } from '@/data/hotkeys';
 import { getNextStageWeather, getStageWeather, getWeatherTacticalTip } from '@/data/weather';
@@ -2697,7 +2697,8 @@ export default function App(): ReactElement {
             className="absolute inset-y-0 left-0 bg-gradient-to-r from-red-700 via-rose-500 to-red-500 transition-all duration-300"
             style={{ width: `${(aegisLeft > 0 ? aegisLeft / WALL_AEGIS_MS : state.breachHp / state.breachMaxHp) * 100}%` }}
           />
-          <span className="relative z-10 font-pixel text-xs text-white drop-shadow">
+          <span className="relative z-10 font-pixel text-xs text-white drop-shadow"
+            title={getLastStandThresholdInfo(state.breachHp, state.breachMaxHp, inTrial).tooltip}>
             {(() => {
               const hs = getBreachHealthStatus(state.breachHp, state.breachMaxHp);
               return <>🧱 {state.breachHp} / {state.breachMaxHp} <small className="opacity-85">({hs.percent}% · {hs.label})</small></>;
