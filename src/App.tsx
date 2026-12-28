@@ -60,7 +60,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -805,9 +805,17 @@ function WeaponArmory({ state, hero, selectHero }: {
         onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && weaponRollQuality(item).percent >= 85)}
         onClick={() => state.lockGodRollWeapons(85)}>🌟 锁极品</button>
-      <button className="weapon-auto" disabled={!weaponInventory.length}
-        title="自动锁定史诗/传奇及完美度≥85%的武器，并一键分解其余闲置低分武器"
-        onClick={state.cleanBagSafely}>🧹 智能清包</button>
+      {(() => {
+        const clean = previewCleanBagSafely(weaponInventory);
+        const activeCount = clean.toLock + clean.toSalvage;
+        return <button className="weapon-auto" disabled={activeCount === 0}
+          title={activeCount > 0
+            ? `预计自动锁定 ${clean.toLock} 件高品/极品，分解 ${clean.toSalvage} 件闲置武器（返还 🪙${formatNum(clean.gold)}${clean.shards ? ` ◆${clean.shards}` : ''}）`
+            : '背包武器已全部整理完毕'}
+          onClick={state.cleanBagSafely}>
+          🧹 智能清包{activeCount > 0 ? ` (锁${clean.toLock}/清${clean.toSalvage})` : ''}
+        </button>;
+      })()}
       {(() => {
         const salvage = previewUnusedSalvage(weaponInventory);
         return <button className="weapon-salvage" disabled={salvage.count === 0}

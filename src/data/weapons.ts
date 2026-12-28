@@ -425,6 +425,33 @@ export function previewAscendAllEquipped(
   return { count, goldCost, shardCost };
 }
 
+export interface CleanBagPreview {
+  toLock: number;
+  toSalvage: number;
+  gold: number;
+  shards: number;
+}
+
+export function previewCleanBagSafely(weapons: readonly Weapon[], minGodRollPercent = 85): CleanBagPreview {
+  let toLock = 0;
+  let toSalvage = 0;
+  let gold = 0;
+  let shards = 0;
+  for (const w of weapons) {
+    if (w.locked) continue;
+    const isProtected = w.rarity === 'epic' || w.rarity === 'legendary' || weaponRollQuality(w).percent >= minGodRollPercent;
+    if (isProtected) {
+      toLock++;
+    } else {
+      toSalvage++;
+      const val = salvageValue(w);
+      gold += val.gold;
+      shards += val.shards;
+    }
+  }
+  return { toLock, toSalvage, gold, shards };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -8287,5 +8287,38 @@ describe('Z189 previewAscendAllEquipped multi-tier forecast', () => {
     assert.equal(actual, preview.count);
     assert.equal(startGold - getState().gold, preview.goldCost);
     assert.equal(startShards - getState().relicShards, preview.shardCost);
+  });
+});
+
+describe('Z190 milestone: previewCleanBagSafely and Z181-Z190 integrated check', () => {
+  test('accurately predicts locked/salvaged counts and integrates Z181-Z189 helpers cleanly', () => {
+    const epicW = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }), id: 'cb1', rarity: 'epic' as const, locked: false };
+    const lowCommon = {
+      ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'common' }),
+      id: 'cb2',
+      rarity: 'common' as const,
+      locked: false,
+      affixes: [{ type: 'atkPct' as const, value: 1 }],
+    };
+    const alreadyLocked = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), id: 'cb3', rarity: 'rare' as const, locked: true };
+
+    const preview = previewCleanBagSafely([epicW, lowCommon, alreadyLocked]);
+    assert.equal(preview.toLock, 1);
+    assert.equal(preview.toSalvage, 1);
+    assert.isAbove(preview.gold, 0);
+
+    setState({ weaponInventory: [epicW, lowCommon, alreadyLocked], gold: 0, relicShards: 0 });
+    const res = getState().cleanBagSafely();
+    assert.equal(res.locked, preview.toLock);
+    assert.isTrue(res.salvaged);
+    assert.equal(getState().gold, preview.gold);
+    assert.equal(getState().relicShards, preview.shards);
+
+    // Cross-check Z181-Z189 helpers
+    assert.equal(getGemCraftAffordability(10).batch5Count, 1);
+    assert.equal(getTrialMilestonesSummary([]).totalCount, TRIAL_MILESTONES.length);
+    assert.equal(getPowerTierGap(0).current.grade, 'D');
+    assert.equal(getNextAccountGradeGoal(0).current.grade, 'C');
+    assert.equal(getWeaponFilterCounts([epicW, lowCommon]).all, 2);
   });
 });
