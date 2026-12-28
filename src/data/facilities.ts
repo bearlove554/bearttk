@@ -100,3 +100,29 @@ export function previewUpgradeAllFacilities(levels: FacilityLevels, gold: number
   }
   return { upgrades, goldCost };
 }
+
+export function getFacilityUpgradeDelta(id: FacilityId, level: number): string | null {
+  const safeLv = Math.max(0, Math.floor(level) || 0);
+  if (safeLv >= MAX_FACILITY_LEVEL) return null;
+  if (safeLv === 0) return '解锁立即投入自动防御';
+  const cur = getFacilityStats(id, safeLv);
+  const next = getFacilityStats(id, safeLv + 1);
+  if (id === 'teslaGrid') {
+    const curT = cur as ReturnType<typeof getFacilityStats<'teslaGrid'>>;
+    const nextT = next as ReturnType<typeof getFacilityStats<'teslaGrid'>>;
+    const parts = [`伤害 +${nextT.damage - curT.damage}`, `间隔 -${(curT.interval - nextT.interval).toFixed(2)}s`];
+    if (nextT.targets > curT.targets) parts.push(`目标 +${nextT.targets - curT.targets}`);
+    return parts.join(' · ');
+  }
+  if (id === 'sentryTurret') {
+    const curS = cur as ReturnType<typeof getFacilityStats<'sentryTurret'>>;
+    const nextS = next as ReturnType<typeof getFacilityStats<'sentryTurret'>>;
+    return `伤害 +${nextS.damage - curS.damage} · 射速 +${(nextS.shotsPerSecond - curS.shotsPerSecond).toFixed(2)}/s`;
+  }
+  const curD = cur as ReturnType<typeof getFacilityStats<'repairDrone'>>;
+  const nextD = next as ReturnType<typeof getFacilityStats<'repairDrone'>>;
+  const parts: string[] = [];
+  if (curD.interval > nextD.interval) parts.push(`间隔 -${(curD.interval - nextD.interval).toFixed(1)}s`);
+  if (nextD.repairHp > curD.repairHp) parts.push(`🔥单次修墙 ${curD.repairHp}→${nextD.repairHp} HP`);
+  return parts.join(' · ') || '稳步强化维修效率';
+}

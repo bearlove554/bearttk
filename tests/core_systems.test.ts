@@ -40,7 +40,7 @@ import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats,
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
-import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, previewUpgradeAllFacilities } from '../src/data/facilities';
+import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, getFieldEventDescription, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
@@ -8650,5 +8650,15 @@ describe('Z210 milestone: best-value unit upgrade recommender and Z201-Z210 inte
     assert.equal(getTutorialProgress({ tutorialDone: true, units }).completedSteps, 3);
     assert.isTrue(isNewEndlessHallRecord([{ wave: 5, date: '2026-12-28', mvpHeroId: 'laosi', mutatorName: '测试', kills: 50 }], 6, 10));
     assert.include(getFieldEventDescription('allied-airstrike'), '轰炸');
+  });
+});
+
+describe('Z211 facility next-level upgrade delta preview', () => {
+  test('surfaces exact stat gains including tesla target breakpoint and drone Lv.6 repair jump', () => {
+    assert.isNull(getFacilityUpgradeDelta('teslaGrid', MAX_FACILITY_LEVEL));
+    assert.include(getFacilityUpgradeDelta('teslaGrid', 0) ?? '', '解锁');
+    assert.include(getFacilityUpgradeDelta('teslaGrid', 2) ?? '', '目标 +1');
+    assert.include(getFacilityUpgradeDelta('sentryTurret', 1) ?? '', '射速 +0.35/s');
+    assert.include(getFacilityUpgradeDelta('repairDrone', 5) ?? '', '1→2 HP');
   });
 });

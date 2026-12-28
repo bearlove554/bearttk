@@ -92,7 +92,7 @@ import { getTutorialProgress, getTutorialStep } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
-import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, previewUpgradeAllFacilities, type FacilityId } from '@/data/facilities';
+import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBountyStatus } from '@/data/bossBounty';
 import { getDailyChecklistProgress } from '@/data/dailyChecklist';
@@ -1495,11 +1495,13 @@ function FacilityPanel({ state }: { state: TowerGameState }) {
       const cost = facilityUpgradeCost(def, level);
       const action = level ? '升级' : '解锁';
       const effect = facilityEffect(def.id, Math.max(1, level));
-      return <article key={def.id} data-active={level > 0} title={`${def.name} · ${effect.detail}`}>
+      const nextDelta = getFacilityUpgradeDelta(def.id, level);
+      return <article key={def.id} data-active={level > 0} title={`${def.name} · ${effect.detail}${nextDelta ? ` · 下一级：${nextDelta}` : ''}`}>
         <h3>{def.icon} {def.shortName}</h3>
         <small>{level ? `Lv.${level}/${def.maxLevel}` : '未装配'}</small>
         <div aria-label={effect.detail}>{effect.brief}</div>
         <UpgradeButton disabled={maxed || state.gold < cost}
+          title={nextDelta ? `升级效果：${nextDelta}` : '已达最高改装等级'}
           aria-label={maxed ? `${def.shortName}已满级` : `${action}${def.shortName}，${cost} 金币`}
           onClick={() => { if (state.upgradeFacility(def.id)) playSfx('wall'); }}>
           {maxed ? '已满级' : `${action} 🪙${formatNum(cost)}`}
