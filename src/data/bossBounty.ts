@@ -102,3 +102,12 @@ export function getDailyBossBountyStatus(
   if (stagesUntilUnlock > 0) return { status: 'locked', target, kills, stagesUntilUnlock };
   return { status: 'hunt', target, kills, stagesUntilUnlock: 0 };
 }
+
+export function formatBossBountySummary(bountyStatus: DailyBossBountyStatus): string {
+  const { status, target, stagesUntilUnlock } = bountyStatus;
+  const reward = `${target.rewardGems}💎 + ${target.rewardShards}◆ + T${target.rewardGemTier}宝石`;
+  if (status === 'claimed') return `今日通缉「${target.bossName}」已完成领奖 ✓`;
+  if (status === 'ready') return `🎁 已斩杀「${target.bossName}」，可立即领取 ${reward}！`;
+  if (status === 'locked') return `🔒 还差 ${stagesUntilUnlock} 关解锁 ${target.stageLabel}（奖 ${reward}）`;
+  return `⚔️ 前往 ${target.stageLabel} 斩杀「${target.bossName}」赢取 ${reward}`;
+}

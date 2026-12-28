@@ -27,7 +27,7 @@ import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, estimateUltimateChargeSteps, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getBountyChestCountdown, getDailyBountySummary } from '../src/data/bounties';
-import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
+import { BOSS_BOUNTY_REWARD, canClaimBossBounty, formatBossBountySummary, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist, getDailyChecklistProgress } from '../src/data/dailyChecklist';
 import { COMMANDER_TITLES, formatBattleReport, getCareerHighlightBadge, getCommanderRank, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
@@ -9050,5 +9050,16 @@ describe('Z237 perfect defense streak badge formatter', () => {
     assert.include(formatPerfectStreakBadge(0), '满血通关');
     assert.equal(formatPerfectStreakBadge(2), '2 场 (+20%金 · 差1场掉宝石)');
     assert.equal(formatPerfectStreakBadge(6), '6 场 (满档+50%金 · 差3场掉宝石)');
+  });
+});
+
+describe('Z238 boss bounty summary formatter', () => {
+  test('formats claimed, ready, locked and hunt states with clear reward details', () => {
+    const today = '2026-12-28';
+    const target = getDailyBossBounty(today);
+    assert.include(formatBossBountySummary({ status: 'claimed', target, kills: 1, stagesUntilUnlock: 0 }), '已完成领奖');
+    assert.include(formatBossBountySummary({ status: 'ready', target, kills: 1, stagesUntilUnlock: 0 }), '立即领取');
+    assert.include(formatBossBountySummary({ status: 'locked', target, kills: 0, stagesUntilUnlock: 3 }), '还差 3 关');
+    assert.include(formatBossBountySummary({ status: 'hunt', target, kills: 0, stagesUntilUnlock: 0 }), target.stageLabel);
   });
 });

@@ -94,7 +94,7 @@ import { activeSynergies, formatSynergyTooltip, SYNERGIES } from '@/data/synergi
 import { estimateUltimateChargeSteps, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getBountyChestCountdown, getDailyBountySummary } from '@/data/bounties';
-import { canClaimBossBounty, getDailyBossBountyStatus } from '@/data/bossBounty';
+import { canClaimBossBounty, formatBossBountySummary, getDailyBossBountyStatus } from '@/data/bossBounty';
 import { getDailyChecklistProgress } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
@@ -1753,9 +1753,10 @@ function DailyBounties({ state }: { state: TowerGameState }) {
     </div>
     {(() => {
       const today = localDateKey();
-      const { status, target, kills, stagesUntilUnlock } = getDailyBossBountyStatus(state, today);
+      const bountyStatus = getDailyBossBountyStatus(state, today);
+      const { status, target, kills, stagesUntilUnlock } = bountyStatus;
       const ready = status === 'ready';
-      return <div className="achievement" data-ready={ready}>
+      return <div className="achievement" data-ready={ready} title={formatBossBountySummary(bountyStatus)}>
         <span className="grid size-8 place-items-center rounded-lg bg-rose-950/80 text-base">🎯</span>
         <div className="min-w-0 flex-1">
           <div className="flex justify-between font-bold text-rose-200">{target.codename}
