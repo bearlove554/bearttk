@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUnlockAllUnits, previewUpgradeAllSkills, previewUpgradeAllTalents, previewUpgradeAllUnits, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getBestValueUnitUpgrade, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUnlockAllUnits, previewUpgradeAllSkills, previewUpgradeAllTalents, previewUpgradeAllUnits, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -8622,5 +8622,33 @@ describe('Z209 field event descriptions', () => {
     assert.equal(descs.length, FIELD_EVENTS.length);
     assert.equal(new Set(descs).size, FIELD_EVENTS.length);
     assert.include(getFieldEventDescription('ammo-overclock'), '射速 +35%');
+  });
+});
+
+describe('Z210 milestone: best-value unit upgrade recommender and Z201-Z210 integrated check', () => {
+  test('picks highest DPS-per-gold unlocked hero upgrade and integrates Z201-Z209 helpers cleanly', () => {
+    const units = {
+      rifleman: unitAtLevel('rifleman', 30),
+      shotgunner: unitAtLevel('shotgunner', 1),
+      frostmage: unitAtLevel('frostmage', 0),
+      rocket: unitAtLevel('rocket', 0),
+      sniper: unitAtLevel('sniper', 0),
+    };
+    const best = getBestValueUnitUpgrade(units);
+    assert.isNotNull(best);
+    assert.equal(best!.unitId, 'shotgunner');
+    assert.isAbove(best!.dpsGain, 0);
+    assert.isAbove(best!.dpsPerGold, 0);
+
+    // Cross-check Z201-Z209 helpers
+    assert.isNotNull(getBossPhaseCounterCue(0, 'charging', 0));
+    assert.include(getSpecRoleTag('pierce'), '穿透');
+    assert.equal(getEndlessThreatTier(25).tier, 4);
+    assert.equal(getTopStackedChip(['magazine', 'magazine'])?.count, 2);
+    assert.include(getDefeatHighlight({ runKills: 120, runBossKills: 0, endlessWave: 0, mvp: null }), '120');
+    assert.isAbove(pickHeroBanter('laosi', () => 0, 'lastStand').length, 4);
+    assert.equal(getTutorialProgress({ tutorialDone: true, units }).completedSteps, 3);
+    assert.isTrue(isNewEndlessHallRecord([{ wave: 5, date: '2026-12-28', mvpHeroId: 'laosi', mutatorName: '测试', kills: 50 }], 6, 10));
+    assert.include(getFieldEventDescription('allied-airstrike'), '轰炸');
   });
 });

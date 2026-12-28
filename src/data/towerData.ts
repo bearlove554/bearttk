@@ -404,6 +404,35 @@ export function previewUnlockAllUnits(
   return { count, goldCost, names };
 }
 
+export interface BestValueUnitUpgrade {
+  unitId: UnitId;
+  dpsGain: number;
+  cost: number;
+  dpsPerGold: number;
+}
+
+export function getBestValueUnitUpgrade(
+  units: Record<UnitId, { unlocked: boolean; level: number; stars: number; count: number }>,
+): BestValueUnitUpgrade | null {
+  let best: BestValueUnitUpgrade | null = null;
+  for (const def of UNIT_DEFS) {
+    const u = units[def.id];
+    if (!u?.unlocked) continue;
+    const cost = unitUpgradeCost(def, u.level);
+    if (cost <= 0) continue;
+    const curDps = unitDamage(def, Math.max(1, u.level), u.stars) * def.fireRate * def.pellets * Math.max(1, u.count);
+    const nextLevel = u.level + 1;
+    const nextUnit = unitAtLevel(def.id, nextLevel);
+    const nextDps = unitDamage(def, nextLevel, nextUnit.stars) * def.fireRate * def.pellets * Math.max(1, nextUnit.count);
+    const dpsGain = Math.max(0, nextDps - curDps);
+    const dpsPerGold = dpsGain / cost;
+    if (!best || dpsPerGold > best.dpsPerGold) {
+      best = { unitId: def.id, dpsGain, cost, dpsPerGold };
+    }
+  }
+  return best;
+}
+
 export function getSkillSummary(levels: Record<SkillId, number>): TreeProgressSummary {
   let totalLevels = 0;
   let maxedCount = 0;

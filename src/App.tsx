@@ -34,6 +34,7 @@ import {
   GAME_SPEED_LABELS,
   countReadySkills,
   getActiveBuffsSummary,
+  getBestValueUnitUpgrade,
   getGoldBoostRemaining,
   getNextComboTier,
   getQuestProgress,
@@ -2880,7 +2881,9 @@ export default function App(): ReactElement {
             <FacilityPanel state={state} />
 
             {/* 5 Squad Cards */}
-            {UNIT_DEFS.map((def) => {
+            {(() => {
+              const bestValue = getBestValueUnitUpgrade(state.units);
+              return UNIT_DEFS.map((def) => {
               const u = state.units[def.id];
               const quote = computeBulkUnitUpgrade(def, u.level, state.gold, state.buyMode);
               const cost = quote.levels ? quote.cost : unitUpgradeCost(def, u.level);
@@ -2889,6 +2892,7 @@ export default function App(): ReactElement {
               const activeSpec = specs.find(spec => spec.id === state.heroSpecs[def.id]);
               const weapon = state.equippedWeapons[def.heroId];
               const canAfford = u.unlocked ? quote.canAfford : state.gold >= def.unlockCost;
+              const isBestValue = bestValue?.unitId === def.id;
               return (
                 <div key={def.id} className="meta-card flex-wrap" data-guided={def.id === guidedUnit}>
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -2915,6 +2919,12 @@ export default function App(): ReactElement {
                           {def.name}
                         </span>
                         {u.unlocked && <span className="text-[10px] font-bold text-zinc-300">{u.count}人</span>}
+                        {isBestValue && (
+                          <span className="rounded bg-teal-400/20 px-1 py-0.5 text-[9px] font-black text-teal-200 ring-1 ring-teal-300/40"
+                            title={`当前单金秒伤提升最高（+${formatNum(bestValue.dpsGain)} DPS / 🪙${formatNum(bestValue.cost)}）`}>
+                            💎超值
+                          </span>
+                        )}
                       </div>
                       <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-zinc-400">
                         <span className="text-amber-300">{'★'.repeat(u.stars)}</span>
@@ -2967,7 +2977,8 @@ export default function App(): ReactElement {
                   ))}
                 </div>
               );
-            })}
+            });
+            })()}
             </>}
           </div>
           </div>
