@@ -99,7 +99,7 @@ import { getDailyChecklistProgress } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
-import { getCosmeticCollectionProgress } from '@/data/cosmetics';
+import { getCosmeticCollectionProgress, getNextCosmeticUnlockHint } from '@/data/cosmetics';
 import { isWallSkinUnlocked, WALL_SKINS } from '@/data/wallSkins';
 import { getCollectionMastery, getNextMasteryGoal } from '@/data/collectionMastery';
 import CareerProfile from '@/components/CareerProfile';
@@ -1247,12 +1247,17 @@ function ThemeSelector({ state }: { state: TowerGameState }) {
 }
 
 function WallSkinSelector({ state }: { state: TowerGameState }) {
-  const { skinsUnlocked, skinsTotal } = getCosmeticCollectionProgress(state);
+  const { skinsUnlocked, skinsTotal, totalUnlocked, totalCosmetics, percent } = getCosmeticCollectionProgress(state);
+  const nextCosmetic = getNextCosmeticUnlockHint(state);
   return <fieldset className="mb-3 min-w-0">
     <legend className="mb-2 flex w-full items-center justify-between gap-2 font-black hud-accent">
       <span>🏗️ 集装箱高楼涂装 <small className="font-mono text-[11px] text-slate-300">({skinsUnlocked}/{skinsTotal})</small></span>
       {skinsUnlocked > 1 && <button type="button" className="defense-pill" onClick={state.cycleWallSkin}>🔄 轮换 (V)</button>}
     </legend>
+    <p className="mb-2 text-[11px] text-slate-300">
+      外观总收集 <b className="text-amber-200">{totalUnlocked}/{totalCosmetics} ({percent}%)</b>
+      {nextCosmetic ? ` · 下一解锁：${nextCosmetic.icon}${nextCosmetic.name}（${nextCosmetic.hint}）` : ' · 👑 全外观已集齐！'}
+    </p>
     <div className="grid grid-cols-2 gap-1.5">
       {WALL_SKINS.map(skin => {
         const unlocked = isWallSkinUnlocked(skin, state);

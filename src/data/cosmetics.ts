@@ -28,3 +28,22 @@ export function getCosmeticCollectionProgress(state: CosmeticState): CosmeticCol
     percent: totalCosmetics > 0 ? Math.round((totalUnlocked / totalCosmetics) * 100) : 0,
   };
 }
+
+export interface NextCosmeticHint {
+  kind: 'theme' | 'wallSkin';
+  icon: string;
+  name: string;
+  hint: string;
+}
+
+export function getNextCosmeticUnlockHint(state: CosmeticState): NextCosmeticHint | null {
+  const lockedTheme = THEMES.find(theme => !isThemeUnlocked(theme, state));
+  if (lockedTheme) {
+    return { kind: 'theme', icon: lockedTheme.icon, name: lockedTheme.name, hint: lockedTheme.hint };
+  }
+  const lockedSkin = WALL_SKINS.find(skin => !isWallSkinUnlocked(skin, state));
+  if (lockedSkin) {
+    return { kind: 'wallSkin', icon: lockedSkin.icon, name: lockedSkin.name, hint: lockedSkin.hint };
+  }
+  return null;
+}

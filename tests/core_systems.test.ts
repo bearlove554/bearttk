@@ -6,7 +6,7 @@ import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPass
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } from '../src/data/accountScore';
 import { getCodexOverview } from '../src/data/codexOverview';
-import { getCosmeticCollectionProgress } from '../src/data/cosmetics';
+import { getCosmeticCollectionProgress, getNextCosmeticUnlockHint } from '../src/data/cosmetics';
 import { getLowestCompletionItem, getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips, getBuildReadinessSummary } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
@@ -8758,5 +8758,26 @@ describe('Z218 ultimate charge steps estimator', () => {
     assert.deepEqual(estimateUltimateChargeSteps(100), { normalKills: 0, eliteKills: 0, skillCasts: 0 });
     assert.deepEqual(estimateUltimateChargeSteps(80), { normalKills: 10, eliteKills: 3, skillCasts: 2 });
     assert.deepEqual(estimateUltimateChargeSteps(0), { normalKills: 50, eliteKills: 13, skillCasts: 10 });
+  });
+});
+
+describe('Z219 next cosmetic unlock hint', () => {
+  test('points to the next locked theme or wall skin and returns null once all cosmetics are unlocked', () => {
+    const first = getNextCosmeticUnlockHint(newGame());
+    assert.isNotNull(first);
+    assert.equal(first!.kind, 'theme');
+    assert.equal(first!.name, '血月末日');
+
+    const allDone = getNextCosmeticUnlockHint({
+      ...newGame(),
+      highestStageIndex: 15,
+      totalKills: 500,
+      bestTrialDamage: 60_000,
+      wallLevel: 10,
+      bossKills: 10,
+      prestigeCount: 2,
+      bestEndlessWave: 10,
+    });
+    assert.isNull(allDone);
   });
 });
