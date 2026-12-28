@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { evaluateBuildTips, getBuildReadinessSummary, type AdvisorActionId } from '@/data/buildAdvisor';
-import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '@/data/buildBreakdown';
+import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot, getAttackFactorDiagnosis } from '@/data/buildBreakdown';
 import { getPowerTierGap } from '@/data/powerTier';
 import { getNextStreakTier } from '@/data/dailyStreak';
 import { localDateKey } from '@/data/eventsAndAchievements';
@@ -151,6 +151,7 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
     <dl className="build-factors">
       {factors.map(([label, value]) => <div key={label} data-active={value !== 1}><dt>{label}</dt><dd>{mult(value)}</dd></div>)}
     </dl>
+    <p className="mt-1 mb-2 text-[11px] font-bold text-cyan-200/90">{getAttackFactorDiagnosis(sources).hint}</p>
     {heroShares.length > 0 && <div className="my-2.5 rounded-xl border border-white/10 bg-slate-950/65 p-2.5 text-xs">
       <div className="mb-1.5 font-black text-cyan-200">📊 五雄理论秒伤贡献占比</div>
       <div className="space-y-1.5">

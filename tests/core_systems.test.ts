@@ -3,7 +3,7 @@ import { describeNextAutoUpgradeGoal, pickNextAutoUpgrade } from '../src/data/au
 import { recommendTargetPriority, selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows, POSTER_BRAND_HEADER } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
-import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
+import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot, getAttackFactorDiagnosis } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } from '../src/data/accountScore';
 import { getCodexNextActionHint, getCodexOverview } from '../src/data/codexOverview';
 import { getCosmeticCollectionProgress, getNextCosmeticUnlockHint } from '../src/data/cosmetics';
@@ -9118,5 +9118,28 @@ describe('Z242 battle poster v8.0 branding & 10-row layout integrity', () => {
   test('uses v8.0 header constant and preserves exact 10 paired poster rows', () => {
     assert.include(POSTER_BRAND_HEADER, 'v8.0');
     assert.lengthOf(buildPosterRows(newGame()), 10);
+  });
+});
+
+describe('Z243 attack factor bottleneck diagnosis', () => {
+  test('identifies untapped x1.00 core attack multiplier and celebrates full 6/6 activation', () => {
+    const baseSources = computeBuildBreakdown(newGame()).attackSources;
+    const diag = getAttackFactorDiagnosis(baseSources);
+    assert.equal(diag.activeCount, 0);
+    assert.equal(diag.bottleneck, '小队羁绊');
+    assert.include(diag.hint, '小队羁绊');
+
+    const full = getAttackFactorDiagnosis({
+      ...baseSources,
+      synergies: 1.18,
+      relics: 1.2,
+      achievements: 1.1,
+      chips: 1.15,
+      mastery: 1.05,
+      prestige: 1.08,
+    });
+    assert.equal(full.activeCount, 6);
+    assert.isNull(full.bottleneck);
+    assert.include(full.hint, '全面点亮');
   });
 });

@@ -139,3 +139,39 @@ export function computeHeroDpsShare(state: BuildState, now = Date.now()): HeroDp
     .map(entry => ({ ...entry, share: total > 0 ? entry.dps / total : 0 }))
     .sort((a, b) => b.dps - a.dps);
 }
+
+export interface AttackFactorDiagnosis {
+  activeCount: number;
+  totalCore: number;
+  bottleneck: string | null;
+  hint: string;
+}
+
+export function getAttackFactorDiagnosis(
+  sources: ReturnType<typeof computeBuildBreakdown>['attackSources'],
+): AttackFactorDiagnosis {
+  const core: [string, number][] = [
+    ['小队羁绊', sources.synergies],
+    ['传奇遗物', sources.relics],
+    ['永久成就', sources.achievements],
+    ['战术芯片', sources.chips],
+    ['收藏精通', sources.mastery],
+    ['军功勋章', sources.prestige],
+  ];
+  const activeCount = core.filter(([, v]) => v > 1).length;
+  const untapped = core.find(([, v]) => v <= 1);
+  if (!untapped) {
+    return {
+      activeCount,
+      totalCore: core.length,
+      bottleneck: null,
+      hint: `👑 六大核心常驻攻击乘区已全面点亮 (${activeCount}/${core.length})！`,
+    };
+  }
+  return {
+    activeCount,
+    totalCore: core.length,
+    bottleneck: untapped[0],
+    hint: `🔍 乘区突破口：「${untapped[0]}」当前 ×1.00，优先点亮可享独立乘算暴涨！`,
+  };
+}
