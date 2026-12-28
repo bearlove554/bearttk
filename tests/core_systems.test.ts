@@ -11,7 +11,7 @@ import { getLowestCompletionItem, getOverallCompletion } from '../src/data/compl
 import { evaluateBuildTips, getBuildReadinessSummary } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, getLastStandThresholdInfo, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
-import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
+import { bossMomentumBonusPct, bossMomentumMultiplier, formatBossMomentumTooltip, getBossMomentumProgress } from '../src/data/bossMomentum';
 import { getHotkeysByCategory, KEYBOARD_SHORTCUTS } from '../src/data/hotkeys';
 import { getNextStageWeather, getStageWeather, getWeatherTacticalTip, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
@@ -9215,5 +9215,13 @@ describe('Z248 relic armory shards-to-max calculator', () => {
     assert.equal(getRelicShardsToMax({ abacus: 0, bowl: 0, tome: 0, bond: 0, horn: 0, star: 0 }), 30);
     assert.equal(getRelicShardsToMax({ abacus: 5, bowl: 4, tome: 5, bond: 3, horn: 5, star: 5 }), 3);
     assert.equal(getRelicShardsToMax({ abacus: 5, bowl: 5, tome: 5, bond: 5, horn: 5, star: 5 }), 0);
+  });
+});
+
+describe('Z249 boss momentum tooltip formatter', () => {
+  test('formats zero, stacking, and maxed momentum states clearly', () => {
+    assert.include(formatBossMomentumTooltip(0), '上限 +20%');
+    assert.include(formatBossMomentumTooltip(2), '再斩 3 只满层');
+    assert.include(formatBossMomentumTooltip(6), '已满层（5/5）');
   });
 });
