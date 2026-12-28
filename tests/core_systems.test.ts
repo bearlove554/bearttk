@@ -12,7 +12,7 @@ import { evaluateBuildTips, getBuildReadinessSummary } from '../src/data/buildAd
 import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
-import { getNextStageWeather, getStageWeather, WEATHER_DEFS } from '../src/data/weather';
+import { getNextStageWeather, getStageWeather, getWeatherTacticalTip, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId, recommendFormation } from '../src/data/formations';
@@ -8876,5 +8876,14 @@ describe('Z225 black market offer value tags', () => {
     assert.equal(tags.length, offers.length);
     assert.equal(new Set(tags).size, offers.length);
     assert.equal(getMarketOfferTag('exchange'), '必买换钻');
+  });
+});
+
+describe('Z226 battlefield weather tactical tips', () => {
+  test('provides distinct Chinese tactical tips for all 4 weather conditions', () => {
+    const tips = WEATHER_DEFS.map(w => getWeatherTacticalTip(w.id));
+    assert.equal(tips.length, WEATHER_DEFS.length);
+    assert.equal(new Set(tips).size, WEATHER_DEFS.length);
+    assert.include(getWeatherTacticalTip('thunderstorm'), '冷却 -10%');
   });
 });

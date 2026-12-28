@@ -58,3 +58,14 @@ export function getNextStageWeather(stageIndex: number, endlessWave = 0, trialAc
   const safeStage = Math.max(0, Math.floor(stageIndex));
   return WEATHER_DEFS[(safeStage + 1) % WEATHER_DEFS.length];
 }
+
+const WEATHER_TIPS: Record<WeatherId, string> = {
+  clear: '标准作战环境，按波次自由切换狂攻或铁壁阵型',
+  'acid-rain': '趁 +8% 易伤红利切狂攻阵型，配合齐射快速清波',
+  thunderstorm: '技能冷却 -10%，频繁释放连锁闪电与一键齐射收益最高',
+  'frost-mist': '击退 +15%，配合言熊重霰与老彭减速可轻松风筝尸潮',
+};
+
+export function getWeatherTacticalTip(id: WeatherId): string {
+  return WEATHER_TIPS[id];
+}

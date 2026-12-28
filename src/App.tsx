@@ -12,7 +12,7 @@ import { describeNextAutoUpgradeGoal } from '@/data/autoUpgrade';
 import { getFormationDef, recommendFormation } from '@/data/formations';
 import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
 import { bossMomentumBonusPct, getBossMomentumProgress } from '@/data/bossMomentum';
-import { getNextStageWeather, getStageWeather } from '@/data/weather';
+import { getNextStageWeather, getStageWeather, getWeatherTacticalTip } from '@/data/weather';
 import {
   ACTIVE_SKILLS,
   buffDuration,
@@ -2454,7 +2454,7 @@ export default function App(): ReactElement {
                 </span>;
               })()}
               {weather.id !== 'clear' && <span className="rounded-full border border-cyan-300/45 bg-slate-950/85 px-2 py-0.5 text-[10px] font-bold text-cyan-100"
-                title={`${weather.description} ｜ 下阶段预告：${nextWeather.icon} ${nextWeather.name}`}>
+                title={`${weather.description} · 💡 ${getWeatherTacticalTip(weather.id)} ｜ 下阶段预告：${nextWeather.icon} ${nextWeather.name}`}>
                 {weather.icon} {weather.name}
               </span>}
             </div> : null;
