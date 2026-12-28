@@ -33,7 +33,7 @@ import { COMMANDER_TITLES, formatBattleReport, getCareerHighlightBadge, getComma
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
-import { calculateMvp, getDefeatAdvice, rankDamageSources } from '../src/data/defeatAdvice';
+import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
@@ -8556,5 +8556,15 @@ describe('Z204 top stacked tactical chip summary', () => {
     const tied = getTopStackedChip(['precision', 'slayer']); // rare vs epic both x1
     assert.isNotNull(tied);
     assert.equal(tied!.chip.rarity, 'epic');
+  });
+});
+
+describe('Z205 defeat debrief highlight summary', () => {
+  test('selects contextual battle highlight across endless, boss slayer, MVP carry and rally states', () => {
+    assert.include(getDefeatHighlight({ runKills: 50, runBossKills: 1, endlessWave: 25, mvp: null }), '无尽第 25 波');
+    assert.include(getDefeatHighlight({ runKills: 50, runBossKills: 3, endlessWave: 0, mvp: null }), '连斩 3 头首领');
+    assert.include(getDefeatHighlight({ runKills: 50, runBossKills: 0, endlessWave: 0, mvp: { name: '老司', share: 72 } }), '老司 独揽 72%');
+    assert.include(getDefeatHighlight({ runKills: 150, runBossKills: 0, endlessWave: 0, mvp: null }), '斩杀 150 只丧尸');
+    assert.include(getDefeatHighlight({ runKills: 10, runBossKills: 0, endlessWave: 0, mvp: null }), '再战必胜');
   });
 });

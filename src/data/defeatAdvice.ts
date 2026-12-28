@@ -57,3 +57,16 @@ export function getDefeatAdvice(state: DefeatContext): string {
   if (state.wallLevel <= 2) return `再攒 ${wallCost - state.gold} 金币就能升级城墙，给小队争取射击时间。`;
   return '等尸群聚拢再释放导弹，首领出现时开启老司的「火力全开」。';
 }
+
+export function getDefeatHighlight(input: {
+  runKills: number;
+  runBossKills: number;
+  endlessWave: number;
+  mvp: { name: string; share: number } | null;
+}): string {
+  if (input.endlessWave >= 20) return `🔥 苦战无尽第 ${input.endlessWave} 波，重创末日尸潮！`;
+  if (input.runBossKills >= 2) return `💀 单局连斩 ${input.runBossKills} 头首领，战意惊人！`;
+  if (input.mvp && input.mvp.share >= 60) return `👑 ${input.mvp.name} 独揽 ${input.mvp.share}% 伤害，孤胆扛起防线！`;
+  if (input.runKills >= 100) return `⚔️ 本局顶住狂潮斩杀 ${input.runKills} 只丧尸，突破就在眼前！`;
+  return '🛡️ 稳住阵脚，一键强化战备后再战必胜！';
+}

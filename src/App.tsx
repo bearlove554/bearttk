@@ -86,7 +86,7 @@ import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress,
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, getTopStackedChip, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
-import { calculateMvp, getDefeatAdvice, rankDamageSources } from '@/data/defeatAdvice';
+import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, previewUpgradeAllFacilities, type FacilityId } from '@/data/facilities';
@@ -2161,6 +2161,14 @@ function DefeatDebrief({ state, stageName }: { state: TowerGameState; stageName:
       <div><dt>击败首领</dt><dd>{state.runBossKills}</dd></div>
       <div><dt>装配芯片</dt><dd>{state.activeChips.length}</dd></div>
     </dl>
+    <div className="mb-2 rounded-lg border border-cyan-300/25 bg-cyan-950/30 px-2.5 py-1.5 text-xs font-bold text-cyan-100">
+      {getDefeatHighlight({
+        runKills: state.runKills,
+        runBossKills: state.runBossKills,
+        endlessWave: state.endlessWave,
+        mvp: calculateMvp(state.runDamageLog),
+      })}
+    </div>
     <div className="battle-advice"><b>智能战术建议</b>{getDefeatAdvice(state)}</div>
     <button className="rally" onClick={state.optimizeAndRetry}>🚀 一键拉满后重战</button>
     <button className="mt-2 w-full rounded-lg border border-amber-200/35 bg-black/40 py-2 text-xs font-bold text-amber-100"
