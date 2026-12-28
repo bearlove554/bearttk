@@ -9071,3 +9071,28 @@ describe('Z239 600-test milestone: offline vault cap countdown label', () => {
     assert.include(formatOfflineCapLabel(MAX_OFFLINE_SECONDS - 5400), '1小时30分');
   });
 });
+
+describe('Z240 milestone: Z231-Z239 full-stack telemetry & save round-trip integration', () => {
+  test('verifies Z231-Z239 helpers stay coherent end-to-end across live store state', () => {
+    setState({
+      highestStageIndex: 10,
+      perfectClearStreak: 6,
+      skillLevels: { missile: 3, lightning: 3, barrage: 1 },
+      heroBuffLevels: { yanxiong: 3, laosi: 1, laopeng: 1 },
+    });
+    const st = getState();
+    assert.equal(getEmptyGemSlotsCount(st.equippedGems), 5);
+    assert.equal(getSkillRunesOverview(st.skillLevels, st.heroBuffLevels).unlockedCount, 3);
+    assert.equal(getNextStoryUnlockCountdown(st)?.comic.id, 'ch4');
+    assert.equal(formatLoadoutSlotDetail(null).shortLabel, '未保存');
+    assert.equal(getWheelRareOddsPct(), 32);
+    assert.isNotNull(getLatestChronicleHighlight(deriveCareerChronicle(st)));
+    assert.include(formatPerfectStreakBadge(st.perfectClearStreak), '满档+50%金');
+    assert.isAbove(formatBossBountySummary(getDailyBossBountyStatus(st, '2026-12-28')).length, 6);
+    assert.include(formatOfflineCapLabel(MAX_OFFLINE_SECONDS), '100%');
+
+    const imported = importGame(exportGame(st));
+    assert.isNotNull(imported);
+    assert.equal(imported!.perfectClearStreak, 6);
+  });
+});
