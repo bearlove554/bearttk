@@ -8453,3 +8453,63 @@ describe('Z199 career highlight badge selector', () => {
     assert.include(getCareerHighlightBadge({ bestEndlessWave: 0, highestStageIndex: 0, bossKills: 0, maxComboRecord: 0 }), '末日防线新锐');
   });
 });
+
+describe('Z200 v8.0 bicentennial milestone: Z191-Z199 full-stack batch-preview and telemetry integration', () => {
+  test('verifies all batch previews match real store executions and round-trips cleanly through save export/import', () => {
+    setState({
+      gold: 8_000,
+      gems: 80,
+      relicShards: 12,
+      highestStageIndex: 15,
+      endlessUnlocked: true,
+      bestEndlessWave: 32,
+      totalKills: 200,
+      bossKills: 45,
+      maxComboRecord: 88,
+    });
+    const st = getState();
+
+    // 1. Recruit preview -> real execution
+    const recruitPrev = previewUnlockAllUnits(st.units, st.gold);
+    assert.isAbove(recruitPrev.count, 0);
+    assert.equal(st.unlockAllAffordableUnits(), recruitPrev.count);
+
+    // 2. Unit batch upgrade preview -> real execution
+    const unitPrev = previewUpgradeAllUnits(getState().units, getState().gold, 50);
+    assert.isAbove(unitPrev.upgrades, 0);
+    assert.equal(getState().upgradeAllAffordableUnits(50), unitPrev.upgrades);
+
+    // 3. Relic batch forge preview -> real execution
+    const relicPrev = previewUpgradeAllRelics(getState().relicLevels, getState().relicShards);
+    assert.isAbove(relicPrev.upgrades, 0);
+    assert.equal(getState().upgradeAllAffordableRelics(), relicPrev.upgrades);
+
+    // 4. Facility batch upgrade preview -> real execution
+    setState({ gold: 3_000 });
+    const facPrev = previewUpgradeAllFacilities(getState().facilityLevels, getState().gold);
+    assert.isAbove(facPrev.upgrades, 0);
+    assert.equal(getState().upgradeAllAffordableFacilities(), facPrev.upgrades);
+
+    // 5. Talent & skill batch previews -> real executions
+    setState({ gold: 2_000, gems: 80 });
+    const talPrev = previewUpgradeAllTalents(getState().talentLevels, getState().gold, getState().gems);
+    assert.isAbove(talPrev.upgrades, 0);
+    assert.equal(getState().upgradeAllAffordableTalents(), talPrev.upgrades);
+
+    setState({ gems: 50 });
+    const skPrev = previewUpgradeAllSkills(getState().skillLevels, getState().heroBuffLevels, getState().gems);
+    assert.isAbove(skPrev.upgrades, 0);
+    assert.equal(getState().upgradeAllAffordableSkills(), skPrev.upgrades);
+
+    // 6. Quartermaster goal, readiness summary & career highlight coherence
+    assert.isNotNull(describeNextAutoUpgradeGoal(getState()));
+    assert.isTrue(getBuildReadinessSummary([]).ready);
+    assert.include(getCareerHighlightBadge(getState()), '无尽第32波主宰');
+
+    // 7. Save export/import round-trip integrity
+    const imported = importGame(exportGame(getState()));
+    assert.isNotNull(imported);
+    assert.equal(imported!.bestEndlessWave, 32);
+    assert.equal(imported!.highestStageIndex, 15);
+  });
+});

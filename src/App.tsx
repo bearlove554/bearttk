@@ -109,7 +109,7 @@ import { nextStory } from '@/data/storyComics';
 const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
 const shopPages = ['⚔️ 专属武器', '🏺 传奇遗物', '💎 战术补给'] as const;
 const salvageFilters = [['off', '关闭'], ['common', '普通'], ['rare', '稀有及以下']] as const;
-const edition = 'v7.0';
+const edition = 'v8.0';
 type Tab = Exclude<typeof tabs[number], '×2狂热'>;
 const icons: Record<Tab, string> = {
   防守: 'M12 2 3 6v6q0 6 9 10 9-4 9-10V6L12 2Zm0 5v10M8 11h8',
