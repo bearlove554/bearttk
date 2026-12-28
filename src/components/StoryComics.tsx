@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { formatRewardBadge } from '@/data/eventsAndAchievements';
-import { getStoryGallerySummary, STORY_COMICS, storyUnlocked, type StoryComic } from '@/data/storyComics';
+import { getNextStoryUnlockCountdown, getStoryGallerySummary, STORY_COMICS, storyUnlocked, type StoryComic } from '@/data/storyComics';
 import { playSfx } from '@/engine/sfx';
 import type { TowerGameState } from '@/store/towerStore';
 
@@ -17,6 +17,7 @@ function ArchiveReward({ state, comic }: StoryProps & { comic: StoryComic }) {
 export function StoryGallery({ state }: StoryProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const summary = getStoryGallerySummary(state);
+  const nextUnlock = getNextStoryUnlockCountdown(state);
   const available = summary.claimableCount > 0;
   return <>
     <button className="relative ml-auto mr-2 rounded-md border border-amber-300/40 bg-amber-950/50 px-2 py-2 text-xs font-black text-amber-100"
@@ -30,7 +31,10 @@ export function StoryGallery({ state }: StoryProps) {
       <div className="p-3">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 id="gallery-title" className="text-lg font-black text-amber-100">📖 战地漫画</h2>
-          <span className="mr-auto text-xs text-amber-200/80">已解锁 {summary.unlockedCount}/{summary.totalComics} · 已领钻 {summary.claimedCount}/{summary.totalComics}</span>
+          <span className="mr-auto text-xs text-amber-200/80">
+            已解锁 {summary.unlockedCount}/{summary.totalComics} · 已领钻 {summary.claimedCount}/{summary.totalComics}
+            {nextUnlock ? ` · ${nextUnlock.label}` : ' · ✓ 全话集齐'}
+          </span>
           {available && <button type="button" className="defense-pill"
             onClick={() => { if (state.claimAllStoryRewards() > 0) playSfx('coin'); }}>
             ⚡ 全领 +{summary.claimableGems}💎

@@ -50,7 +50,7 @@ import { aggregateResonanceBonuses, formatResonanceStripHint, getActiveResonance
 import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip, getMutatorFocusTag } from '../src/data/mutators';
-import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
+import { getNextStoryUnlockCountdown, getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, formatSynergyTooltip, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { getNextSkillRune, getSkillRunesOverview, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
@@ -8990,5 +8990,22 @@ describe('Z232 skill runes total awakening overview', () => {
       { yanxiong: 6, laosi: 6, laopeng: 6 },
     );
     assert.deepEqual(max, { unlockedCount: 12, totalRunes: 12, percent: 100 });
+  });
+});
+
+describe('Z233 story comic next-unlock countdown', () => {
+  test('computes stages remaining until next locked chapter and returns null when all 5 unlocked', () => {
+    const ch2 = getNextStoryUnlockCountdown({ highestStageIndex: 1, endlessUnlocked: false });
+    assert.isNotNull(ch2);
+    assert.equal(ch2!.comic.id, 'ch2');
+    assert.equal(ch2!.stagesRemaining, 3);
+    assert.include(ch2!.label, '废弃港口');
+
+    const ending = getNextStoryUnlockCountdown({ highestStageIndex: 14, endlessUnlocked: false });
+    assert.isNotNull(ending);
+    assert.equal(ending!.comic.id, 'ending');
+    assert.equal(ending!.stagesRemaining, 2);
+
+    assert.isNull(getNextStoryUnlockCountdown({ highestStageIndex: 15, endlessUnlocked: true }));
   });
 });

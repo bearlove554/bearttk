@@ -75,3 +75,21 @@ export function getStoryGallerySummary(
     totalComics: STORY_COMICS.length,
   };
 }
+
+export interface NextStoryUnlockCountdown {
+  comic: StoryComic;
+  stagesRemaining: number;
+  label: string;
+}
+
+export function getNextStoryUnlockCountdown(progress: Campaign): NextStoryUnlockCountdown | null {
+  const locked = STORY_COMICS.find(comic => !storyUnlocked(progress, comic));
+  if (!locked) return null;
+  const targetStage = locked.stage ?? (FINAL_STAGE + 1);
+  const stagesRemaining = Math.max(1, targetStage - Math.max(0, progress.highestStageIndex));
+  return {
+    comic: locked,
+    stagesRemaining,
+    label: `下一话「${locked.title}」还差 ${stagesRemaining} 关`,
+  };
+}
