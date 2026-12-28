@@ -46,7 +46,7 @@ import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/he
 import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, getChallengeMedalsSummary, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
-import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
+import { aggregateResonanceBonuses, formatResonanceStripHint, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip, getMutatorFocusTag } from '../src/data/mutators';
@@ -8812,5 +8812,17 @@ describe('Z221 synergy button tooltip formatter', () => {
 
     const fullUnits = Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 25)]));
     assert.include(formatSynergyTooltip(fullUnits), '全激活 (4/4)');
+  });
+});
+
+describe('Z222 resonance strip next-activation hint', () => {
+  test('surfaces one-piece-away missing requirement and full-activation crown', () => {
+    const emptyHint = formatResonanceStripHint({}, {});
+    assert.include(emptyHint, '0/5');
+    assert.include(emptyHint, '差史诗+专属武器与对应传奇遗物');
+
+    const oneAway = formatResonanceStripHint({}, { abacus: 1 });
+    assert.include(oneAway, '差史诗+专属武器');
+    assert.notInclude(oneAway, '与对应传奇遗物');
   });
 });

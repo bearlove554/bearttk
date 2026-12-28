@@ -83,3 +83,16 @@ export function getNextResonanceGoal(
   }
   return fallback;
 }
+
+export function formatResonanceStripHint(
+  equippedWeapons: EquippedWeapons = {},
+  relicLevels: Partial<RelicLevels> = {},
+): string {
+  const activeCount = getActiveResonances(equippedWeapons, relicLevels).length;
+  const next = getNextResonanceGoal(equippedWeapons, relicLevels);
+  if (!next) return `👑 全部 ${RESONANCE_DEFS.length} 组武器遗物套装共鸣已激活！`;
+  const missing = next.needsWeapon && next.needsRelic
+    ? '史诗+专属武器与对应传奇遗物'
+    : next.needsWeapon ? '史诗+专属武器' : '对应传奇遗物';
+  return `套装共鸣 ${activeCount}/${RESONANCE_DEFS.length} · 下一激活「${next.resonance.name}」（差${missing}）`;
+}

@@ -62,7 +62,7 @@ import {
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, flareGold, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
-import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
+import { formatResonanceStripHint, getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
@@ -788,7 +788,7 @@ function WeaponArmory({ state, hero, selectHero }: {
   }, [hero, current]);
   return <section className="weapon-armory" aria-label="英雄武器库">
     <BuildLoadoutBar state={state} />
-    <div className="resonance-strip">
+    <div className="resonance-strip" title={formatResonanceStripHint(equippedWeapons, state.relicLevels)}>
       <strong>✨ 套装共鸣 {active.length}/{RESONANCE_DEFS.length} · 武装总评 {Object.values(equippedWeapons).reduce((s, w) => s + (w ? weaponPowerScore(w) : 0), 0)}</strong>
       <span>◆ 碎片 {formatNum(state.relicShards)}　💎 {formatNum(state.gems)}</span>
     </div>
