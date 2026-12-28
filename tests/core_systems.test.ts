@@ -9225,3 +9225,42 @@ describe('Z249 boss momentum tooltip formatter', () => {
     assert.include(formatBossMomentumTooltip(6), '已满层（5/5）');
   });
 });
+
+describe('Z250 quarter-millennium milestone: Z241-Z249 full-stack integration', () => {
+  test('verifies v8.0 branding, diagnostics, badges, hotkeys and save round-trip coherence', () => {
+    assert.equal(KEYBOARD_SHORTCUTS.length, 16);
+    assert.include(POSTER_BRAND_HEADER, 'v8.0');
+
+    setState({
+      highestStageIndex: 15,
+      endlessUnlocked: true,
+      bestEndlessWave: 28,
+      totalKills: 600,
+      bossKills: 15,
+      runKills: 20,
+      runBossKills: 4,
+      breachHp: 5,
+      relicLevels: { abacus: 5, bowl: 5, tome: 5, bond: 5, horn: 5, star: 4 },
+    });
+    const st = getState();
+    assert.include(formatBattleReport(st), 'v8.0');
+    assert.isNotNull(getAttackFactorDiagnosis(computeBuildBreakdown(st).attackSources).hint);
+    assert.isTrue(getLastStandThresholdInfo(st.breachHp, st.breachMaxHp, false).active);
+    assert.equal(getRelicShardsToMax(st.relicLevels), 1);
+    assert.include(formatBossMomentumTooltip(st.runBossKills), '再斩 1 只满层');
+
+    const w = rollWeapon({ stageIndex: 15, endlessWave: 28, minRarity: 'legendary' });
+    assert.oneOf(getWeaponPowerGrade(w).grade, ['EX', 'S', 'A', 'B', 'C']);
+
+    const achItems = ACHIEVEMENT_DEFS.map(def => {
+      const progress = achievementProgress(st, def);
+      const claimed = st.claimedAchievements.includes(def.id);
+      return { def, progress, claimed, ready: !claimed && progress >= def.target };
+    });
+    assert.isNotNull(getClosestAchievementGoal(achItems));
+
+    const imported = importGame(exportGame(st));
+    assert.isNotNull(imported);
+    assert.equal(imported!.bestEndlessWave, 28);
+  });
+});
