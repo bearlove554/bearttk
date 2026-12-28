@@ -52,7 +52,7 @@ import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignPro
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip, getMutatorFocusTag } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
-import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
+import { SYNERGIES, activeSynergies, applyStatusDamage, formatSynergyTooltip, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { getNextSkillRune, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, getTopStackedChip, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialProgress, getTutorialStep, resolveTutorialDone, TUTORIAL_REWARD_GEMS } from '../src/data/tutorial';
@@ -8801,5 +8801,16 @@ describe('Z220 milestone: weapon reforge advice and Z211-Z220 integrated check',
     assert.equal(getPassMaxLevelGap(MAX_PASS_XP).isMax, true);
     assert.equal(estimateUltimateChargeSteps(90).skillCasts, 1);
     assert.isNotNull(getNextCosmeticUnlockHint(newGame()));
+  });
+});
+
+describe('Z221 synergy button tooltip formatter', () => {
+  test('surfaces next synergy shortfall and full-activation crown cleanly', () => {
+    const startTip = formatSynergyTooltip(newGame().units);
+    assert.include(startTip, '0/4');
+    assert.include(startTip, '火力压制');
+
+    const fullUnits = Object.fromEntries(UNIT_DEFS.map(d => [d.id, unitAtLevel(d.id, 25)]));
+    assert.include(formatSynergyTooltip(fullUnits), '全激活 (4/4)');
   });
 });

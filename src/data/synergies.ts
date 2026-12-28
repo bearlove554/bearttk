@@ -66,3 +66,11 @@ export function getNextSynergyGoal(units: SynergyUnits): NextSynergyGoal | null 
   }
   return null;
 }
+
+export function formatSynergyTooltip(units: SynergyUnits): string {
+  const activeCount = activeSynergies(units).length;
+  const next = getNextSynergyGoal(units);
+  if (!next) return `👑 五雄羁绊全激活 (${activeCount}/${SYNERGIES.length})`;
+  const req = next.synergy.minLevel > 1 ? `Lv.${next.synergy.minLevel}+ ` : '';
+  return `五雄羁绊 ${activeCount}/${SYNERGIES.length} · 下一目标「${next.synergy.name}」还差 ${next.missingCount} 名${req}干员`;
+}

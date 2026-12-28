@@ -90,7 +90,7 @@ import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSu
 import { chipById, chipSummary, getTopStackedChip, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialProgress, getTutorialStep } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '@/data/defeatAdvice';
-import { activeSynergies, SYNERGIES } from '@/data/synergies';
+import { activeSynergies, formatSynergyTooltip, SYNERGIES } from '@/data/synergies';
 import { estimateUltimateChargeSteps, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
@@ -178,7 +178,7 @@ function SynergyPanel({ state }: { state: TowerGameState }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const active = activeSynergies(state.units);
   return <>
-    <button className="defense-pill" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+    <button className="defense-pill" aria-haspopup="dialog" title={formatSynergyTooltip(state.units)} onClick={() => dialog.current?.showModal()}>
       <span className="defense-icon">🤝 </span>羁绊 <span className="defense-count">{active.length}/{SYNERGIES.length}</span>
     </button>
     <dialog ref={dialog} className="armory tactical-dialog" aria-labelledby="synergy-title"
