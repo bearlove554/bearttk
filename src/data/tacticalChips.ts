@@ -109,3 +109,19 @@ export function getChipLoadoutSummary(ids: readonly ChipId[]): ChipLoadoutSummar
   }
   return { total: ids.length, unique: seen.size, epic, rare, common };
 }
+
+const CHIP_RARITY_RANK: Record<ChipRarity, number> = { common: 1, rare: 2, epic: 3 };
+
+export function getTopStackedChip(ids: readonly ChipId[]): { chip: TacticalChip; count: number } | null {
+  if (ids.length === 0) return null;
+  const counts = new Map<ChipId, number>();
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  let best: { chip: TacticalChip; count: number } | null = null;
+  for (const [id, count] of counts.entries()) {
+    const chip = chipById(id);
+    if (!best || count > best.count || (count === best.count && CHIP_RARITY_RANK[chip.rarity] > CHIP_RARITY_RANK[best.chip.rarity])) {
+      best = { chip, count };
+    }
+  }
+  return best;
+}

@@ -54,7 +54,7 @@ import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '
 import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { getNextSkillRune, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
-import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
+import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, getTopStackedChip, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
 import { getNextWeaponCodexGoal, getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
 import {
@@ -8542,5 +8542,19 @@ describe('Z203 endless wave threat tier rating', () => {
     assert.equal(getEndlessThreatTier(25).tier, 4);
     assert.equal(getEndlessThreatTier(40).tier, 5);
     assert.equal(getEndlessThreatTier(40).label, '神话深渊');
+  });
+});
+
+describe('Z204 top stacked tactical chip summary', () => {
+  test('returns null when empty and breaks stack ties by higher chip rarity', () => {
+    assert.isNull(getTopStackedChip([]));
+    const stacked = getTopStackedChip(['precision', 'magazine', 'magazine', 'headshot']);
+    assert.isNotNull(stacked);
+    assert.equal(stacked!.chip.id, 'magazine');
+    assert.equal(stacked!.count, 2);
+
+    const tied = getTopStackedChip(['precision', 'slayer']); // rare vs epic both x1
+    assert.isNotNull(tied);
+    assert.equal(tied!.chip.rarity, 'epic');
   });
 });

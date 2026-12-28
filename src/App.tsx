@@ -84,7 +84,7 @@ import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
-import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
+import { chipById, chipSummary, getTopStackedChip, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice, rankDamageSources } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
@@ -2049,8 +2049,11 @@ const rarityNames = { common: '普通', rare: '稀有', epic: '史诗' };
 
 function ChipInventory({ state }: { state: TowerGameState }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const topChip = getTopStackedChip(state.activeChips);
   return <>
-    <button className="defense-pill" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+    <button className="defense-pill" aria-haspopup="dialog"
+      title={topChip ? `本局已装载 ${state.activeChips.length} 枚芯片 · 核心叠层：${topChip.chip.icon} ${topChip.chip.name} ×${topChip.count}` : '通关波次后三选一获取单局战术芯片'}
+      onClick={() => dialog.current?.showModal()}>
       <span className="defense-icon">🧬 </span>芯片 <span className="defense-count">×{state.activeChips.length}</span>
     </button>
     <dialog ref={dialog} className="armory tactical-dialog" aria-labelledby="chips-title"
