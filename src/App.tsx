@@ -93,7 +93,7 @@ import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } 
 import { activeSynergies, formatSynergyTooltip, SYNERGIES } from '@/data/synergies';
 import { estimateUltimateChargeSteps, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
 import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities, type FacilityId } from '@/data/facilities';
-import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
+import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getBountyChestCountdown, getDailyBountySummary } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBountyStatus } from '@/data/bossBounty';
 import { getDailyChecklistProgress } from '@/data/dailyChecklist';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
@@ -1734,7 +1734,7 @@ function DailyBounties({ state }: { state: TowerGameState }) {
       <img className="size-8" src={`${import.meta.env.BASE_URL}assets/icons/event_gift.png`} alt="" />
       <div className="min-w-0 flex-1">
         <strong className="text-amber-200">每日悬赏终极宝箱</strong>
-        <div className="my-1 text-[11px] text-slate-300">领取全部悬赏解锁 · {state.claimedBounties.length}/{BOUNTIES.length}</div>
+        <div className="my-1 text-[11px] text-slate-300">{getBountyChestCountdown(state).label}</div>
         遗物碎片 +{BOUNTY_CHEST.relicShards}　💎 +{BOUNTY_CHEST.gems}
       </div>
       <button className="reward-label w-16" disabled={!chestReady} onClick={() => { if (state.claimBountyChest()) playSfx('level'); }}>

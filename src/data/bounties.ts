@@ -80,3 +80,28 @@ export function getDailyBountySummary(state: BountyState): DailyBountySummary {
     remainingShards,
   };
 }
+
+export interface BountyChestCountdown {
+  remainingBounties: number;
+  ready: boolean;
+  claimed: boolean;
+  label: string;
+}
+
+export function getBountyChestCountdown(state: BountyState): BountyChestCountdown {
+  const isToday = state.dailyBountyDate === localDateKey();
+  const claimed = isToday && state.claimedBountyChest;
+  const claimedCount = isToday ? state.claimedBounties.length : 0;
+  const remainingBounties = Math.max(0, BOUNTIES.length - claimedCount);
+  const ready = !claimed && remainingBounties === 0;
+  return {
+    remainingBounties,
+    ready,
+    claimed,
+    label: claimed
+      ? '今日终极宝箱已开启 ✓'
+      : ready
+        ? '🎁 全部悬赏已达标，立即开箱！'
+        : `再领 ${remainingBounties} 项悬赏解锁 (${claimedCount}/${BOUNTIES.length})`,
+  };
+}

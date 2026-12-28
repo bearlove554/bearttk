@@ -26,7 +26,7 @@ import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bg
 import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, estimateUltimateChargeSteps, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
-import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
+import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getBountyChestCountdown, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist, getDailyChecklistProgress } from '../src/data/dailyChecklist';
 import { COMMANDER_TITLES, formatBattleReport, getCareerHighlightBadge, getCommanderRank, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
@@ -8840,5 +8840,31 @@ describe('Z223 endless milestones remaining reward pool summary', () => {
     assert.equal(done.remainingGems, 0);
     assert.equal(done.remainingShards, 0);
     assert.isTrue(done.allClaimed);
+  });
+});
+
+describe('Z224 daily bounty chest countdown', () => {
+  test('tracks remaining bounties, ready state and claimed state accurately', () => {
+    const today = localDateKey();
+    const fresh = getBountyChestCountdown(freshBounties(today));
+    assert.equal(fresh.remainingBounties, BOUNTIES.length);
+    assert.isFalse(fresh.ready);
+    assert.include(fresh.label, `再领 ${BOUNTIES.length} 项`);
+
+    const ready = getBountyChestCountdown({
+      ...freshBounties(today),
+      claimedBounties: BOUNTIES.map(b => b.id),
+    });
+    assert.equal(ready.remainingBounties, 0);
+    assert.isTrue(ready.ready);
+    assert.include(ready.label, '立即开箱');
+
+    const claimed = getBountyChestCountdown({
+      ...freshBounties(today),
+      claimedBounties: BOUNTIES.map(b => b.id),
+      claimedBountyChest: true,
+    });
+    assert.isTrue(claimed.claimed);
+    assert.include(claimed.label, '已开启');
   });
 });
