@@ -35,7 +35,7 @@ import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
-import { recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
+import { isNewEndlessHallRecord, recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
@@ -8600,5 +8600,18 @@ describe('Z207 tutorial progress and gem reward hint', () => {
     assert.isNull(done.step);
     assert.equal(done.completedSteps, 3);
     assert.equal(done.rewardGems, 0);
+  });
+});
+
+describe('Z208 endless hall live record-breaker detector', () => {
+  test('detects when active endless run surpasses top hall wave or ties wave with higher kills', () => {
+    const hall: EndlessHallEntry[] = [
+      { wave: 18, date: '2026-12-28', mvpHeroId: 'laosi', mutatorName: '狂暴尸潮', kills: 420 },
+    ];
+    assert.isFalse(isNewEndlessHallRecord([], 10, 100));
+    assert.isFalse(isNewEndlessHallRecord(hall, 17, 999));
+    assert.isFalse(isNewEndlessHallRecord(hall, 18, 420));
+    assert.isTrue(isNewEndlessHallRecord(hall, 18, 421));
+    assert.isTrue(isNewEndlessHallRecord(hall, 19, 10));
   });
 });

@@ -82,6 +82,7 @@ import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket'
 import { getPrizeProbabilityPct, getSupplyWheelStatus, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
+import { isNewEndlessHallRecord } from '@/data/endlessHall';
 import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, getTopStackedChip, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
@@ -2552,6 +2553,9 @@ export default function App(): ReactElement {
                 <span className="ml-1 font-bold" style={{ color: getEndlessThreatTier(state.endlessWave).color }}>
                   · {getEndlessThreatTier(state.endlessWave).icon}{getEndlessThreatTier(state.endlessWave).label}
                 </span>
+                {isNewEndlessHallRecord(state.endlessHall, state.endlessWave, state.runKills) && (
+                  <span className="ml-1 rounded bg-amber-300/25 px-1 text-[10px] font-black text-amber-200">🏆破纪录!</span>
+                )}
               </button> : <div className="flex items-center gap-1">
                 {[0, 1, 2, 3, 4].map((idx) => (
                   <span
