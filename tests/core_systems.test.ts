@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, getWeaponReforgeAdvice, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -8779,5 +8779,27 @@ describe('Z219 next cosmetic unlock hint', () => {
       bestEndlessWave: 10,
     });
     assert.isNull(allDone);
+  });
+});
+
+describe('Z220 milestone: weapon reforge advice and Z211-Z220 integrated check', () => {
+  test('classifies weapon reforge advice by roll quality and integrates Z211-Z219 helpers cleanly', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' });
+    const lowW = { ...base, rarity: 'rare' as const, affixes: [{ type: 'atkPct' as const, value: 1 }, { type: 'fireRatePct' as const, value: 1 }] };
+    assert.include(getWeaponReforgeAdvice(lowW), '洗至更强');
+
+    const godW = { ...base, rarity: 'common' as const, affixes: [{ type: 'atkPct' as const, value: 22 }] };
+    assert.include(getWeaponReforgeAdvice(godW), '锁定保留');
+
+    // Cross-check Z211-Z219 helpers
+    assert.include(getFacilityUpgradeDelta('repairDrone', 5) ?? '', '1→2 HP');
+    assert.equal(getMutatorFocusTag({ id: 'gold-rush' }), '💰 刷金红利日');
+    assert.equal(getChallengeMedalsSummary([]).remainingGems, 55);
+    assert.equal(previewEnhanceWeaponMax({ ...lowW, enhanceLevel: MAX_WEAPON_ENHANCE }, 999_999).upgrades, 0);
+    assert.include(getStreakStatusLabel(7), '满档');
+    assert.isFalse(getPrestigeUnlockStatus({ highestStageIndex: 2, stageIndex: 2, bestEndlessWave: 0 }).unlocked);
+    assert.equal(getPassMaxLevelGap(MAX_PASS_XP).isMax, true);
+    assert.equal(estimateUltimateChargeSteps(90).skillCasts, 1);
+    assert.isNotNull(getNextCosmeticUnlockHint(newGame()));
   });
 });

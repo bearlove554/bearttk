@@ -66,7 +66,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, getWeaponReforgeAdvice, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -595,7 +595,7 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
         </button>;
       })()}
       {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < reforgeCost.gems}
-        aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title="保留强化等级和锁定词条，随机刷新其余词条，评分可能升降"
+        aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title={`${getWeaponReforgeAdvice(weapon)}（保留强化等级和锁定词条，随机刷新其余词条）`}
         onClick={() => {
           if (state.reforgeWeapon(weapon.id, useShard ? 'shard' : 'gem', lockedAffixIndex)) setLock(null);
         }}>

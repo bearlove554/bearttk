@@ -474,6 +474,13 @@ export function previewEnhanceWeaponMax(weapon: Weapon, gold: number): EnhanceWe
   return { upgrades, targetLevel: level, goldCost };
 }
 
+export function getWeaponReforgeAdvice(weapon: Weapon): string {
+  const { percent, grade } = weaponRollQuality(weapon);
+  if (percent >= 92) return `✨ 已达${grade}(${percent}%)，建议锁定保留，无需继续洗练！`;
+  if (percent >= 78) return `💎 ${grade}胚子(${percent}%)，可锁单条核心词条定向精洗。`;
+  return `🔄 当前完美度 ${percent}%（${grade}），推荐洗练或「洗至更强」冲高分。`;
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;
