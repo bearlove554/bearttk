@@ -36,7 +36,7 @@ import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collection
 import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { isNewEndlessHallRecord, recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
-import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
+import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getEndlessMilestonesSummary, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, getStreakStatusLabel, previousDateKey } from '../src/data/dailyStreak';
 import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
@@ -8824,5 +8824,21 @@ describe('Z222 resonance strip next-activation hint', () => {
     const oneAway = formatResonanceStripHint({}, { abacus: 1 });
     assert.include(oneAway, '差史诗+专属武器');
     assert.notInclude(oneAway, '与对应传奇遗物');
+  });
+});
+
+describe('Z223 endless milestones remaining reward pool summary', () => {
+  test('aggregates claimed count, remaining gems and remaining shards accurately', () => {
+    const fresh = getEndlessMilestonesSummary([]);
+    assert.equal(fresh.claimedCount, 0);
+    assert.equal(fresh.totalCount, ENDLESS_MILESTONES.length);
+    assert.equal(fresh.remainingGems, 156);
+    assert.equal(fresh.remainingShards, 16);
+    assert.isFalse(fresh.allClaimed);
+
+    const done = getEndlessMilestonesSummary(ENDLESS_MILESTONES.map(m => m.wave));
+    assert.equal(done.remainingGems, 0);
+    assert.equal(done.remainingShards, 0);
+    assert.isTrue(done.allClaimed);
   });
 });

@@ -106,7 +106,7 @@ import CareerProfile from '@/components/CareerProfile';
 import DefensePower from '@/components/BuildBreakdown';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
 import { getDailyMutator, getMutatorCounterTip, getMutatorFocusTag } from '@/data/mutators';
-import { ENDLESS_MILESTONES, getEndlessHallStats, getNextEndlessMilestone } from '@/data/endlessMilestones';
+import { ENDLESS_MILESTONES, getEndlessHallStats, getEndlessMilestonesSummary, getNextEndlessMilestone } from '@/data/endlessMilestones';
 import { nextStory } from '@/data/storyComics';
 
 const tabs = ['防守', '技能', '×2狂热', '天赋', '商店'] as const;
@@ -412,7 +412,15 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
       <EndlessHall entries={state.endlessHall} />
       {state.endlessUnlocked && <details className="mt-2 rounded-xl border border-violet-300/30 bg-violet-950/35 px-3 py-2 text-xs">
         <summary className="flex cursor-pointer items-center justify-between gap-2 font-black text-violet-200">
-          <span>🏆 深渊波次里程碑 ({state.claimedEndlessMilestones.length}/{ENDLESS_MILESTONES.length})</span>
+          {(() => {
+            const ems = getEndlessMilestonesSummary(state.claimedEndlessMilestones);
+            return <span>
+              🏆 深渊波次里程碑 ({ems.claimedCount}/{ems.totalCount})
+              <small className="ml-1.5 font-normal text-amber-200/90">
+                {ems.allClaimed ? '✓ 全制霸' : `待领 ${ems.remainingGems}💎+${ems.remainingShards}◆`}
+              </small>
+            </span>;
+          })()}
           {ENDLESS_MILESTONES.some(m => !state.claimedEndlessMilestones.includes(m.wave) && state.bestEndlessWave >= m.wave) && (
             <button type="button" className="defense-pill" onClick={e => { e.preventDefault(); state.claimAllEndlessMilestones(); }}>
               ⚡ 全领

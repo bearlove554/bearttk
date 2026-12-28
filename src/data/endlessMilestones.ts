@@ -79,3 +79,31 @@ export function getEndlessHallStats(entries: readonly EndlessHallEntryLike[]): E
     topMvpHeroId,
   };
 }
+
+export interface EndlessMilestonesSummary {
+  claimedCount: number;
+  totalCount: number;
+  remainingGems: number;
+  remainingShards: number;
+  allClaimed: boolean;
+}
+
+export function getEndlessMilestonesSummary(claimed: readonly number[]): EndlessMilestonesSummary {
+  let claimedCount = 0;
+  let remainingGems = 0;
+  let remainingShards = 0;
+  for (const m of ENDLESS_MILESTONES) {
+    if (claimed.includes(m.wave)) claimedCount += 1;
+    else {
+      remainingGems += m.gems;
+      remainingShards += m.shards;
+    }
+  }
+  return {
+    claimedCount,
+    totalCount: ENDLESS_MILESTONES.length,
+    remainingGems,
+    remainingShards,
+    allClaimed: claimedCount >= ENDLESS_MILESTONES.length,
+  };
+}
