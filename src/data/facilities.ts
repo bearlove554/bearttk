@@ -65,3 +65,38 @@ export function getFacilitySummary(levels: FacilityLevels): FacilitySummary {
     repairPerMin,
   };
 }
+
+export interface UpgradeAllFacilitiesPreview {
+  upgrades: number;
+  goldCost: number;
+}
+
+export function previewUpgradeAllFacilities(levels: FacilityLevels, gold: number): UpgradeAllFacilitiesPreview {
+  let remGold = Math.max(0, Number.isFinite(gold) ? gold : 0);
+  const sim: FacilityLevels = {
+    teslaGrid: Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(levels.teslaGrid) || 0)),
+    sentryTurret: Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(levels.sentryTurret) || 0)),
+    repairDrone: Math.min(MAX_FACILITY_LEVEL, Math.max(0, Math.floor(levels.repairDrone) || 0)),
+  };
+  let upgrades = 0;
+  let goldCost = 0;
+  while (true) {
+    let bestDef: FacilityDef | null = null;
+    let bestCost = Infinity;
+    for (const def of FACILITY_DEFS) {
+      const lv = sim[def.id];
+      if (lv >= def.maxLevel) continue;
+      const cost = facilityUpgradeCost(def, lv);
+      if (cost <= remGold && cost < bestCost) {
+        bestCost = cost;
+        bestDef = def;
+      }
+    }
+    if (!bestDef) break;
+    remGold -= bestCost;
+    goldCost += bestCost;
+    sim[bestDef.id] += 1;
+    upgrades += 1;
+  }
+  return { upgrades, goldCost };
+}

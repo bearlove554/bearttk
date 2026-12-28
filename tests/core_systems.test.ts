@@ -40,7 +40,7 @@ import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats,
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
-import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary } from '../src/data/facilities';
+import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, previewUpgradeAllFacilities } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
@@ -8332,5 +8332,20 @@ describe('Z191 previewUpgradeAllRelics batch forecast', () => {
     const actual = getState().upgradeAllAffordableRelics();
     assert.equal(actual, 2);
     assert.equal(getState().relicShards, 8);
+  });
+});
+
+describe('Z192 previewUpgradeAllFacilities batch forecast', () => {
+  test('matches real upgradeAllAffordableFacilities count and total gold spent', () => {
+    const startLevels = { teslaGrid: 0, sentryTurret: 0, repairDrone: 0 };
+    const startGold = 2_000;
+    const preview = previewUpgradeAllFacilities(startLevels, startGold);
+    assert.isAbove(preview.upgrades, 0);
+    assert.isAtMost(preview.goldCost, startGold);
+
+    setState({ facilityLevels: startLevels, gold: startGold });
+    const actual = getState().upgradeAllAffordableFacilities();
+    assert.equal(actual, preview.upgrades);
+    assert.equal(startGold - getState().gold, preview.goldCost);
   });
 });

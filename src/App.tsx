@@ -84,7 +84,7 @@ import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice, rankDamageSources } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
-import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, type FacilityId } from '@/data/facilities';
+import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummary, previewUpgradeAllFacilities, type FacilityId } from '@/data/facilities';
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBountyStatus } from '@/data/bossBounty';
 import { getDailyChecklistProgress } from '@/data/dailyChecklist';
@@ -1469,9 +1469,12 @@ function FacilityPanel({ state }: { state: TowerGameState }) {
           onClick={() => { if (state.upgradeCheapestFacility()) playSfx('wall'); }}>
           ⚡ 改装{nextFacility ? ` 🪙${formatNum(nextFacility.cost)}` : ''}
         </button>
-        <button type="button" className="defense-pill" disabled={!nextFacility}
-          title="按最便宜优先一口气连升全部可负担的城防设施"
-          onClick={state.upgradeAllAffordableFacilities}>全升</button>
+        {(() => {
+          const allFac = previewUpgradeAllFacilities(state.facilityLevels, state.gold);
+          return <button type="button" className="defense-pill" disabled={!nextFacility}
+            title={allFac.upgrades > 0 ? `消耗 🪙${formatNum(allFac.goldCost)}，连升城防设施共 +${allFac.upgrades} 级` : '按最便宜优先一口气连升全部可负担的城防设施'}
+            onClick={state.upgradeAllAffordableFacilities}>全升{allFac.upgrades > 0 ? ` (+${allFac.upgrades})` : ''}</button>;
+        })()}
       </div>
     </div>
     {FACILITY_DEFS.map(def => {
