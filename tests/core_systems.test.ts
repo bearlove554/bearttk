@@ -56,7 +56,7 @@ import { SYNERGIES, activeSynergies, applyStatusDamage, formatSynergyTooltip, ge
 import { getNextSkillRune, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, getTopStackedChip, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialProgress, getTutorialStep, resolveTutorialDone, TUTORIAL_REWARD_GEMS } from '../src/data/tutorial';
-import { getNextWeaponCodexGoal, getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
+import { getNextWeaponCodexGoal, getWeaponCodex, getWeaponCodexRewardPool, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
@@ -8902,5 +8902,22 @@ describe('Z227 collection mastery reward pool summary', () => {
     assert.equal(full.currentAttackPercent, 25);
     assert.equal(full.remainingGems, 0);
     assert.equal(full.remainingShards, 0);
+  });
+});
+
+describe('Z228 weapon codex reward pool summary', () => {
+  test('aggregates current/max crit percent and remaining gems/shards across codex tiers', () => {
+    const empty = getWeaponCodexRewardPool([]);
+    assert.equal(empty.claimedTiers, 0);
+    assert.equal(empty.totalTiers, 4);
+    assert.equal(empty.currentCritPct, 0);
+    assert.equal(empty.maxCritPct, 8);
+    assert.equal(empty.remainingGems, 75);
+    assert.equal(empty.remainingShards, 2);
+
+    const done = getWeaponCodexRewardPool(WEAPON_CODEX_TIERS.map(t => t.count));
+    assert.equal(done.currentCritPct, 8);
+    assert.equal(done.remainingGems, 0);
+    assert.equal(done.remainingShards, 0);
   });
 });

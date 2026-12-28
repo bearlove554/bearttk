@@ -70,7 +70,7 @@ import {
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
-import { getNextWeaponCodexGoal, getWeaponCodex, weaponKey } from '@/data/weaponCodex';
+import { getNextWeaponCodexGoal, getWeaponCodex, getWeaponCodexRewardPool, weaponKey } from '@/data/weaponCodex';
 import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
@@ -1862,13 +1862,22 @@ function WeaponCodex({ state, codex }: { state: TowerGameState; codex: ReturnTyp
       </div>
       {(() => {
         const ng = getNextWeaponCodexGoal(codex);
-        return <p className="mt-1 text-[11px] font-bold text-amber-200/90">
-          {!ng
-            ? '🏆 全图鉴 20 件专属武器奖励已领完！'
-            : ng.ready
-              ? `🎁 ${ng.targetCount} 件档已达成，立即领取 +2% 暴击率与 💎${ng.gems}！`
-              : `🎯 距下一档 ${ng.targetCount} 件（+2% 暴击 · 💎${ng.gems}）还差 ${ng.missingCount} 件`}
-        </p>;
+        const pool = getWeaponCodexRewardPool(state.claimedWeaponCodexTiers);
+        return <div className="mt-1 space-y-0.5 text-[11px] font-bold">
+          <p className="text-cyan-200/90">
+            全队暴击率 +{pool.currentCritPct}%/{pool.maxCritPct}%
+            {pool.remainingGems > 0 || pool.remainingShards > 0
+              ? ` · 剩余奖池 ${pool.remainingGems}💎${pool.remainingShards > 0 ? `+${pool.remainingShards}◆` : ''}`
+              : ' · ✓ 全档制霸'}
+          </p>
+          <p className="text-amber-200/90">
+            {!ng
+              ? '🏆 全图鉴 20 件专属武器奖励已领完！'
+              : ng.ready
+                ? `🎁 ${ng.targetCount} 件档已达成，立即领取 +2% 暴击率与 💎${ng.gems}！`
+                : `🎯 距下一档 ${ng.targetCount} 件（+2% 暴击 · 💎${ng.gems}）还差 ${ng.missingCount} 件`}
+          </p>
+        </div>;
       })()}
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-black/50" role="progressbar" aria-label="武器收集进度" aria-valuenow={collected} aria-valuemax={total}>
         <div className="h-full bg-gradient-to-r from-amber-600 to-amber-200" style={{ width: `${100 * collected / total}%` }} />

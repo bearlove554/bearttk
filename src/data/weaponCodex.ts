@@ -47,3 +47,33 @@ export function getNextWeaponCodexGoal(codex: ReturnType<typeof getWeaponCodex>)
     ready: next.claimable,
   };
 }
+
+export interface WeaponCodexRewardPool {
+  claimedTiers: number;
+  totalTiers: number;
+  currentCritPct: number;
+  maxCritPct: number;
+  remainingGems: number;
+  remainingShards: number;
+}
+
+export function getWeaponCodexRewardPool(claimed: readonly number[]): WeaponCodexRewardPool {
+  let claimedTiers = 0;
+  let remainingGems = 0;
+  let remainingShards = 0;
+  for (const tier of WEAPON_CODEX_TIERS) {
+    if (claimed.includes(tier.count)) claimedTiers += 1;
+    else {
+      remainingGems += tier.gems;
+      remainingShards += tier.shards;
+    }
+  }
+  return {
+    claimedTiers,
+    totalTiers: WEAPON_CODEX_TIERS.length,
+    currentCritPct: weaponCodexCritPercent(claimed),
+    maxCritPct: weaponCodexCritPercent(WEAPON_CODEX_TIERS.map(t => t.count)),
+    remainingGems,
+    remainingShards,
+  };
+}
