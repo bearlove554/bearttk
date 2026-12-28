@@ -39,7 +39,7 @@ import { isNewEndlessHallRecord, recordEndlessHallEntry, type EndlessHallEntry }
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getEndlessMilestonesSummary, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, getStreakStatusLabel, previousDateKey } from '../src/data/dailyStreak';
-import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
+import { formatPerfectStreakBadge, getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, getFieldEventDescription, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
@@ -9042,5 +9042,13 @@ describe('Z236 chronicle latest highlight summary', () => {
     ]);
     assert.isNotNull(latest);
     assert.include(latest!, '无尽深渊推进至第 20 波');
+  });
+});
+
+describe('Z237 perfect defense streak badge formatter', () => {
+  test('formats zero, active, and capped (+50% gold) streaks with gem drop countdown', () => {
+    assert.include(formatPerfectStreakBadge(0), '满血通关');
+    assert.equal(formatPerfectStreakBadge(2), '2 场 (+20%金 · 差1场掉宝石)');
+    assert.equal(formatPerfectStreakBadge(6), '6 场 (满档+50%金 · 差3场掉宝石)');
   });
 });

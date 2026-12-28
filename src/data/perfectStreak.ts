@@ -30,3 +30,10 @@ export function getPerfectStreakProgress(rawStreak: number): PerfectStreakProgre
     bonusGemsEarned: Math.floor(streak / 3),
   };
 }
+
+export function formatPerfectStreakBadge(rawStreak: number): string {
+  const p = getPerfectStreakProgress(rawStreak);
+  if (p.streak <= 0) return '0 场（满血通关开启连胜奖）';
+  const capTag = p.streak >= PERFECT_STREAK_MAX_BONUS_STEPS ? '满档' : '';
+  return `${p.streak} 场 (${capTag}+${p.goldBonusPct}%金 · 差${p.clearsUntilGem}场掉宝石)`;
+}
