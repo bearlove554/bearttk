@@ -77,3 +77,21 @@ export function getBattlePassSummary(claimedTiers: readonly number[]): BattlePas
     remainingWeapons,
   };
 }
+
+export interface PassMaxLevelGap {
+  xpToMax: number;
+  clearsEquivalent: number;
+  trialsEquivalent: number;
+  isMax: boolean;
+}
+
+export function getPassMaxLevelGap(passXp: number): PassMaxLevelGap {
+  const safeXp = Math.max(0, Math.floor(passXp) || 0);
+  const xpToMax = Math.max(0, MAX_PASS_XP - safeXp);
+  return {
+    xpToMax,
+    clearsEquivalent: xpToMax > 0 ? Math.ceil(xpToMax / PASS_XP.clear) : 0,
+    trialsEquivalent: xpToMax > 0 ? Math.ceil(xpToMax / PASS_XP.trial) : 0,
+    isMax: xpToMax <= 0,
+  };
+}

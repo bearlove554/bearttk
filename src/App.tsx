@@ -96,7 +96,7 @@ import { FACILITY_DEFS, facilityUpgradeCost, getFacilityStats, getFacilitySummar
 import { BOUNTIES, BOUNTY_CHEST, canClaimBounty, canClaimBountyChest, getDailyBountySummary } from '@/data/bounties';
 import { canClaimBossBounty, getDailyBossBountyStatus } from '@/data/bossBounty';
 import { getDailyChecklistProgress } from '@/data/dailyChecklist';
-import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
+import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, PASS_XP, type PassTier } from '@/data/battlePass';
 import { getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '@/data/themes';
 import { getCosmeticCollectionProgress } from '@/data/cosmetics';
@@ -1786,6 +1786,7 @@ function BattlePass({ state, ready }: { state: TowerGameState; ready: PassTier[]
   const bagFull = state.weaponInventory.length >= WEAPON_CAPACITY;
   const canCollect = ready.some(reward => !reward.weapon || !bagFull);
   const passSummary = getBattlePassSummary(state.claimedPassTiers);
+  const passGap = getPassMaxLevelGap(state.passXp);
   return <section aria-label="战地通行证" className="flex min-h-0 flex-col gap-2 pt-3 text-xs tabular-nums">
     <header className="shrink-0 rounded-xl border border-amber-200/30 bg-gradient-to-br from-amber-900/50 to-slate-950/70 p-2.5">
       <div className="flex items-center justify-between gap-1 whitespace-nowrap">
@@ -1795,7 +1796,9 @@ function BattlePass({ state, ready }: { state: TowerGameState; ready: PassTier[]
       </div>
       <div className="mt-1 flex items-baseline justify-between font-bold text-amber-200" aria-live="polite">
         <strong className="text-base">Lv.{level} <small className="text-slate-300">/ {maxLevel}</small></strong>
-        <span>{capped ? `${state.passXp} XP · 已满级` : `${currentXp} / ${nextXp} XP`}</span>
+        <span title={passGap.isMax ? '战地通行证已达满级' : `距满级还差 ${passGap.xpToMax} XP（约 ${passGap.clearsEquivalent} 场通关或 ${passGap.trialsEquivalent} 场试炼）`}>
+          {capped ? `${state.passXp} XP · 已满级` : `${currentXp} / ${nextXp} XP · 距满级 ${passGap.xpToMax} XP`}
+        </span>
       </div>
       <div className="my-1.5 h-2 overflow-hidden rounded-full bg-black/60" role="progressbar" aria-label="战令经验"
         aria-valuemin={0} aria-valuemax={nextXp} aria-valuenow={capped ? nextXp : currentXp}>

@@ -2,7 +2,7 @@ import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { describeNextAutoUpgradeGoal, pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { recommendTargetPriority, selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
-import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
+import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } from '../src/data/accountScore';
 import { getCodexOverview } from '../src/data/codexOverview';
@@ -8732,5 +8732,23 @@ describe('Z216 prestige unlock & readiness countdown status', () => {
     const ready = getPrestigeUnlockStatus({ highestStageIndex: 8, stageIndex: 6, bestEndlessWave: 0, prestigeCount: 2 });
     assert.isTrue(ready.ready);
     assert.include(ready.label, '2 次');
+  });
+});
+
+describe('Z217 battle pass max-level XP gap calculator', () => {
+  test('computes remaining XP and equivalent clears/trials accurately', () => {
+    const start = getPassMaxLevelGap(0);
+    assert.equal(start.xpToMax, MAX_PASS_XP);
+    assert.isFalse(start.isMax);
+    assert.isAbove(start.clearsEquivalent, 0);
+    assert.isAbove(start.trialsEquivalent, 0);
+
+    const mid = getPassMaxLevelGap(MAX_PASS_XP - 60);
+    assert.equal(mid.xpToMax, 60);
+    assert.equal(mid.trialsEquivalent, 2);
+    assert.equal(mid.clearsEquivalent, 2);
+
+    const max = getPassMaxLevelGap(MAX_PASS_XP + 500);
+    assert.deepEqual(max, { xpToMax: 0, clearsEquivalent: 0, trialsEquivalent: 0, isMax: true });
   });
 });
