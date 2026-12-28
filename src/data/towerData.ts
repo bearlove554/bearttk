@@ -378,6 +378,32 @@ export function previewUpgradeAllSkills(
   return { upgrades, gemCost };
 }
 
+export interface UnlockAllUnitsPreview {
+  count: number;
+  goldCost: number;
+  names: string[];
+}
+
+export function previewUnlockAllUnits(
+  units: Record<UnitId, { unlocked: boolean }>,
+  gold: number,
+): UnlockAllUnitsPreview {
+  let remGold = Math.max(0, Number.isFinite(gold) ? gold : 0);
+  let count = 0;
+  let goldCost = 0;
+  const names: string[] = [];
+  for (const def of UNIT_DEFS) {
+    if (units[def.id]?.unlocked) continue;
+    if (def.unlockCost <= remGold) {
+      remGold -= def.unlockCost;
+      goldCost += def.unlockCost;
+      count += 1;
+      names.push(def.name);
+    }
+  }
+  return { count, goldCost, names };
+}
+
 export function getSkillSummary(levels: Record<SkillId, number>): TreeProgressSummary {
   let totalLevels = 0;
   let maxedCount = 0;

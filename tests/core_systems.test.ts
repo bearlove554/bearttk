@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUpgradeAllSkills, previewUpgradeAllTalents, previewUpgradeAllUnits, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUnlockAllUnits, previewUpgradeAllSkills, previewUpgradeAllTalents, previewUpgradeAllUnits, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -8425,5 +8425,20 @@ describe('Z197 build readiness summary headline', () => {
     assert.equal(pending.count, 2);
     assert.include(pending.headline, '2项');
     assert.include(pending.headline, '一键全领');
+  });
+});
+
+describe('Z198 previewUnlockAllUnits recruit forecast', () => {
+  test('matches real unlockAllAffordableUnits recruit count and total gold spent', () => {
+    const startGold = 5_000;
+    const preview = previewUnlockAllUnits(getState().units, startGold);
+    assert.isAbove(preview.count, 0);
+    assert.lengthOf(preview.names, preview.count);
+    assert.isAtMost(preview.goldCost, startGold);
+
+    setState({ gold: startGold });
+    const actual = getState().unlockAllAffordableUnits();
+    assert.equal(actual, preview.count);
+    assert.equal(startGold - getState().gold, preview.goldCost);
   });
 });

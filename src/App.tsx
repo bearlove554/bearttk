@@ -42,6 +42,7 @@ import {
   getWallRepairNeed,
   getWallUpgradeSummary,
   nextGameSpeed,
+  previewUnlockAllUnits,
   previewUpgradeAllSkills,
   previewUpgradeAllTalents,
   previewUpgradeAllUnits,
@@ -2634,8 +2635,14 @@ export default function App(): ReactElement {
                   title="一键智能战术 · 按当前波次与防线血量自动切至推荐阵型与索敌 (X)"
                   onClick={state.applyRecommendedTactics}>🧠智能</button>
                 {(() => {
+                  const unlockPrev = previewUnlockAllUnits(state.units, state.gold);
                   const nextUnit = cheapestUnitUpgrade(state);
                   return <>
+                    {unlockPrev.count > 0 && (
+                      <button type="button" className="defense-pill"
+                        title={`消耗 🪙${formatNum(unlockPrev.goldCost)}，一键招募：${unlockPrev.names.join('、')}`}
+                        onClick={state.unlockAllAffordableUnits}>🦸集结+{unlockPrev.count}</button>
+                    )}
                     <button type="button" className="defense-pill" disabled={!nextUnit}
                       title={nextUnit ? `一键升级最划算干员 ${nextUnit.def.name}（🪙${formatNum(nextUnit.cost)}）` : '金币不足以升级干员'}
                       onClick={() => { if (state.upgradeCheapestUnit()) playSfx('level'); }}>⚡均升</button>
