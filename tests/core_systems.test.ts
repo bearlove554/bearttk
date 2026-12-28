@@ -14,7 +14,7 @@ import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../s
 import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
 import { getNextStageWeather, getStageWeather, getWeatherTacticalTip, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
-import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, recordChronicleEntry } from '../src/data/chronicle';
+import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, getLatestChronicleHighlight, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId, recommendFormation } from '../src/data/formations';
 import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getEmptyGemSlotsCount, getGemBonusValue, getGemCollectionStats, getGemCraftAffordability, getGemKey,
@@ -9030,5 +9030,17 @@ describe('Z234 loadout slot detail formatter', () => {
 describe('Z235 supply wheel rare jackpot odds', () => {
   test('computes combined high-value prize probability accurately', () => {
     assert.equal(getWheelRareOddsPct(), 32);
+  });
+});
+
+describe('Z236 chronicle latest highlight summary', () => {
+  test('returns null when empty and formats newest entry icon + title otherwise', () => {
+    assert.isNull(getLatestChronicleHighlight([]));
+    const latest = getLatestChronicleHighlight([
+      { id: 'c1', kind: 'endless', title: '无尽深渊推进至第 20 波', detail: '纪录', date: '今日' },
+      { id: 'c2', kind: 'chapter', title: '光复老城防区', detail: '首通', date: '生涯' },
+    ]);
+    assert.isNotNull(latest);
+    assert.include(latest!, '无尽深渊推进至第 20 波');
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCareerHighlightBadge, getCommanderRank, getEquippedTitle, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
 import { computeAccountScore, getNextAccountGradeGoal } from '@/data/accountScore';
 import { getLowestCompletionItem, getOverallCompletion } from '@/data/completion';
-import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
+import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts, getLatestChronicleHighlight } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { getStreakStatusLabel } from '@/data/dailyStreak';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
@@ -197,7 +197,13 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
       </div>)}
     </dl>
     <details className="mt-3 rounded-xl border border-cyan-300/20 bg-slate-950/75 px-3 py-2">
-      <summary className="cursor-pointer text-xs font-black text-cyan-200">📜 战地编年史 ({chronicle.length})</summary>
+      <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-black text-cyan-200">
+        <span>📜 战地编年史 ({chronicle.length})</span>
+        {(() => {
+          const latest = getLatestChronicleHighlight(chronicle);
+          return latest && <small className="truncate font-normal text-amber-200/85">最新：{latest}</small>;
+        })()}
+      </summary>
       {chronicle.length > 0 && (() => {
         const kc = getChronicleKindCounts(chronicle);
         return <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold text-slate-300">

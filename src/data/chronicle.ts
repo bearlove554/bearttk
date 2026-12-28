@@ -99,3 +99,9 @@ export function getChronicleKindCounts(entries: readonly ChronicleEntry[]): Reco
   }
   return counts;
 }
+
+export function getLatestChronicleHighlight(entries: readonly ChronicleEntry[]): string | null {
+  const latest = entries[0];
+  if (!latest) return null;
+  return `${CHRONICLE_ICONS[latest.kind]} ${latest.title}`;
+}
