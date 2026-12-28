@@ -77,3 +77,26 @@ export function getNextSkillRune(skillId: RuneId, level: number): NextSkillRuneG
     gemsNeeded,
   };
 }
+
+export interface SkillRunesOverview {
+  unlockedCount: number;
+  totalRunes: number;
+  percent: number;
+}
+
+export function getSkillRunesOverview(
+  skillLevels: Record<SkillId, number>,
+  heroSkillLevels: Record<BuffId, number>,
+): SkillRunesOverview {
+  const levels: Record<RuneId, number> = { ...skillLevels, ...heroSkillLevels };
+  let unlockedCount = 0;
+  for (const rune of SKILL_RUNES) {
+    if ((levels[rune.skillId] ?? 1) >= rune.level) unlockedCount += 1;
+  }
+  const totalRunes = SKILL_RUNES.length;
+  return {
+    unlockedCount,
+    totalRunes,
+    percent: totalRunes > 0 ? Math.round((unlockedCount / totalRunes) * 100) : 0,
+  };
+}

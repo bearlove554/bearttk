@@ -6,7 +6,7 @@ import { useHoldRepeat } from '@/hooks/useHoldRepeat';
 import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, getPrestigeUnlockStatus, previewPrestigeGain } from '@/data/prestige';
 import { getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
-import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
+import { getNextSkillRune, getSkillRunesOverview, SKILL_RUNES } from '@/data/skillRunes';
 import { recommendTargetPriority, TARGET_PRIORITIES } from '@/data/targeting';
 import { describeNextAutoUpgradeGoal } from '@/data/autoUpgrade';
 import { getFormationDef, recommendFormation } from '@/data/formations';
@@ -2773,7 +2773,11 @@ export default function App(): ReactElement {
             </div> : <div className="flex items-center gap-1">
               {(() => {
                 const s = getSkillSummary(state.skillLevels);
-                return <span className="font-mono text-[11px] font-bold text-amber-200/85">{s.totalLevels}/{s.maxTotalLevels}</span>;
+                const runes = getSkillRunesOverview(state.skillLevels, state.heroBuffLevels);
+                return <span className="font-mono text-[11px] font-bold text-amber-200/85"
+                  title={`主动技能总等级 ${s.totalLevels}/${s.maxTotalLevels} · 全技能觉醒符文 ${runes.unlockedCount}/${runes.totalRunes} (${runes.percent}%)`}>
+                  {s.totalLevels}/{s.maxTotalLevels} · 符{runes.unlockedCount}/{runes.totalRunes}
+                </span>;
               })()}
               <button className="talent-quick" disabled={!nextSkill} onClick={state.upgradeCheapestSkill}
                 title={nextSkill ? `升级 ${nextSkill.name} · 钻石升级，下次施放生效` : '钻石不足或全部技能已满级'}>

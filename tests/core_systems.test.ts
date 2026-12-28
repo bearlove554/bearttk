@@ -53,7 +53,7 @@ import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip, getMutatorFocusT
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, formatSynergyTooltip, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
-import { getNextSkillRune, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
+import { getNextSkillRune, getSkillRunesOverview, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, getTopStackedChip, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
 import { advanceTutorial, getTutorialProgress, getTutorialStep, resolveTutorialDone, TUTORIAL_REWARD_GEMS } from '../src/data/tutorial';
 import { getNextWeaponCodexGoal, getWeaponCodex, getWeaponCodexRewardPool, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
@@ -8968,5 +8968,27 @@ describe('Z231 empty gem slots counter', () => {
       wangmengxin: { type: 'amethyst', tier: 1 },
       xiaoshuo: { type: 'topaz', tier: 1 },
     }), 0);
+  });
+});
+
+describe('Z232 skill runes total awakening overview', () => {
+  test('counts unlocked Lv.3/Lv.6 runes across all active skills and hero buffs', () => {
+    const start = getSkillRunesOverview(
+      { missile: 1, lightning: 1, barrage: 1 },
+      { yanxiong: 1, laosi: 1, laopeng: 1 },
+    );
+    assert.deepEqual(start, { unlockedCount: 0, totalRunes: 12, percent: 0 });
+
+    const mid = getSkillRunesOverview(
+      { missile: 3, lightning: 6, barrage: 1 },
+      { yanxiong: 3, laosi: 6, laopeng: 1 },
+    );
+    assert.deepEqual(mid, { unlockedCount: 6, totalRunes: 12, percent: 50 });
+
+    const max = getSkillRunesOverview(
+      { missile: 6, lightning: 6, barrage: 6 },
+      { yanxiong: 6, laosi: 6, laopeng: 6 },
+    );
+    assert.deepEqual(max, { unlockedCount: 12, totalRunes: 12, percent: 100 });
   });
 });
