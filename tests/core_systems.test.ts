@@ -62,7 +62,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, getWeaponReforgeAdvice, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, getWeaponPowerGrade, getWeaponReforgeAdvice, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -9168,5 +9168,25 @@ describe('Z245 last-stand threshold HP info', () => {
     const trial = getLastStandThresholdInfo(2, 20, true);
     assert.isFalse(trial.active);
     assert.include(trial.tooltip, '试炼模式');
+  });
+});
+
+describe('Z246 weapon power grade badge', () => {
+  test('maps weapon power scores cleanly from C up to EX grade', () => {
+    const base = rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'common' });
+    const lowC = { ...base, rarity: 'common' as const, enhanceLevel: 0, affixes: [{ type: 'atkPct' as const, value: 5 }] };
+    assert.equal(getWeaponPowerGrade(lowC).grade, 'C');
+
+    const highEx = {
+      ...base,
+      rarity: 'legendary' as const,
+      enhanceLevel: MAX_WEAPON_ENHANCE,
+      affixes: [
+        { type: 'atkPct' as const, value: 60 },
+        { type: 'fireRatePct' as const, value: 40 },
+        { type: 'critDmgPct' as const, value: 80 },
+      ],
+    };
+    assert.equal(getWeaponPowerGrade(highEx).grade, 'EX');
   });
 });

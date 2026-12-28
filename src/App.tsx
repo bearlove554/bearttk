@@ -67,7 +67,7 @@ import { formatResonanceStripHint, getActiveResonances, RESONANCE_DEFS } from '@
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, getWeaponReforgeAdvice, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, getWeaponPowerGrade, getWeaponReforgeAdvice, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexNextActionHint, getCodexOverview } from '@/data/codexOverview';
@@ -556,6 +556,10 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
           onClick={() => state.toggleWeaponLock(weapon.id)}>{weapon.locked ? '🔒' : '🔓'}</button>
       </div>
       <div className="my-1 flex flex-wrap items-center gap-1 text-[11px] font-bold">
+        {(() => {
+          const pg = getWeaponPowerGrade(weapon);
+          return <span className="rounded px-1 text-[10px] font-black text-slate-950" style={{ background: pg.color }}>{pg.grade}</span>;
+        })()}
         <span className="text-amber-200">评分 {weaponPowerScore(weapon)}</span>
         {(() => {
           const quality = weaponRollQuality(weapon);

@@ -481,6 +481,15 @@ export function getWeaponReforgeAdvice(weapon: Weapon): string {
   return `🔄 当前完美度 ${percent}%（${grade}），推荐洗练或「洗至更强」冲高分。`;
 }
 
+export function getWeaponPowerGrade(weapon: Weapon): { grade: 'EX' | 'S' | 'A' | 'B' | 'C'; color: string } {
+  const score = weaponPowerScore(weapon);
+  if (score >= 220) return { grade: 'EX', color: '#2dd4bf' };
+  if (score >= 150) return { grade: 'S', color: '#fde047' };
+  if (score >= 90) return { grade: 'A', color: '#c084fc' };
+  if (score >= 45) return { grade: 'B', color: '#38bdf8' };
+  return { grade: 'C', color: '#94a3b8' };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;
