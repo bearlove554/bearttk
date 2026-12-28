@@ -48,3 +48,13 @@ export function getNextStreakTier(streakDays: number): NextStreakTier | null {
     daysRemaining: next.targetDays - days,
   };
 }
+
+export function getStreakStatusLabel(streakDays: number): string {
+  const days = Math.max(0, Math.floor(streakDays) || 0);
+  if (days <= 0) return '尚未开启（首签 +2%金）';
+  const bonus = getStreakGoldBonus(days);
+  const next = getNextStreakTier(days);
+  return next
+    ? `${days} 天 (+${bonus}%金 · 差${next.daysRemaining}天升+${next.bonusPct}%)`
+    : `${days} 天 (+${bonus}%金 · 满档)`;
+}

@@ -38,7 +38,7 @@ import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrial
 import { isNewEndlessHallRecord, recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getNextEndlessMilestone } from '../src/data/endlessMilestones';
 import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
-import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
+import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, getStreakStatusLabel, previousDateKey } from '../src/data/dailyStreak';
 import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, getFieldEventDescription, pickFieldEvent } from '../src/data/fieldEvents';
@@ -8704,5 +8704,14 @@ describe('Z214 previewEnhanceWeaponMax single-weapon forecast', () => {
     assert.equal(actual, preview.upgrades);
     assert.equal(getState().equippedWeapons.laosi?.enhanceLevel, preview.targetLevel);
     assert.equal(startGold - getState().gold, preview.goldCost);
+  });
+});
+
+describe('Z215 daily streak status label formatter', () => {
+  test('formats streak days, gold bonus and next-tier countdown cleanly across all tiers', () => {
+    assert.include(getStreakStatusLabel(0), '尚未开启');
+    assert.equal(getStreakStatusLabel(2), '2 天 (+2%金 · 差1天升+5%)');
+    assert.equal(getStreakStatusLabel(5), '5 天 (+5%金 · 差2天升+10%)');
+    assert.equal(getStreakStatusLabel(9), '9 天 (+10%金 · 满档)');
   });
 });

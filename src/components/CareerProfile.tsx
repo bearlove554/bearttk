@@ -4,6 +4,7 @@ import { computeAccountScore, getNextAccountGradeGoal } from '@/data/accountScor
 import { getLowestCompletionItem, getOverallCompletion } from '@/data/completion';
 import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
+import { getStreakStatusLabel } from '@/data/dailyStreak';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
 import { CHALLENGE_MEDALS, getChallengeMedalsSummary, MEDAL_CRIT_PERCENT, sortMedalsByPriority } from '@/data/medals';
 import { getPerfectStreakProgress } from '@/data/perfectStreak';
@@ -88,7 +89,7 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
     ['最高连杀', stats.maxComboRecord.toLocaleString()], ['激活羁绊', `${summary.synergies.length} 组`],
     ['遗物总等级', `${summary.relicTotal} 级`], ['成就进度', summary.achievements],
     ...(stats.peakDpsRecord > 0 ? [['历史峰值秒伤', stats.peakDpsRecord.toLocaleString()]] : []),
-    ...(stats.streakDays > 0 ? [['连续打卡', `${stats.streakDays} 天`]] : []),
+    ...(stats.streakDays > 0 ? [['连续打卡', getStreakStatusLabel(stats.streakDays)]] : []),
     ...(stats.bestTrialDamage > 0 ? [
       ['试炼最高总伤', stats.bestTrialDamage.toLocaleString()],
       [`${DPS_TRIAL_DURATION_SEC}秒火力试炼评级`, getTrialRating(stats.bestTrialDamage)],
