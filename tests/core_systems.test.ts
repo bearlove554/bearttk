@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUpgradeAllTalents, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUpgradeAllTalents, previewUpgradeAllUnits, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -8365,5 +8365,19 @@ describe('Z193 previewUpgradeAllTalents batch forecast', () => {
     assert.equal(actual, preview.upgrades);
     assert.equal(startGold - getState().gold, preview.goldCost);
     assert.equal(startGems - getState().gems, preview.gemCost);
+  });
+});
+
+describe('Z194 previewUpgradeAllUnits balanced batch forecast', () => {
+  test('matches real upgradeAllAffordableUnits count and gold cost within step cap', () => {
+    const startGold = 800;
+    const preview = previewUpgradeAllUnits(getState().units, startGold, 50);
+    assert.isAbove(preview.upgrades, 0);
+    assert.isAtMost(preview.goldCost, startGold);
+
+    setState({ gold: startGold });
+    const actual = getState().upgradeAllAffordableUnits(50);
+    assert.equal(actual, preview.upgrades);
+    assert.equal(startGold - getState().gold, preview.goldCost);
   });
 });

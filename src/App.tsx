@@ -42,6 +42,7 @@ import {
   getWallUpgradeSummary,
   nextGameSpeed,
   previewUpgradeAllTalents,
+  previewUpgradeAllUnits,
   talentUpgradeCost,
   UNIT_DEFS,
   UNIT_TRAITS,
@@ -2632,9 +2633,12 @@ export default function App(): ReactElement {
                     <button type="button" className="defense-pill" disabled={!nextUnit}
                       title={nextUnit ? `一键升级最划算干员 ${nextUnit.def.name}（🪙${formatNum(nextUnit.cost)}）` : '金币不足以升级干员'}
                       onClick={() => { if (state.upgradeCheapestUnit()) playSfx('level'); }}>⚡均升</button>
-                    <button type="button" className="defense-pill" disabled={!nextUnit}
-                      title="按最便宜优先均衡连升全部可负担干员（单次最多 +50 级）"
-                      onClick={() => state.upgradeAllAffordableUnits(50)}>连升</button>
+                    {(() => {
+                      const allUnits = previewUpgradeAllUnits(state.units, state.gold, 50);
+                      return <button type="button" className="defense-pill" disabled={!nextUnit}
+                        title={allUnits.upgrades > 0 ? `消耗 🪙${formatNum(allUnits.goldCost)}，均衡连升已解锁干员共 +${allUnits.upgrades} 级` : '按最便宜优先均衡连升全部可负担干员（单次最多 +50 级）'}
+                        onClick={() => state.upgradeAllAffordableUnits(50)}>连升{allUnits.upgrades > 0 ? ` (+${allUnits.upgrades})` : ''}</button>;
+                    })()}
                   </>;
                 })()}
                 <AutoUpgradeSwitch state={state} compact />

@@ -303,6 +303,44 @@ export function previewUpgradeAllTalents(levels: TalentLevels, gold: number, gem
   return { upgrades, goldCost, gemCost };
 }
 
+export interface UpgradeAllUnitsPreview {
+  upgrades: number;
+  goldCost: number;
+}
+
+export function previewUpgradeAllUnits(
+  units: Record<UnitId, { unlocked: boolean; level: number }>,
+  gold: number,
+  maxSteps = 50,
+): UpgradeAllUnitsPreview {
+  let remGold = Math.max(0, Number.isFinite(gold) ? gold : 0);
+  const simLevels: Record<string, number> = {};
+  for (const def of UNIT_DEFS) {
+    if (units[def.id]?.unlocked) simLevels[def.id] = units[def.id].level;
+  }
+  let upgrades = 0;
+  let goldCost = 0;
+  const limit = Math.max(1, Math.floor(maxSteps) || 50);
+  while (upgrades < limit) {
+    let bestDef: typeof UNIT_DEFS[number] | null = null;
+    let bestCost = Infinity;
+    for (const def of UNIT_DEFS) {
+      if (!(def.id in simLevels)) continue;
+      const cost = unitUpgradeCost(def, simLevels[def.id]);
+      if (cost <= remGold && cost < bestCost) {
+        bestCost = cost;
+        bestDef = def;
+      }
+    }
+    if (!bestDef) break;
+    remGold -= bestCost;
+    goldCost += bestCost;
+    simLevels[bestDef.id] += 1;
+    upgrades += 1;
+  }
+  return { upgrades, goldCost };
+}
+
 export function getSkillSummary(levels: Record<SkillId, number>): TreeProgressSummary {
   let totalLevels = 0;
   let maxedCount = 0;
