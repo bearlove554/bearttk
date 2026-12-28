@@ -385,6 +385,46 @@ export function previewEnhanceAllEquipped(equippedWeapons: EquippedWeapons, gold
   return { upgrades, goldCost };
 }
 
+export interface AscendAllPreview {
+  count: number;
+  goldCost: number;
+  shardCost: number;
+}
+
+export function previewAscendAllEquipped(
+  equippedWeapons: EquippedWeapons,
+  gold: number,
+  relicShards: number,
+): AscendAllPreview {
+  let remGold = Math.max(0, Number.isFinite(gold) ? gold : 0);
+  let remShards = Math.max(0, Number.isFinite(relicShards) ? relicShards : 0);
+  const sim: { rarity: WeaponRarity }[] = [];
+  for (const w of Object.values(equippedWeapons)) {
+    if (w) sim.push({ rarity: w.rarity });
+  }
+  let count = 0;
+  let goldCost = 0;
+  let shardCost = 0;
+  let progressed = true;
+  while (progressed) {
+    progressed = false;
+    for (const item of sim) {
+      const cost = WEAPON_ASCEND_COST[item.rarity];
+      if (!cost) continue;
+      if (remShards >= cost.shards && remGold >= cost.gold) {
+        remShards -= cost.shards;
+        remGold -= cost.gold;
+        shardCost += cost.shards;
+        goldCost += cost.gold;
+        item.rarity = cost.nextRarity;
+        count += 1;
+        progressed = true;
+      }
+    }
+  }
+  return { count, goldCost, shardCost };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

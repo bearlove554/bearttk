@@ -60,7 +60,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -792,12 +792,15 @@ function WeaponArmory({ state, hero, selectHero }: {
           ⚒️ 一键全强装备{enh.upgrades > 0 ? ` (+${enh.upgrades})` : ''}
         </button>;
       })()}
-      <button className="weapon-auto"
-        disabled={!Object.values(equippedWeapons).some(w => {
-          const cost = w && WEAPON_ASCEND_COST[w.rarity];
-          return Boolean(cost && state.relicShards >= cost.shards && state.gold >= cost.gold);
-        })}
-        onClick={state.ascendAllEquippedWeapons}>🌟 一键升品装备</button>
+      {(() => {
+        const asc = previewAscendAllEquipped(equippedWeapons, state.gold, state.relicShards);
+        return <button className="weapon-auto"
+          disabled={asc.count === 0}
+          title={asc.count > 0 ? `消耗 🪙${formatNum(asc.goldCost)} + ◆${asc.shardCost}碎片，累计升品 ${asc.count} 次` : '资源不足或已装备武器全部为传奇/不可升品'}
+          onClick={state.ascendAllEquippedWeapons}>
+          🌟 一键升品装备{asc.count > 0 ? ` (${asc.count}次)` : ''}
+        </button>;
+      })()}
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && (item.rarity === 'epic' || item.rarity === 'legendary'))}
         onClick={state.lockHighRarityWeapons}>🔒 锁史诗+</button>
       <button className="weapon-auto" disabled={!weaponInventory.some(item => !item.locked && weaponRollQuality(item).percent >= 85)}

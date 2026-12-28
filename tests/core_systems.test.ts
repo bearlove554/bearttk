@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -8270,5 +8270,22 @@ describe('Z188 previewEnhanceAllEquipped greedy forecast', () => {
     const actualUpgrades = getState().enhanceAllEquippedWeapons();
     assert.equal(actualUpgrades, preview.upgrades);
     assert.equal(startGold - getState().gold, preview.goldCost);
+  });
+});
+
+describe('Z189 previewAscendAllEquipped multi-tier forecast', () => {
+  test('matches real ascendAllEquippedWeapons count, gold cost and shard cost', () => {
+    const rareW = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), id: 'asc1', heroId: 'laosi' as const, rarity: 'rare' as const };
+    const epicW = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }), id: 'asc2', heroId: 'yanxiong' as const, rarity: 'epic' as const };
+    const startGold = 50_000;
+    const startShards = 20;
+    const preview = previewAscendAllEquipped({ laosi: rareW, yanxiong: epicW }, startGold, startShards);
+    assert.equal(preview.count, 3); // rare->epic->legendary + epic->legendary
+
+    setState({ equippedWeapons: { laosi: rareW, yanxiong: epicW }, gold: startGold, relicShards: startShards });
+    const actual = getState().ascendAllEquippedWeapons();
+    assert.equal(actual, preview.count);
+    assert.equal(startGold - getState().gold, preview.goldCost);
+    assert.equal(startShards - getState().relicShards, preview.shardCost);
   });
 });
