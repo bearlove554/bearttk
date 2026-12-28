@@ -268,6 +268,41 @@ export function getTalentSummary(levels: TalentLevels): TreeProgressSummary {
   return { totalLevels, maxTotalLevels, maxedCount, completionPct: Math.round((totalLevels / maxTotalLevels) * 100) };
 }
 
+export interface UpgradeAllTalentsPreview {
+  upgrades: number;
+  goldCost: number;
+  gemCost: number;
+}
+
+export function previewUpgradeAllTalents(levels: TalentLevels, gold: number, gems: number): UpgradeAllTalentsPreview {
+  const wallet = {
+    gold: Math.max(0, Number.isFinite(gold) ? gold : 0),
+    gems: Math.max(0, Number.isFinite(gems) ? gems : 0),
+  };
+  const sim = { ...levels };
+  let upgrades = 0;
+  let goldCost = 0;
+  let gemCost = 0;
+  while (true) {
+    let best: { def: TalentDef; cost: number } | null = null;
+    for (const def of TALENT_DEFS) {
+      const lv = sim[def.id] ?? 0;
+      if (lv >= MAX_TALENT_LEVEL) continue;
+      const cost = talentUpgradeCost(def, lv);
+      if (cost <= wallet[def.currency] && (!best || cost < best.cost)) {
+        best = { def, cost };
+      }
+    }
+    if (!best) break;
+    wallet[best.def.currency] -= best.cost;
+    if (best.def.currency === 'gems') gemCost += best.cost;
+    else goldCost += best.cost;
+    sim[best.def.id] = (sim[best.def.id] ?? 0) + 1;
+    upgrades += 1;
+  }
+  return { upgrades, goldCost, gemCost };
+}
+
 export function getSkillSummary(levels: Record<SkillId, number>): TreeProgressSummary {
   let totalLevels = 0;
   let maxedCount = 0;

@@ -41,6 +41,7 @@ import {
   getWallRepairNeed,
   getWallUpgradeSummary,
   nextGameSpeed,
+  previewUpgradeAllTalents,
   talentUpgradeCost,
   UNIT_DEFS,
   UNIT_TRAITS,
@@ -2655,8 +2656,16 @@ export default function App(): ReactElement {
                 ⚡ 点最划算
                 {nextTalent && <span>{nextTalent.def.currency === 'gems' ? '💎' : '🪙'}{nextTalent.cost}</span>}
               </button>
-              <button className="defense-pill" disabled={!nextTalent} onClick={state.upgradeAllAffordableTalents}
-                title="按最便宜优先一口气连升全部可负担的永久天赋">全升</button>
+              {(() => {
+                const allTal = previewUpgradeAllTalents(state.talentLevels, state.gold, state.gems);
+                const costParts: string[] = [];
+                if (allTal.goldCost > 0) costParts.push(`🪙${formatNum(allTal.goldCost)}`);
+                if (allTal.gemCost > 0) costParts.push(`💎${formatNum(allTal.gemCost)}`);
+                return <button className="defense-pill" disabled={!nextTalent} onClick={state.upgradeAllAffordableTalents}
+                  title={allTal.upgrades > 0 ? `消耗 ${costParts.join(' + ')}，连升永久天赋共 +${allTal.upgrades} 级` : '按最便宜优先一口气连升全部可负担的永久天赋'}>
+                  全升{allTal.upgrades > 0 ? ` (+${allTal.upgrades})` : ''}
+                </button>;
+              })()}
             </div> : <div className="flex items-center gap-1">
               {(() => {
                 const s = getSkillSummary(state.skillLevels);

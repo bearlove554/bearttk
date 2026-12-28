@@ -65,7 +65,7 @@ import {
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
-  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, skillCooldown,
+  combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUpgradeAllTalents, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
 import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
@@ -8347,5 +8347,23 @@ describe('Z192 previewUpgradeAllFacilities batch forecast', () => {
     const actual = getState().upgradeAllAffordableFacilities();
     assert.equal(actual, preview.upgrades);
     assert.equal(startGold - getState().gold, preview.goldCost);
+  });
+});
+
+describe('Z193 previewUpgradeAllTalents batch forecast', () => {
+  test('matches real upgradeAllAffordableTalents count, gold cost and gem cost', () => {
+    const startLevels = { attack: 0, fireRate: 0, critChance: 0, critDamage: 0, goldBonus: 0, wallArmor: 0, knockback: 0 };
+    const startGold = 2_000;
+    const startGems = 30;
+    const preview = previewUpgradeAllTalents(startLevels, startGold, startGems);
+    assert.isAbove(preview.upgrades, 0);
+    assert.isAtMost(preview.goldCost, startGold);
+    assert.isAtMost(preview.gemCost, startGems);
+
+    setState({ talentLevels: startLevels, gold: startGold, gems: startGems });
+    const actual = getState().upgradeAllAffordableTalents();
+    assert.equal(actual, preview.upgrades);
+    assert.equal(startGold - getState().gold, preview.goldCost);
+    assert.equal(startGems - getState().gems, preview.gemCost);
   });
 });
