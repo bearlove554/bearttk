@@ -6050,7 +6050,7 @@ describe('Z56 build snapshot share formatter', () => {
     getState().setFormation('assault');
     getState().recordLiveDps(54_321);
     const text = formatBuildSnapshot(getState(), 12_345);
-    assert.include(text, 'v7.0');
+    assert.include(text, 'v8.0');
     assert.include(text, '12,345');
     assert.include(text, '54,321');
     assert.include(text, '狂攻阵型');
@@ -6775,7 +6775,7 @@ describe('Z100 v6.0 centennial full-stack endgame lifecycle', () => {
     assert.ok(nextMs);
 
     const snapshot = formatBuildSnapshot(getState(), 88_888);
-    assert.include(snapshot, 'v7.0');
+    assert.include(snapshot, 'v8.0');
 
     const exported = exportGame(getState());
     const restored = importGame(exported);
@@ -7140,7 +7140,7 @@ describe('Z120 milestone: MVP snapshot & Z101-Z119 integrated telemetry check', 
     const shares = computeHeroDpsShare(state);
     assert.isAtLeast(shares.length, 5);
     const snapshot = formatBuildSnapshot(state, state.getTotalDps());
-    assert.include(snapshot, 'v7.0');
+    assert.include(snapshot, 'v8.0');
     assert.include(snapshot, '核心主力');
     assert.include(snapshot, shares[0].name);
 
@@ -7645,7 +7645,7 @@ describe('Z150 v7.0 Legendary Commander milestone integration suite', () => {
     assert.equal(getState().castAllReadySkills(), readyBefore.totalReady);
 
     const snapshot = formatBuildSnapshot(getState(), getState().getTotalDps());
-    assert.include(snapshot, 'v7.0');
+    assert.include(snapshot, 'v8.0');
     assert.include(snapshot, '核心主力');
 
     assert.isNotNull(getNextPrestigeMedalHint(getState()));
@@ -8936,5 +8936,23 @@ describe('Z229 codex overview next-action hint', () => {
       weapons: { done: 20, total: 20 }, bosses: { done: 4, total: 4 }, mobs: { done: 7, total: 7 },
     });
     assert.include(full, '100% 全收录');
+  });
+});
+
+describe('Z230 milestone: v8.0 build snapshot sync and Z221-Z230 integrated check', () => {
+  test('verifies v8.0 build snapshot branding and Z221-Z229 telemetry coherence', () => {
+    const snapshot = formatBuildSnapshot(getState(), 123_456);
+    assert.include(snapshot, 'v8.0');
+    assert.include(snapshot, '123,456');
+
+    assert.include(formatSynergyTooltip(newGame().units), '火力压制');
+    assert.include(formatResonanceStripHint({}, {}), '0/5');
+    assert.equal(getEndlessMilestonesSummary([]).remainingGems, 156);
+    assert.equal(getBountyChestCountdown(freshBounties(localDateKey())).remainingBounties, BOUNTIES.length);
+    assert.equal(getMarketOfferTag('shard'), '6折特惠');
+    assert.include(getWeatherTacticalTip('acid-rain'), '+8%');
+    assert.equal(getMasteryRewardPoolSummary([]).maxAttackPercent, 25);
+    assert.equal(getWeaponCodexRewardPool([]).maxCritPct, 8);
+    assert.include(getCodexNextActionHint(getCodexOverview(newGame())), '最易补齐');
   });
 });

@@ -73,7 +73,7 @@ export function formatBuildSnapshot(state: BuildState & { peakDpsRecord?: number
   const tier = evaluatePowerTier(dps).current;
   const topHero = computeHeroDpsShare(state, now)[0];
   const lines = [
-    `【五雄末日高楼 v7.0 · ${tier.grade}级 ${tier.title} · 构筑简报】`,
+    `【五雄末日高楼 v8.0 · ${tier.grade}级 ${tier.title} · 构筑简报】`,
     `⚔️ 理论秒伤：${Math.round(dps).toLocaleString()}　📈 历史峰值：${Math.round(state.peakDpsRecord ?? 0).toLocaleString()}`,
     `💥 总攻击 ×${build.attackMultiplier.toFixed(2)} ｜ 射速 ×${build.fireRateMultiplier.toFixed(2)} ｜ 暴击 ${Math.round(build.critChance * 100)}% / ${Math.round(build.critDamage * 100)}%`,
     `🛡️ 战术阵型：${build.formation.icon} ${build.formation.name} ｜ 宝石共鸣：${build.gemResonance.name}`,
