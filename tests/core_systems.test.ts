@@ -44,7 +44,7 @@ import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStat
 import { computeGoldenRaiderGold, FIELD_EVENTS, getFieldEventDescription, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
-import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
+import { CHALLENGE_MEDALS, getChallengeMedalsSummary, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
@@ -8669,5 +8669,23 @@ describe('Z212 daily mutator focus tag', () => {
     assert.equal(tags.length, DAILY_MUTATORS.length);
     assert.equal(new Set(tags).size, DAILY_MUTATORS.length);
     assert.equal(getMutatorFocusTag({ id: 'gold-rush' }), '💰 刷金红利日');
+  });
+});
+
+describe('Z213 challenge medals remaining gems and crit potential summary', () => {
+  test('aggregates claimed count, crit progress and remaining gems accurately', () => {
+    const empty = getChallengeMedalsSummary([]);
+    assert.equal(empty.claimedCount, 0);
+    assert.equal(empty.totalCount, CHALLENGE_MEDALS.length);
+    assert.equal(empty.currentCritPct, 0);
+    assert.equal(empty.maxCritPct, 16);
+    assert.equal(empty.remainingGems, 55);
+    assert.isFalse(empty.allClaimed);
+
+    const done = getChallengeMedalsSummary(CHALLENGE_MEDALS.map(m => m.id));
+    assert.equal(done.claimedCount, 4);
+    assert.equal(done.currentCritPct, 16);
+    assert.equal(done.remainingGems, 0);
+    assert.isTrue(done.allClaimed);
   });
 });

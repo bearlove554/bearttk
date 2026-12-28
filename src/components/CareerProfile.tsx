@@ -5,7 +5,7 @@ import { getLowestCompletionItem, getOverallCompletion } from '@/data/completion
 import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC, getTrialRating } from '@/data/dpsTrial';
-import { CHALLENGE_MEDALS, MEDAL_CRIT_PERCENT, medalCritPercent, sortMedalsByPriority } from '@/data/medals';
+import { CHALLENGE_MEDALS, getChallengeMedalsSummary, MEDAL_CRIT_PERCENT, sortMedalsByPriority } from '@/data/medals';
 import { getPerfectStreakProgress } from '@/data/perfectStreak';
 import { getSquadMaturitySummary } from '@/data/towerData';
 import { downloadBattlePoster } from '@/engine/battlePoster';
@@ -26,7 +26,13 @@ function ChallengeMedals({ stats }: { stats: TowerGameState }) {
         <span className="text-xs tabular-nums">{stats.claimedMedals.length}/{CHALLENGE_MEDALS.length}</span>
       </div>
     </div>
-    <p className="mt-0.5 mb-2 text-[11px] text-slate-300">每领取一枚，全队暴击伤害永久 +{MEDAL_CRIT_PERCENT}% · 当前 <b className="hud-accent">+{medalCritPercent(stats.claimedMedals)}%</b></p>
+    {(() => {
+      const ms = getChallengeMedalsSummary(stats.claimedMedals);
+      return <p className="mt-0.5 mb-2 text-[11px] text-slate-300">
+        每领取一枚，全队暴击伤害永久 +{MEDAL_CRIT_PERCENT}% · 当前 <b className="hud-accent">+{ms.currentCritPct}%/{ms.maxCritPct}%</b>
+        {ms.allClaimed ? ' · ✓ 全勋章制霸' : ` · 待领 ${ms.remainingGems}💎`}
+      </p>;
+    })()}
     <div className="grid grid-cols-2 gap-1.5">
       {ordered.map(({ id, icon, name, description, counter, target, gems }) => {
         const progress = Math.min(stats[counter], target);

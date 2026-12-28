@@ -33,3 +33,29 @@ export function sortMedalsByPriority(
     return 0;
   });
 }
+
+export interface ChallengeMedalsSummary {
+  claimedCount: number;
+  totalCount: number;
+  currentCritPct: number;
+  maxCritPct: number;
+  remainingGems: number;
+  allClaimed: boolean;
+}
+
+export function getChallengeMedalsSummary(claimed: readonly MedalId[]): ChallengeMedalsSummary {
+  let claimedCount = 0;
+  let remainingGems = 0;
+  for (const medal of CHALLENGE_MEDALS) {
+    if (claimed.includes(medal.id)) claimedCount += 1;
+    else remainingGems += medal.gems;
+  }
+  return {
+    claimedCount,
+    totalCount: CHALLENGE_MEDALS.length,
+    currentCritPct: claimedCount * MEDAL_CRIT_PERCENT,
+    maxCritPct: CHALLENGE_MEDALS.length * MEDAL_CRIT_PERCENT,
+    remainingGems,
+    allClaimed: claimedCount >= CHALLENGE_MEDALS.length,
+  };
+}
