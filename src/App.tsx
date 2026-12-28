@@ -41,6 +41,7 @@ import {
   getWallRepairNeed,
   getWallUpgradeSummary,
   nextGameSpeed,
+  previewUpgradeAllSkills,
   previewUpgradeAllTalents,
   previewUpgradeAllUnits,
   talentUpgradeCost,
@@ -2680,8 +2681,13 @@ export default function App(): ReactElement {
                 ⚡ 点最划算技能
                 {nextSkill && <span>💎{nextSkill.cost}</span>}
               </button>
-              <button className="defense-pill" disabled={!nextSkill} onClick={state.upgradeAllAffordableSkills}
-                title="按最便宜优先一口气连升全部可负担的主动技能与英雄大招">全升</button>
+              {(() => {
+                const allSk = previewUpgradeAllSkills(state.skillLevels, state.heroBuffLevels, state.gems);
+                return <button className="defense-pill" disabled={!nextSkill} onClick={state.upgradeAllAffordableSkills}
+                  title={allSk.upgrades > 0 ? `消耗 💎${formatNum(allSk.gemCost)}，连升主动技能与英雄大招共 +${allSk.upgrades} 级` : '按最便宜优先一口气连升全部可负担的主动技能与英雄大招'}>
+                  全升{allSk.upgrades > 0 ? ` (+${allSk.upgrades})` : ''}
+                </button>;
+              })()}
             </div>}
           </div>
 

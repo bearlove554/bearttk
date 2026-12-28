@@ -341,6 +341,43 @@ export function previewUpgradeAllUnits(
   return { upgrades, goldCost };
 }
 
+export interface UpgradeAllSkillsPreview {
+  upgrades: number;
+  gemCost: number;
+}
+
+export function previewUpgradeAllSkills(
+  skillLevels: Record<SkillId, number>,
+  heroBuffLevels: Record<HeroActiveBuffDef['id'], number>,
+  gems: number,
+): UpgradeAllSkillsPreview {
+  let remGems = Math.max(0, Number.isFinite(gems) ? gems : 0);
+  const pool: number[] = [
+    ...ACTIVE_SKILLS.map(s => Math.min(MAX_SKILL_LEVEL, Math.max(1, Math.floor(skillLevels[s.id]) || 1))),
+    ...HERO_BUFF_SKILLS.map(b => Math.min(MAX_SKILL_LEVEL, Math.max(1, Math.floor(heroBuffLevels[b.id]) || 1))),
+  ];
+  let upgrades = 0;
+  let gemCost = 0;
+  while (true) {
+    let bestIdx = -1;
+    let bestCost = Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      if (pool[i] >= MAX_SKILL_LEVEL) continue;
+      const cost = skillUpgradeCost(pool[i]);
+      if (cost <= remGems && cost < bestCost) {
+        bestCost = cost;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    remGems -= bestCost;
+    gemCost += bestCost;
+    pool[bestIdx] += 1;
+    upgrades += 1;
+  }
+  return { upgrades, gemCost };
+}
+
 export function getSkillSummary(levels: Record<SkillId, number>): TreeProgressSummary {
   let totalLevels = 0;
   let maxedCount = 0;
