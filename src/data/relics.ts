@@ -118,3 +118,12 @@ export function previewUpgradeAllRelics(levels: RelicLevels, relicShards: number
     shardCost: upgrades * RELIC_COST.shards,
   };
 }
+
+export function getRelicShardsToMax(levels: RelicLevels): number {
+  let missingLevels = 0;
+  for (const def of RELIC_DEFS) {
+    const lv = Math.min(MAX_RELIC_LEVEL, Math.max(0, Math.floor(levels[def.id]) || 0));
+    missingLevels += MAX_RELIC_LEVEL - lv;
+  }
+  return missingLevels * RELIC_COST.shards;
+}

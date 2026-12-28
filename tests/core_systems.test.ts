@@ -46,7 +46,7 @@ import { computeGoldenRaiderGold, FIELD_EVENTS, getFieldEventDescription, pickFi
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, formatLoadoutSlotDetail, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, getChallengeMedalsSummary, sortMedalsByPriority } from '../src/data/medals';
-import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicShardsToMax, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, formatResonanceStripHint, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress, isEliteWave } from '../src/data/stages';
@@ -9207,5 +9207,13 @@ describe('Z247 closest achievement sprint goal', () => {
       { def: ACHIEVEMENT_DEFS[0], progress: ACHIEVEMENT_DEFS[0].target, claimed: true, ready: false },
       { def: ACHIEVEMENT_DEFS[1], progress: ACHIEVEMENT_DEFS[1].target, claimed: false, ready: true },
     ]));
+  });
+});
+
+describe('Z248 relic armory shards-to-max calculator', () => {
+  test('computes exact remaining shards to max all 6 legendary relics', () => {
+    assert.equal(getRelicShardsToMax({ abacus: 0, bowl: 0, tome: 0, bond: 0, horn: 0, star: 0 }), 30);
+    assert.equal(getRelicShardsToMax({ abacus: 5, bowl: 4, tome: 5, bond: 3, horn: 5, star: 5 }), 3);
+    assert.equal(getRelicShardsToMax({ abacus: 5, bowl: 5, tome: 5, bond: 5, horn: 5, star: 5 }), 0);
   });
 });

@@ -62,7 +62,7 @@ import {
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, flareGold, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '@/data/bestiary';
-import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicShardsToMax, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { formatResonanceStripHint, getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue } from '@/data/bossAbilities';
 import {
@@ -974,6 +974,10 @@ function RelicArmory({ state }: { state: TowerGameState }) {
     </div>
     <p className="mt-1 text-[11px] text-slate-300">
       击败首领必得 1 枚碎片 · 已集齐 <b className="text-amber-200">{relicSummary.unlockedCount}/{relicSummary.totalRelics}</b> 件 · 总进度 <b className="text-teal-200">{relicSummary.completionPct}%</b>
+      {(() => {
+        const toMax = getRelicShardsToMax(state.relicLevels);
+        return toMax > 0 ? ` · 距全满还需 ◆${toMax}` : ' · 👑 全部满级！';
+      })()}
     </p>
     {RELIC_DEFS.map(({ id, name, summary }) => {
       const level = state.relicLevels[id];
