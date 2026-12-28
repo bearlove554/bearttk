@@ -9143,3 +9143,11 @@ describe('Z243 attack factor bottleneck diagnosis', () => {
     assert.include(full.hint, '全面点亮');
   });
 });
+
+describe('Z244 battle report v8.0 header & highlight badge', () => {
+  test('includes v8.0 edition tag and career highlight badge in shareable text report', () => {
+    const report = formatBattleReport({ ...newGame(), bestEndlessWave: 36, highestStageIndex: 15 });
+    assert.include(report, 'v8.0');
+    assert.include(report, '无尽第36波主宰');
+  });
+});

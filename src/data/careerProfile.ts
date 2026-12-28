@@ -126,7 +126,7 @@ export function formatBattleReport(stats: Progress, collectionPct = getCollectio
   const gemRes = getGemResonance(stats.equippedGems);
   const medals = stats.prestigeMedals > 0 ? `　军功勋章：${stats.prestigeMedals} 枚` : '';
   return [
-    `🏅 五雄末日高楼 · ${getCommanderRank(stats).rank}战报`,
+    `🏅 五雄末日高楼 v8.0 · ${getCommanderRank(stats).rank}战报 · ${getCareerHighlightBadge(stats)}`,
     `指挥官称号：${title.icon} ${title.name}　综合评分：${computeAccountScore(stats).toLocaleString()} 分`,
     `最高防区：${stage}　无尽纪录：${stats.bestEndlessWave} 波`,
     ...(bestTrialDamage > 0 ? [`🎯 极限火力试炼 · ${DPS_TRIAL_DURATION_SEC}秒最高总伤：${bestTrialDamage}　评级：${getTrialRating(bestTrialDamage)}`] : []),
