@@ -5,7 +5,7 @@ import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } from '../src/data/accountScore';
-import { getCodexOverview } from '../src/data/codexOverview';
+import { getCodexNextActionHint, getCodexOverview } from '../src/data/codexOverview';
 import { getCosmeticCollectionProgress, getNextCosmeticUnlockHint } from '../src/data/cosmetics';
 import { getLowestCompletionItem, getOverallCompletion } from '../src/data/completion';
 import { evaluateBuildTips, getBuildReadinessSummary } from '../src/data/buildAdvisor';
@@ -8919,5 +8919,22 @@ describe('Z228 weapon codex reward pool summary', () => {
     assert.equal(done.currentCritPct, 8);
     assert.equal(done.remainingGems, 0);
     assert.equal(done.remainingShards, 0);
+  });
+});
+
+describe('Z229 codex overview next-action hint', () => {
+  test('picks the pillar with fewest missing entries and celebrates 100% completion', () => {
+    const partial = getCodexNextActionHint({
+      totalCollected: 20, totalEntries: 31, percent: 65,
+      weapons: { done: 10, total: 20 }, bosses: { done: 3, total: 4 }, mobs: { done: 7, total: 7 },
+    });
+    assert.include(partial, '首领图鉴');
+    assert.include(partial, '还差 1 项');
+
+    const full = getCodexNextActionHint({
+      totalCollected: 31, totalEntries: 31, percent: 100,
+      weapons: { done: 20, total: 20 }, bosses: { done: 4, total: 4 }, mobs: { done: 7, total: 7 },
+    });
+    assert.include(full, '100% 全收录');
   });
 });

@@ -69,7 +69,7 @@ import {
   MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, getWeaponReforgeAdvice, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
-import { getCodexOverview } from '@/data/codexOverview';
+import { getCodexNextActionHint, getCodexOverview } from '@/data/codexOverview';
 import { getNextWeaponCodexGoal, getWeaponCodex, getWeaponCodexRewardPool, weaponKey } from '@/data/weaponCodex';
 import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
@@ -1615,6 +1615,7 @@ function Codex({ state, weapons }: { state: TowerGameState; weapons: ReturnType<
         <span>👑 首领 {overview.bosses.done}/{overview.bosses.total}</span>
         <span>🧟 敌怪 {overview.mobs.done}/{overview.mobs.total}</span>
       </div>
+      <div className="mt-1.5 text-[10px] font-bold text-amber-200/90">{getCodexNextActionHint(overview)}</div>
     </div>
     <WeaponCodex state={state} codex={weapons} />
     <div className="flex items-center justify-between gap-1 text-xs font-bold text-amber-100">
