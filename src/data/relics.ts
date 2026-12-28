@@ -98,3 +98,23 @@ export function getBossCodexSummary(
     remainingGems: (BOSS_DEFS.length - claimedCount) * CODEX_REWARD,
   };
 }
+
+export interface UpgradeAllRelicsPreview {
+  upgrades: number;
+  shardCost: number;
+}
+
+export function previewUpgradeAllRelics(levels: RelicLevels, relicShards: number): UpgradeAllRelicsPreview {
+  const safeShards = Math.max(0, Math.floor(relicShards) || 0);
+  let remainingCapacity = 0;
+  for (const def of RELIC_DEFS) {
+    const lv = Math.min(MAX_RELIC_LEVEL, Math.max(0, Math.floor(levels[def.id]) || 0));
+    remainingCapacity += MAX_RELIC_LEVEL - lv;
+  }
+  const affordable = Math.floor(safeShards / RELIC_COST.shards);
+  const upgrades = Math.min(remainingCapacity, affordable);
+  return {
+    upgrades,
+    shardCost: upgrades * RELIC_COST.shards,
+  };
+}

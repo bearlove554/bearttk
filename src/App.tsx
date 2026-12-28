@@ -55,7 +55,7 @@ import {
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, flareGold, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
 import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '@/data/bestiary';
-import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
 import {
@@ -927,9 +927,12 @@ function RelicArmory({ state }: { state: TowerGameState }) {
           onClick={() => { if (state.upgradeCheapestRelic()) playSfx('anvil'); }}>
           ⚡ 碎片锻造
         </button>
-        <button type="button" className="defense-pill" disabled={!nextRelic}
-          title="用剩余碎片按最低级优先一口气连锻全部可升级传奇遗物"
-          onClick={state.upgradeAllAffordableRelics}>全锻</button>
+        {(() => {
+          const allRelic = previewUpgradeAllRelics(state.relicLevels, state.relicShards);
+          return <button type="button" className="defense-pill" disabled={!nextRelic}
+            title={allRelic.upgrades > 0 ? `消耗 ◆${allRelic.shardCost} 枚碎片，连锻传奇遗物共 +${allRelic.upgrades} 级` : '用剩余碎片按最低级优先一口气连锻全部可升级传奇遗物'}
+            onClick={state.upgradeAllAffordableRelics}>全锻{allRelic.upgrades > 0 ? ` (+${allRelic.upgrades})` : ''}</button>;
+        })()}
       </div>
     </div>
     <p className="mt-1 text-[11px] text-slate-300">

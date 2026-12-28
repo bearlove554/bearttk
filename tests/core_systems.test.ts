@@ -45,7 +45,7 @@ import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/da
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
-import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
+import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
@@ -8320,5 +8320,17 @@ describe('Z190 milestone: previewCleanBagSafely and Z181-Z190 integrated check',
     assert.equal(getPowerTierGap(0).current.grade, 'D');
     assert.equal(getNextAccountGradeGoal(0).current.grade, 'C');
     assert.equal(getWeaponFilterCounts([epicW, lowCommon]).all, 2);
+  });
+});
+
+describe('Z191 previewUpgradeAllRelics batch forecast', () => {
+  test('matches real upgradeAllAffordableRelics upgrade count and shard cost, capping at max levels', () => {
+    const startLevels = { abacus: 4, bowl: 5, tome: 5, bond: 5, horn: 5, star: 4 };
+    assert.deepEqual(previewUpgradeAllRelics(startLevels, 10), { upgrades: 2, shardCost: 2 });
+
+    setState({ relicLevels: startLevels, relicShards: 10 });
+    const actual = getState().upgradeAllAffordableRelics();
+    assert.equal(actual, 2);
+    assert.equal(getState().relicShards, 8);
   });
 });
