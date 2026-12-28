@@ -8,7 +8,7 @@ import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } fr
 import { getCodexOverview } from '../src/data/codexOverview';
 import { getCosmeticCollectionProgress } from '../src/data/cosmetics';
 import { getLowestCompletionItem, getOverallCompletion } from '../src/data/completion';
-import { evaluateBuildTips } from '../src/data/buildAdvisor';
+import { evaluateBuildTips, getBuildReadinessSummary } from '../src/data/buildAdvisor';
 import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
@@ -8407,5 +8407,23 @@ describe('Z196 describeNextAutoUpgradeGoal quartermaster preview', () => {
     const healthy = describeNextAutoUpgradeGoal({ ...getState(), gold: 10, breachHp: 20, breachMaxHp: 20 });
     assert.isNotNull(healthy);
     assert.equal(healthy!.goldNeeded, Math.max(0, healthy!.cost - 10));
+  });
+});
+
+describe('Z197 build readiness summary headline', () => {
+  test('reports ready when no tips remain and surfaces priority action when tips exist', () => {
+    const ready = getBuildReadinessSummary([]);
+    assert.isTrue(ready.ready);
+    assert.equal(ready.count, 0);
+    assert.include(ready.headline, '战备已拉满');
+
+    const pending = getBuildReadinessSummary([
+      { id: 'claim-activity', icon: '🎁', title: '待领奖励', detail: '领奖', actionLabel: '一键全领' },
+      { id: 'upgrade-talent', icon: '⭐', title: '强化天赋', detail: '升天赋', actionLabel: '强化天赋' },
+    ]);
+    assert.isFalse(pending.ready);
+    assert.equal(pending.count, 2);
+    assert.include(pending.headline, '2项');
+    assert.include(pending.headline, '一键全领');
   });
 });

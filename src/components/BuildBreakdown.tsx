@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { evaluateBuildTips, type AdvisorActionId } from '@/data/buildAdvisor';
+import { evaluateBuildTips, getBuildReadinessSummary, type AdvisorActionId } from '@/data/buildAdvisor';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '@/data/buildBreakdown';
 import { getPowerTierGap } from '@/data/powerTier';
 import { getNextStreakTier } from '@/data/dailyStreak';
@@ -126,19 +126,24 @@ function BuildSheet({ state, dps, now }: { state: TowerGameState; dps: number; n
       <button type="button" className="shrink-0 rounded-md border border-amber-300/60 bg-amber-300/20 px-2.5 py-1 text-[11px] font-black text-amber-100"
         onClick={() => state.applyRecommendedSpecs()}>⚡ 一键配齐</button>
     </div>}
-    {tips.length > 0 && <div className="mb-2.5 rounded-xl border border-teal-300/30 bg-teal-950/35 p-2.5">
-      <div className="mb-1.5 text-xs font-black text-teal-200">💡 战术变强建议</div>
-      <div className="space-y-1.5">
-        {tips.map(tip => <div key={tip.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-xs">
-          <div className="min-w-0">
-            <div className="font-bold text-slate-100">{tip.icon} {tip.title}</div>
-            <div className="text-[11px] text-slate-400">{tip.detail}</div>
-          </div>
-          <button type="button" className="shrink-0 rounded-md border border-amber-300/50 bg-amber-300/15 px-2.5 py-1 text-[11px] font-black text-amber-100"
-            onClick={() => runTip(tip.id)}>{tip.actionLabel}</button>
-        </div>)}
-      </div>
-    </div>}
+    {(() => {
+      const readiness = getBuildReadinessSummary(tips);
+      return tips.length > 0 ? <div className="mb-2.5 rounded-xl border border-teal-300/30 bg-teal-950/35 p-2.5">
+        <div className="mb-1.5 text-xs font-black text-teal-200">{readiness.headline}</div>
+        <div className="space-y-1.5">
+          {tips.map(tip => <div key={tip.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-950/75 px-2.5 py-1.5 text-xs">
+            <div className="min-w-0">
+              <div className="font-bold text-slate-100">{tip.icon} {tip.title}</div>
+              <div className="text-[11px] text-slate-400">{tip.detail}</div>
+            </div>
+            <button type="button" className="shrink-0 rounded-md border border-amber-300/50 bg-amber-300/15 px-2.5 py-1 text-[11px] font-black text-amber-100"
+              onClick={() => runTip(tip.id)}>{tip.actionLabel}</button>
+          </div>)}
+        </div>
+      </div> : <div className="mb-2.5 rounded-xl border border-emerald-300/25 bg-emerald-950/25 px-3 py-2 text-xs font-bold text-emerald-200">
+        {readiness.headline}
+      </div>;
+    })()}
     <dl className="build-metrics">
       {metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>

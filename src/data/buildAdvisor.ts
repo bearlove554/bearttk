@@ -125,3 +125,24 @@ export function evaluateBuildTips(input: AdvisorInput): BuildAdviceTip[] {
 
   return tips.slice(0, 3);
 }
+
+export interface BuildReadinessSummary {
+  ready: boolean;
+  count: number;
+  headline: string;
+}
+
+export function getBuildReadinessSummary(tips: readonly BuildAdviceTip[]): BuildReadinessSummary {
+  if (tips.length === 0) {
+    return {
+      ready: true,
+      count: 0,
+      headline: '✨ 当前战备已拉满，暂无遗漏提升项',
+    };
+  }
+  return {
+    ready: false,
+    count: tips.length,
+    headline: `💡 战术变强建议 (${tips.length}项 · 优先${tips[0].actionLabel})`,
+  };
+}
