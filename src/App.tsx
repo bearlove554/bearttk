@@ -12,6 +12,7 @@ import { describeNextAutoUpgradeGoal } from '@/data/autoUpgrade';
 import { getFormationDef, recommendFormation } from '@/data/formations';
 import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
 import { bossMomentumBonusPct, getBossMomentumProgress } from '@/data/bossMomentum';
+import { getHotkeysByCategory, HOTKEY_CATEGORY_LABELS, type HotkeyCategory } from '@/data/hotkeys';
 import { getNextStageWeather, getStageWeather, getWeatherTacticalTip } from '@/data/weather';
 import {
   ACTIVE_SKILLS,
@@ -1208,25 +1209,23 @@ function FormationCommand({ state }: { state: TowerGameState }) {
 }
 
 function QuickGuide() {
+  const categories: HotkeyCategory[] = ['combat', 'tactics', 'system'];
   return <details className="mb-3 rounded-xl border border-cyan-300/25 bg-cyan-950/30 px-3 text-xs text-slate-200">
     <summary className="cursor-pointer py-3 text-sm font-bold text-cyan-100">⌨️ 操作与玩法速查</summary>
-    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 border-t border-cyan-200/15 py-3 [&_kbd]:font-bold [&_kbd]:text-cyan-200">
-      <dt><kbd>1/2/3</kbd></dt><dd>主动技能</dd>
-      <dt><kbd>Q/W/E</kbd></dt><dd>英雄大招</dd>
-      <dt><kbd>R</kbd></dt><dd>五雄合击 · 能量满时释放</dd>
-      <dt><kbd>A</kbd></dt><dd>一键全爆发 · 依次施放全部就绪增益、技能与合击</dd>
-      <dt><kbd>T</kbd></dt><dd>小队索敌 · 前排 → 首领 → 防空</dd>
-      <dt><kbd>F</kbd></dt><dd>战术阵型 · 均衡 → 狂攻 → 铁壁</dd>
-      <dt><kbd>X</kbd></dt><dd>智能战术 · 一键切至当前波次推荐阵型与索敌</dd>
-      <dt><kbd>M</kbd></dt><dd>静音切换 · 快速开关音效</dd>
-      <dt><kbd>G</kbd></dt><dd>一键均升 · 强化当前最划算干员</dd>
-      <dt><kbd>H</kbd></dt><dd>战力拉满 · 收菜/集结/宝石/换装/强化</dd>
-      <dt><kbd>D</kbd></dt><dd>一键日课 · 补给/免费转盘/黑市金币</dd>
-      <dt><kbd>C/V</kbd></dt><dd>外观切换 · 轮换战地主题与高楼涂装</dd>
-      <dt><kbd>S</kbd></dt><dd>立即存档 · 手动写入本地缓存</dd>
-      <dt><kbd>Space</kbd></dt><dd>倍速切换 · 1× → 2× → 3×</dd>
-      <dt><kbd>Esc</kbd></dt><dd>关闭弹窗 · 芯片和复盘可重新打开</dd>
-    </dl>
+    <div className="space-y-2.5 border-t border-cyan-200/15 py-3">
+      {categories.map(cat => (
+        <div key={cat}>
+          <div className="mb-1 text-[11px] font-black text-amber-200/90">{HOTKEY_CATEGORY_LABELS[cat]}</div>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 [&_kbd]:font-bold [&_kbd]:text-cyan-200">
+            {getHotkeysByCategory(cat).map(item => (
+              <div key={item.key} className="contents">
+                <dt><kbd>{item.key}</kbd></dt><dd>{item.label}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
     <ul className="space-y-1.5 border-t border-cyan-200/15 py-3 leading-relaxed [&_b]:text-amber-200">
       <li><b>专属武器</b>　商店锻造，按英雄装备，闲置可分解。</li>
       <li><b>传奇遗物</b>　用遗物碎片或钻石锻造，永久生效。</li>

@@ -12,6 +12,7 @@ import { evaluateBuildTips, getBuildReadinessSummary } from '../src/data/buildAd
 import { evaluatePowerTier, getPowerTierGap, POWER_TIERS } from '../src/data/powerTier';
 import { getBreachHealthStatus, isLastStandActive, LAST_STAND_BONUS } from '../src/data/lastStand';
 import { bossMomentumBonusPct, bossMomentumMultiplier, getBossMomentumProgress } from '../src/data/bossMomentum';
+import { getHotkeysByCategory, KEYBOARD_SHORTCUTS } from '../src/data/hotkeys';
 import { getNextStageWeather, getStageWeather, getWeatherTacticalTip, WEATHER_DEFS } from '../src/data/weather';
 import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES } from '../src/data/weaponSort';
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, getLatestChronicleHighlight, recordChronicleEntry } from '../src/data/chronicle';
@@ -9094,5 +9095,21 @@ describe('Z240 milestone: Z231-Z239 full-stack telemetry & save round-trip integ
     const imported = importGame(exportGame(st));
     assert.isNotNull(imported);
     assert.equal(imported!.perfectClearStreak, 6);
+  });
+});
+
+describe('Z241 structured keyboard shortcuts reference', () => {
+  test('lists all 16 unique hotkeys across combat, tactics and system categories including P pause', () => {
+    const keys = KEYBOARD_SHORTCUTS.map(h => h.key);
+    assert.equal(keys.length, 16);
+    assert.equal(new Set(keys).size, 16);
+    assert.include(keys, 'P');
+    assert.include(keys, 'A');
+    assert.include(keys, 'X');
+    const groupedTotal =
+      getHotkeysByCategory('combat').length +
+      getHotkeysByCategory('tactics').length +
+      getHotkeysByCategory('system').length;
+    assert.equal(groupedTotal, KEYBOARD_SHORTCUTS.length);
   });
 });
