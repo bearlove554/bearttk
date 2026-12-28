@@ -81,3 +81,19 @@ export function getArchetypeMatchCount(
   }
   return { matched, eligible, fullyMatched: eligible > 0 && matched === eligible };
 }
+
+export function formatLoadoutSlotDetail(slot: BuildLoadout | null | undefined): {
+  shortLabel: string;
+  tooltip: string;
+} {
+  if (!slot) {
+    return { shortLabel: '未保存', tooltip: '空方案槽：先点击「存」保存当前专精与武器组合' };
+  }
+  const specCount = Object.keys(slot.heroSpecs).length;
+  const weaponCount = Object.keys(slot.weaponIds).length;
+  const shortLabel = `${specCount}专精 · ${weaponCount}武器`;
+  return {
+    shortLabel,
+    tooltip: `已保存「${slot.name}」：${shortLabel} · 点击一键切换`,
+  };
+}

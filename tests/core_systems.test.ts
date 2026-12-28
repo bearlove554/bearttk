@@ -43,7 +43,7 @@ import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, 
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities } from '../src/data/facilities';
 import { computeGoldenRaiderGold, FIELD_EVENTS, getFieldEventDescription, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
-import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
+import { applyLoadoutWeapons, formatLoadoutSlotDetail, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, getChallengeMedalsSummary, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, formatResonanceStripHint, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
@@ -9007,5 +9007,22 @@ describe('Z233 story comic next-unlock countdown', () => {
     assert.equal(ending!.stagesRemaining, 2);
 
     assert.isNull(getNextStoryUnlockCountdown({ highestStageIndex: 15, endlessUnlocked: true }));
+  });
+});
+
+describe('Z234 loadout slot detail formatter', () => {
+  test('formats empty and saved loadout slots with spec/weapon counts and actionable tooltips', () => {
+    const empty = formatLoadoutSlotDetail(null);
+    assert.equal(empty.shortLabel, '未保存');
+    assert.include(empty.tooltip, '点击「存」');
+
+    const saved = formatLoadoutSlotDetail({
+      name: '方案一 · 推图',
+      heroSpecs: { rifleman: 'pierce', shotgunner: 'quake' },
+      weaponIds: { laosi: 'w1', yanxiong: 'w2', laopeng: 'w3' },
+      savedAt: 1000,
+    });
+    assert.equal(saved.shortLabel, '2专精 · 3武器');
+    assert.include(saved.tooltip, '方案一 · 推图');
   });
 });

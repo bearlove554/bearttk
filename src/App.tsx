@@ -5,7 +5,7 @@ import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '
 import { useHoldRepeat } from '@/hooks/useHoldRepeat';
 import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, getPrestigeUnlockStatus, previewPrestigeGain } from '@/data/prestige';
 import { getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
-import { getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
+import { formatLoadoutSlotDetail, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { getNextSkillRune, getSkillRunesOverview, SKILL_RUNES } from '@/data/skillRunes';
 import { recommendTargetPriority, TARGET_PRIORITIES } from '@/data/targeting';
 import { describeNextAutoUpgradeGoal } from '@/data/autoUpgrade';
@@ -662,11 +662,12 @@ function BuildLoadoutBar({ state }: { state: TowerGameState }) {
       {LOADOUT_NAMES.map((defaultName, index) => {
         const slot = state.buildLoadouts[index];
         const name = slot?.name ?? defaultName;
+        const detail = formatLoadoutSlotDetail(slot);
         return <div className="loadout-slot" key={defaultName}>
           <strong className="truncate" title={name}>{name}</strong>
-          <span data-saved={!!slot}>{slot ? `${Object.keys(slot.heroSpecs).length}专精 · ${Object.keys(slot.weaponIds).length}武器` : '未保存'}</span>
+          <span data-saved={!!slot} title={detail.tooltip}>{detail.shortLabel}</span>
           <button aria-label={`保存${name}`} onClick={() => state.saveBuildLoadout(index as LoadoutSlot)}>存</button>
-          <button className="weapon-auto" disabled={!slot} aria-label={`应用${name}`}
+          <button className="weapon-auto" disabled={!slot} aria-label={`应用${name}`} title={detail.tooltip}
             onClick={() => state.applyBuildLoadout(index as LoadoutSlot)}>用</button>
         </div>;
       })}
