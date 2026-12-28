@@ -569,6 +569,15 @@ export function getOfflineCapProgress(seconds: number): OfflineCapProgress {
   };
 }
 
+export function formatOfflineCapLabel(seconds: number): string {
+  const cap = getOfflineCapProgress(seconds);
+  if (cap.capped) return '🏆 挂机金库已蓄满 100%！';
+  const hrs = Math.floor(cap.remainingToCapSec / 3600);
+  const mins = Math.ceil((cap.remainingToCapSec % 3600) / 60);
+  const remText = hrs > 0 ? `${hrs}小时${mins > 0 ? `${mins}分` : ''}` : `${Math.max(1, mins)}分钟`;
+  return `挂机金库蓄能 ${cap.percent}% · 距满仓还差 ${remText}`;
+}
+
 export function buildSaveFilename(date = localDateKey()): string {
   return `五雄末日高楼_存档_${date}.json`;
 }

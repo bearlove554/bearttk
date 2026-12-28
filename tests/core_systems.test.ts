@@ -68,7 +68,7 @@ import {
   combatStats, computeBulkUnitUpgrade, countReadySkills, GAME_SPEED_LABELS, getActiveBuffsSummary, getBestValueUnitUpgrade, getGoldBoostRemaining, getNextComboTier, getNextUnitTrait, getQuestProgress, getSkillSummary, getSquadMaturitySummary, getTalentSummary, getWallRepairNeed, getWallUpgradeSummary, goldMultiplier, heroBuffCooldown, maxBreach, nextGameSpeed, previewUnlockAllUnits, previewUpgradeAllSkills, previewUpgradeAllTalents, previewUpgradeAllUnits, skillCooldown,
   unitAtLevel, unitAttack, unitDamage, unitUpgradeCost, wallUpgradeCost, type UnitId,
 } from '../src/data/towerData';
-import { buildSaveFilename, calculateOfflineEarnings, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
+import { buildSaveFilename, calculateOfflineEarnings, exportGame, formatOfflineCapLabel, getOfflineCapProgress, getSaveHealthSummary, importGame, loadGame, MAX_OFFLINE_SECONDS, newGame, previewNextStageOfflineBoost, previewOfflineYields, SAVE_KEY, type Progress } from '../src/engine/save';
 import * as sfx from '../src/engine/sfx';
 import { getBgmModeLabel } from '../src/engine/bgm';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
@@ -9061,5 +9061,13 @@ describe('Z238 boss bounty summary formatter', () => {
     assert.include(formatBossBountySummary({ status: 'ready', target, kills: 1, stagesUntilUnlock: 0 }), '立即领取');
     assert.include(formatBossBountySummary({ status: 'locked', target, kills: 0, stagesUntilUnlock: 3 }), '还差 3 关');
     assert.include(formatBossBountySummary({ status: 'hunt', target, kills: 0, stagesUntilUnlock: 0 }), target.stageLabel);
+  });
+});
+
+describe('Z239 600-test milestone: offline vault cap countdown label', () => {
+  test('formats remaining hours/minutes to 8h cap and celebrates 100% full vault', () => {
+    assert.include(formatOfflineCapLabel(MAX_OFFLINE_SECONDS), '已蓄满 100%');
+    assert.include(formatOfflineCapLabel(MAX_OFFLINE_SECONDS - 1800), '30分钟');
+    assert.include(formatOfflineCapLabel(MAX_OFFLINE_SECONDS - 5400), '1小时30分');
   });
 });

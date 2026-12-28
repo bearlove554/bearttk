@@ -77,7 +77,7 @@ import {
   GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getEmptyGemSlotsCount, getGemCollectionStats, getGemCraftAffordability, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
-import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
+import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, formatOfflineCapLabel, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, getBgmModeLabel, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers, getDailyMarketSummary, getMarketOfferTag } from '@/data/blackMarket';
 import { getPrizeProbabilityPct, getSupplyWheelStatus, getWheelRareOddsPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
@@ -3077,7 +3077,7 @@ export default function App(): ReactElement {
                 <div className="h-full rounded-full bg-gradient-to-r from-amber-400 to-teal-300" style={{ width: `${cap.percent}%` }} />
               </div>
               <div className="mt-1 text-[10px] font-bold text-slate-400">
-                {cap.capped ? '🏆 挂机金库已蓄满 100%！' : `挂机金库蓄能 ${cap.percent}%`}
+                {formatOfflineCapLabel(state.offline.seconds)}
               </div>
             </div>;
           })()}
