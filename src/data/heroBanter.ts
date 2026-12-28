@@ -9,13 +9,13 @@ export const HERO_BANTER: Record<HeroId, readonly string[]> = {
   xiaoshuo: ['烈焰烤尸，香不香？', '火墙拉满，寸步难行！', '温度再升高一点！'],
 };
 
-export type BanterSituation = 'boss' | 'combo';
+export type BanterSituation = 'boss' | 'combo' | 'lastStand';
 const SITUATIONAL: Record<HeroId, Record<BanterSituation, string>> = {
-  laosi: { boss: '集火大个儿，听我口令！', combo: '别换手，连杀正热！' },
-  yanxiong: { boss: '大块头，冲我来！', combo: '再来一排，打个全倒！' },
-  laopeng: { boss: '这么大，够雕座冰山了！', combo: '连杀滚雪球，越滚越大！' },
-  wangmengxin: { boss: '头目已锁定，点名啦！', combo: '萌新今天要破纪录！' },
-  xiaoshuo: { boss: '大份的？那就开大火！', combo: '一串接一串，火别停！' },
+  laosi: { boss: '集火大个儿，听我口令！', combo: '别换手，连杀正热！', lastStand: '防线告急！子弹打空也不退半步！' },
+  yanxiong: { boss: '大块头，冲我来！', combo: '再来一排，打个全倒！', lastStand: '有我在，高楼绝不会倒！' },
+  laopeng: { boss: '这么大，够雕座冰山了！', combo: '连杀滚雪球，越滚越大！', lastStand: '冰墙全开，撑住这最后一波！' },
+  wangmengxin: { boss: '头目已锁定，点名啦！', combo: '萌新今天要破纪录！', lastStand: '绝不认输！全员瞄准破局！' },
+  xiaoshuo: { boss: '大份的？那就开大火！', combo: '一串接一串，火别停！', lastStand: '破釜沉舟！把它们全烧成灰！' },
 };
 
 export const FORMATION_BANTER: Record<FormationId, { heroId: HeroId; line: string }> = {

@@ -8568,3 +8568,16 @@ describe('Z205 defeat debrief highlight summary', () => {
     assert.include(getDefeatHighlight({ runKills: 10, runBossKills: 0, endlessWave: 0, mvp: null }), '再战必胜');
   });
 });
+
+describe('Z206 last-stand rooftop hero banter', () => {
+  test('gives every hero a distinct lastStand line separate from regular, boss, and combo lines', () => {
+    for (const heroId of ['laosi', 'yanxiong', 'laopeng', 'wangmengxin', 'xiaoshuo'] as const) {
+      const regular = HERO_BANTER[heroId];
+      const boss = pickHeroBanter(heroId, () => 0, 'boss');
+      const combo = pickHeroBanter(heroId, () => 0, 'combo');
+      const lastStand = pickHeroBanter(heroId, () => 0, 'lastStand');
+      assert.isAbove(lastStand.length, 4);
+      assert.equal(new Set([...regular, boss, combo, lastStand]).size, regular.length + 3);
+    }
+  });
+});

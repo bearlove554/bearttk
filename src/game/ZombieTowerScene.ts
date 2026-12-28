@@ -809,7 +809,9 @@ export class ZombieTowerScene extends Phaser.Scene {
   private updateFieldEvents(seconds: number, state: TowerGameState): void {
     if (state.advisorEnabled) {
       const blocked = !!this.callouts.childElementCount || !!this.ultimateBanner;
-      this.banter.update(seconds, this.roofHeroes, blocked, this.boss ? 'boss' : state.comboCount >= 50 ? 'combo' : undefined);
+      const lastStand = state.breachMaxHp > 0 && state.breachHp / state.breachMaxHp <= 0.3;
+      const situation = lastStand ? 'lastStand' : this.boss ? 'boss' : state.comboCount >= 50 ? 'combo' : undefined;
+      this.banter.update(seconds, this.roofHeroes, blocked, situation);
     }
     this.fieldTimer -= seconds;
     if (this.fieldTimer <= 0) {
