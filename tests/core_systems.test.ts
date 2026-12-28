@@ -55,7 +55,7 @@ import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSup
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { getNextSkillRune, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, getTopStackedChip, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
-import { advanceTutorial, getTutorialStep, resolveTutorialDone } from '../src/data/tutorial';
+import { advanceTutorial, getTutorialProgress, getTutorialStep, resolveTutorialDone, TUTORIAL_REWARD_GEMS } from '../src/data/tutorial';
 import { getNextWeaponCodexGoal, getWeaponCodex, WEAPON_CODEX_TIERS, weaponKey } from '../src/data/weaponCodex';
 import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
@@ -8579,5 +8579,26 @@ describe('Z206 last-stand rooftop hero banter', () => {
       assert.isAbove(lastStand.length, 4);
       assert.equal(new Set([...regular, boss, combo, lastStand]).size, regular.length + 3);
     }
+  });
+});
+
+describe('Z207 tutorial progress and gem reward hint', () => {
+  test('surfaces step index, total steps and gem reward across steps 1..3 and completion', () => {
+    const s1 = getTutorialProgress({ tutorialDone: false, units: { rifleman: { level: 1, unlocked: true }, shotgunner: { level: 0, unlocked: false } } });
+    assert.equal(s1.step, 1);
+    assert.equal(s1.completedSteps, 0);
+    assert.equal(s1.rewardGems, TUTORIAL_REWARD_GEMS);
+    assert.include(s1.label, '1/3');
+    assert.include(s1.label, `${TUTORIAL_REWARD_GEMS}💎`);
+
+    const s3 = getTutorialProgress({ tutorialDone: false, units: { rifleman: { level: 2, unlocked: true }, shotgunner: { level: 1, unlocked: true } } });
+    assert.equal(s3.step, 3);
+    assert.equal(s3.completedSteps, 2);
+    assert.include(s3.label, '3/3');
+
+    const done = getTutorialProgress({ tutorialDone: true, units: { rifleman: { level: 2, unlocked: true }, shotgunner: { level: 1, unlocked: true } } });
+    assert.isNull(done.step);
+    assert.equal(done.completedSteps, 3);
+    assert.equal(done.rewardGems, 0);
   });
 });

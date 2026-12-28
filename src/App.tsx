@@ -85,7 +85,7 @@ import { broadcasts } from '@/data/advisors';
 import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, getTopStackedChip, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
-import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
+import { getTutorialProgress, getTutorialStep } from '@/data/tutorial';
 import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '@/data/defeatAdvice';
 import { activeSynergies, SYNERGIES } from '@/data/synergies';
 import { getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '@/data/ultimate';
@@ -2820,7 +2820,7 @@ export default function App(): ReactElement {
           </div>
 
           {tutorial && tab === '防守' && <aside className="guide" aria-label="新手战术指引">
-            <span aria-live="polite">{TUTORIAL_STEPS[tutorial]}</span>
+            <span aria-live="polite">{getTutorialProgress(state).label}</span>
             <button onClick={state.skipTutorial}>跳过</button>
           </aside>}
           {/* Scrollable Upgrade Cards: Wall + 5 Hero/Soldier Squads */}

@@ -32,3 +32,27 @@ export function advanceTutorial(progress: TutorialProgress, event: 'cast' | 'ski
     rewardGems: completed ? TUTORIAL_REWARD_GEMS : 0,
   };
 }
+
+export interface TutorialProgressInfo {
+  step: TutorialStep | null;
+  completedSteps: number;
+  totalSteps: number;
+  rewardGems: number;
+  label: string;
+}
+
+export function getTutorialProgress(progress: TutorialProgress): TutorialProgressInfo {
+  const step = getTutorialStep(progress);
+  const totalSteps = 3;
+  if (!step) {
+    return { step: null, completedSteps: totalSteps, totalSteps, rewardGems: 0, label: '新手指引已完成' };
+  }
+  const completedSteps = step - 1;
+  return {
+    step,
+    completedSteps,
+    totalSteps,
+    rewardGems: TUTORIAL_REWARD_GEMS,
+    label: `${TUTORIAL_STEPS[step]}（${step}/${totalSteps} · 完成送 ${TUTORIAL_REWARD_GEMS}💎）`,
+  };
+}
