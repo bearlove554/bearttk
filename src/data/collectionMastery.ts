@@ -56,3 +56,33 @@ export function getNextMasteryGoal(mastery: ReturnType<typeof getCollectionMaste
     ready: next.claimable,
   };
 }
+
+export interface MasteryRewardPoolSummary {
+  claimedCount: number;
+  totalTiers: number;
+  currentAttackPercent: number;
+  maxAttackPercent: number;
+  remainingGems: number;
+  remainingShards: number;
+}
+
+export function getMasteryRewardPoolSummary(claimedTiers: readonly number[]): MasteryRewardPoolSummary {
+  let claimedCount = 0;
+  let remainingGems = 0;
+  let remainingShards = 0;
+  for (const tier of MASTERY_TIERS) {
+    if (claimedTiers.includes(tier.percent)) claimedCount += 1;
+    else {
+      remainingGems += tier.gems;
+      remainingShards += tier.shards;
+    }
+  }
+  return {
+    claimedCount,
+    totalTiers: MASTERY_TIERS.length,
+    currentAttackPercent: masteryAttackPercent(claimedTiers),
+    maxAttackPercent: masteryAttackPercent(MASTERY_TIERS.map(t => t.percent)),
+    remainingGems,
+    remainingShards,
+  };
+}

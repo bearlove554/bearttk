@@ -32,7 +32,7 @@ import { countPendingDailyTasks, getDailyChecklist, getDailyChecklistProgress } 
 import { COMMANDER_TITLES, formatBattleReport, getCareerHighlightBadge, getCommanderRank, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
-import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
+import { getCollectionMastery, getMasteryRewardPoolSummary, getNextMasteryGoal } from '../src/data/collectionMastery';
 import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } from '../src/data/defeatAdvice';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { isNewEndlessHallRecord, recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
@@ -8885,5 +8885,22 @@ describe('Z226 battlefield weather tactical tips', () => {
     assert.equal(tips.length, WEATHER_DEFS.length);
     assert.equal(new Set(tips).size, WEATHER_DEFS.length);
     assert.include(getWeatherTacticalTip('thunderstorm'), '冷却 -10%');
+  });
+});
+
+describe('Z227 collection mastery reward pool summary', () => {
+  test('aggregates current/max attack bonus and remaining gems/shards across mastery tiers', () => {
+    const empty = getMasteryRewardPoolSummary([]);
+    assert.equal(empty.claimedCount, 0);
+    assert.equal(empty.totalTiers, 5);
+    assert.equal(empty.currentAttackPercent, 0);
+    assert.equal(empty.maxAttackPercent, 25);
+    assert.equal(empty.remainingGems, 65);
+    assert.equal(empty.remainingShards, 1);
+
+    const full = getMasteryRewardPoolSummary([20, 40, 60, 80, 100]);
+    assert.equal(full.currentAttackPercent, 25);
+    assert.equal(full.remainingGems, 0);
+    assert.equal(full.remainingShards, 0);
   });
 });
