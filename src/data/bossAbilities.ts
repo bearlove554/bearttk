@@ -78,3 +78,15 @@ export function getBossEnrageProgress(hp: number, maxHp: number): BossEnrageProg
     percentUntilEnrage: enraged ? 0 : Math.max(0, hpPercent - Math.round(BOSS_ENRAGE_HP_RATIO * 100)),
   };
 }
+
+export type BossHudPhase = 'idle' | 'charging' | 'surging' | 'weakened' | 'roaring' | 'meteor' | 'shielded' | 'shattered';
+
+export function getBossPhaseCounterCue(chapterIndex: number, phase: BossHudPhase, shieldHp = 0): string | null {
+  if (phase === 'weakened' || phase === 'shattered') return '🔥 易伤爆发窗口，全力集火！';
+  if (shieldHp > 0 || phase === 'shielded') return '❄️ 集火破盾触发 6% 斩杀！';
+  if (phase === 'charging') return '⚡ 闪电/震撼弹打断冲锋！';
+  if (phase === 'roaring') return '🔥 挂冰霜/灼烧减半回血！';
+  if (phase === 'meteor') return '🎯 点击空中陨石或大招击碎！';
+  if (phase === 'surging' && chapterIndex === 0) return '🛡️ 注意稳住防线击退！';
+  return null;
+}

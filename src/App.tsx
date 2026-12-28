@@ -62,7 +62,7 @@ import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestR
 import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '@/data/bestiary';
 import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, type BossId } from '@/data/relics';
 import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
-import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
+import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
   MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
@@ -2458,6 +2458,10 @@ export default function App(): ReactElement {
                   : bossHud.phase !== 'weakened' && bossHud.phase !== 'shattered' &&
                     <span className="truncate text-amber-50">{bossPhaseLabels[bossHud.phase]}</span>}
               </div>
+              {(() => {
+                const cue = getBossPhaseCounterCue(bossHud.chapter, bossHud.phase, bossHud.shieldHp);
+                return cue && <div className="truncate text-[10px] font-black text-amber-200 drop-shadow">{cue}</div>;
+              })()}
               <div role="progressbar" aria-label={bossHud.name} aria-valuemin={0} aria-valuemax={bossHud.maxHp}
                 title={(() => {
                   const ep = getBossEnrageProgress(bossHud.hp, bossHud.maxHp);

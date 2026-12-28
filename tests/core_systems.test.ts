@@ -24,7 +24,7 @@ import { getDailyMarketOffers, getDailyMarketSummary } from '../src/data/blackMa
 import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '../src/data/bestiary';
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
 import { triggerHaptic } from '../src/engine/haptics';
-import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, getBossEnrageProgress, resolveBossShieldHit } from '../src/data/bossAbilities';
+import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue, resolveBossShieldHit } from '../src/data/bossAbilities';
 import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
@@ -8511,5 +8511,16 @@ describe('Z200 v8.0 bicentennial milestone: Z191-Z199 full-stack batch-preview a
     assert.isNotNull(imported);
     assert.equal(imported!.bestEndlessWave, 32);
     assert.equal(imported!.highestStageIndex, 15);
+  });
+});
+
+describe('Z201 boss phase counterplay cue', () => {
+  test('surfaces tactical counter cues for charging, roaring, meteor, shielded and weakened phases', () => {
+    assert.isNull(getBossPhaseCounterCue(0, 'idle', 0));
+    assert.include(getBossPhaseCounterCue(0, 'charging', 0) ?? '', '打断');
+    assert.include(getBossPhaseCounterCue(1, 'roaring', 0) ?? '', '减半回血');
+    assert.include(getBossPhaseCounterCue(2, 'meteor', 0) ?? '', '陨石');
+    assert.include(getBossPhaseCounterCue(3, 'shielded', 500) ?? '', '破盾');
+    assert.include(getBossPhaseCounterCue(0, 'weakened', 0) ?? '', '爆发窗口');
   });
 });
