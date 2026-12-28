@@ -1,4 +1,4 @@
-import { careerSummary, getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
+import { careerSummary, getCareerHighlightBadge, getCommanderRank, getEquippedTitle } from '@/data/careerProfile';
 import { computeAccountScore } from '@/data/accountScore';
 import { getCollectionMastery } from '@/data/collectionMastery';
 import { DPS_TRIAL_DURATION_SEC } from '@/data/dpsTrial';
@@ -6,6 +6,8 @@ import { localDateKey } from '@/data/eventsAndAchievements';
 import { getGemResonance } from '@/data/gems';
 import { CHALLENGE_MEDALS } from '@/data/medals';
 import type { Progress } from './save';
+
+export const POSTER_BRAND_HEADER = '五雄末日高楼 · 无限大考验 v8.0';
 
 function count(value: number) {
   return Number.isFinite(value) && value > 0 ? Math.floor(value).toLocaleString('zh-CN') : '0';
@@ -92,17 +94,19 @@ export function renderBattlePosterCanvas(stats: Progress): HTMLCanvasElement {
   };
   ctx.fillStyle = cyan;
   ctx.fillRect(40, 42, 6, 26);
-  text('五雄末日高楼 · 无限大考验 v7.0', 60, 65, 25, cyan, 455);
+  text(POSTER_BRAND_HEADER, 60, 65, 25, cyan, 455);
   text(localDateKey(), 536, 64, 22, '#c6d8ec', 144);
   text('指挥官战报', 38, 152, 62, '#f5fbff', 370);
   const title = getEquippedTitle(stats);
   const rank = getCommanderRank(stats).rank;
+  const highlight = getCareerHighlightBadge(stats);
   ctx.fillStyle = '#ffda841a';
   ctx.fillRect(40, 184, 136, 48);
   ctx.strokeStyle = '#ffda8499';
   ctx.strokeRect(40.5, 184.5, 135, 47);
   text(rank, 56, 217, 26, gold, 104);
   text(`${title.icon} ${title.name}`, 194, 217, 25, '#dffbff', 210);
+  text(highlight, 40, 264, 21, '#9bf5e6', 380);
   ctx.fillStyle = cyan;
   ctx.fillRect(40, 290, 640, 3);
 

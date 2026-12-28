@@ -1,7 +1,7 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
 import { describeNextAutoUpgradeGoal, pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { recommendTargetPriority, selectTargetZombie } from '../src/data/targeting';
-import { buildPosterRows } from '../src/engine/battlePoster';
+import { buildPosterRows, POSTER_BRAND_HEADER } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassMaxLevelGap, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
 import { computeBuildBreakdown, computeHeroDpsShare, formatBuildSnapshot } from '../src/data/buildBreakdown';
 import { computeAccountScore, evaluateAccountGrade, getNextAccountGradeGoal } from '../src/data/accountScore';
@@ -9111,5 +9111,12 @@ describe('Z241 structured keyboard shortcuts reference', () => {
       getHotkeysByCategory('tactics').length +
       getHotkeysByCategory('system').length;
     assert.equal(groupedTotal, KEYBOARD_SHORTCUTS.length);
+  });
+});
+
+describe('Z242 battle poster v8.0 branding & 10-row layout integrity', () => {
+  test('uses v8.0 header constant and preserves exact 10 paired poster rows', () => {
+    assert.include(POSTER_BRAND_HEADER, 'v8.0');
+    assert.lengthOf(buildPosterRows(newGame()), 10);
   });
 });
