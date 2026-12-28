@@ -80,7 +80,7 @@ import {
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, getBgmModeLabel, syncBgm, stopBgm } from '@/engine/bgm';
 import { getDailyMarketOffers, getDailyMarketSummary, getMarketOfferTag } from '@/data/blackMarket';
-import { getPrizeProbabilityPct, getSupplyWheelStatus, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
+import { getPrizeProbabilityPct, getSupplyWheelStatus, getWheelRareOddsPct, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { isNewEndlessHallRecord } from '@/data/endlessHall';
@@ -1031,8 +1031,8 @@ function SupplyWheel({ state }: { state: TowerGameState }) {
   return <section className="supply-wheel" aria-labelledby="wheel-title">
     <header className="flex flex-wrap items-center justify-between gap-1">
       <h3 id="wheel-title" className="text-sm font-black text-amber-100">🎰 每日军备补给盘</h3>
-      <small className="text-[11px] text-cyan-100" role="status">
-        {spinning ? '抽取中…' : result || '每日 0 点刷新'}
+      <small className="text-[11px] text-cyan-100" role="status" title={`史诗/稀有武器箱、2碎片与15钻礼盒合计爆率 ${getWheelRareOddsPct()}%`}>
+        {spinning ? '抽取中…' : result || `大奖率 ${getWheelRareOddsPct()}% · 0点刷新`}
       </small>
     </header>
     <div className="wheel-grid">

@@ -52,3 +52,13 @@ export function getSupplyWheelStatus(
   const nextCost = freeAvailable ? 0 : paidRemaining > 0 ? WHEEL_PAID_COST : null;
   return { freeAvailable, paidRemaining, totalRemaining, nextCost };
 }
+
+const RARE_PRIZE_IDS = new Set(['gems-15', 'shard-2', 'weapon-rare', 'weapon-epic']);
+
+export function getWheelRareOddsPct(): number {
+  const rareWeight = SUPPLY_WHEEL_PRIZES.reduce(
+    (sum, prize) => sum + (RARE_PRIZE_IDS.has(prize.id) ? prize.weight : 0),
+    0,
+  );
+  return totalWeight > 0 ? Math.round((rareWeight / totalWeight) * 100) : 0;
+}

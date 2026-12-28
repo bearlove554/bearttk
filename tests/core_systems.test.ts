@@ -51,7 +51,7 @@ import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip, getMutatorFocusTag } from '../src/data/mutators';
 import { getNextStoryUnlockCountdown, getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
-import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
+import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, getWheelRareOddsPct, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, formatSynergyTooltip, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
 import { getNextSkillRune, getSkillRunesOverview, SKILL_RUNES, getSkillRuneModifiers, getUnlockedSkillRunes } from '../src/data/skillRunes';
 import { TACTICAL_CHIPS, chipBonuses, getChipLoadoutSummary, getTopStackedChip, pickBestChip, rollChipOptions } from '../src/data/tacticalChips';
@@ -9024,5 +9024,11 @@ describe('Z234 loadout slot detail formatter', () => {
     });
     assert.equal(saved.shortLabel, '2专精 · 3武器');
     assert.include(saved.tooltip, '方案一 · 推图');
+  });
+});
+
+describe('Z235 supply wheel rare jackpot odds', () => {
+  test('computes combined high-value prize probability accurately', () => {
+    assert.equal(getWheelRareOddsPct(), 32);
   });
 });
