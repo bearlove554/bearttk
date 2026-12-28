@@ -48,7 +48,7 @@ import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
-import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
+import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
@@ -8531,5 +8531,16 @@ describe('Z202 specialization role tags', () => {
     assert.equal(tags.length, 10);
     assert.equal(new Set(tags).size, 10);
     assert.equal(getSpecRoleTag('unknown-spec'), '✨ 觉醒专精');
+  });
+});
+
+describe('Z203 endless wave threat tier rating', () => {
+  test('maps endless waves cleanly across 5 escalating threat tiers', () => {
+    assert.equal(getEndlessThreatTier(1).tier, 1);
+    assert.equal(getEndlessThreatTier(6).tier, 2);
+    assert.equal(getEndlessThreatTier(15).tier, 3);
+    assert.equal(getEndlessThreatTier(25).tier, 4);
+    assert.equal(getEndlessThreatTier(40).tier, 5);
+    assert.equal(getEndlessThreatTier(40).label, '神话深渊');
   });
 });

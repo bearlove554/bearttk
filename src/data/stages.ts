@@ -125,3 +125,19 @@ export function getCampaignProgressSummary(
     completed: clearedStages >= totalStages,
   };
 }
+
+export interface EndlessThreatTier {
+  tier: 1 | 2 | 3 | 4 | 5;
+  icon: string;
+  label: string;
+  color: string;
+}
+
+export function getEndlessThreatTier(wave: number): EndlessThreatTier {
+  const safe = Math.max(0, Math.floor(wave) || 0);
+  if (safe >= 40) return { tier: 5, icon: '🌌', label: '神话深渊', color: '#e879f9' };
+  if (safe >= 25) return { tier: 4, icon: '🔥', label: '炼狱终焉', color: '#fb7185' };
+  if (safe >= 15) return { tier: 3, icon: '⚡', label: '末日狂潮', color: '#fbbf24' };
+  if (safe >= 6) return { tier: 2, icon: '☣️', label: '高危异变', color: '#38bdf8' };
+  return { tier: 1, icon: '🛡️', label: '常规尸潮', color: '#94a3b8' };
+}

@@ -82,7 +82,7 @@ import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket'
 import { getPrizeProbabilityPct, getSupplyWheelStatus, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
-import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress } from '@/data/stages';
+import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
 import { getTutorialStep, TUTORIAL_STEPS } from '@/data/tutorial';
@@ -2529,9 +2529,19 @@ export default function App(): ReactElement {
             {!inTrial && <>
             <button className="battle-map rounded border border-amber-200/40 bg-black/65 px-2 py-0.5 text-xs font-black text-amber-100" aria-haspopup="dialog" onClick={openMap}>🗺 {stageName} ▾</button>
             <div className="flex items-center gap-2 rounded bg-black/50 px-2 py-0.5 text-[11px]"
-              title={getStageWaveProgress(state.waveIndex, state.endlessWave).label}>
+              title={(() => {
+                const wp = getStageWaveProgress(state.waveIndex, state.endlessWave);
+                if (!endless) return wp.label;
+                const threat = getEndlessThreatTier(state.endlessWave);
+                return `${wp.label} · 威胁评级：${threat.icon} ${threat.label}`;
+              })()}>
               {endless && state.dailyMutator ? <button className="mutator-pill" aria-haspopup="dialog" onClick={openMap}
-                title={state.dailyMutator.description}>{endless.boss && '💀 '}{state.dailyMutator.icon} {state.dailyMutator.name}</button> : <div className="flex items-center gap-1">
+                title={state.dailyMutator.description}>
+                {endless.boss && '💀 '}{state.dailyMutator.icon} {state.dailyMutator.name}
+                <span className="ml-1 font-bold" style={{ color: getEndlessThreatTier(state.endlessWave).color }}>
+                  · {getEndlessThreatTier(state.endlessWave).icon}{getEndlessThreatTier(state.endlessWave).label}
+                </span>
+              </button> : <div className="flex items-center gap-1">
                 {[0, 1, 2, 3, 4].map((idx) => (
                   <span
                     key={idx}
