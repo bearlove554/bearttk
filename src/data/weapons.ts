@@ -351,6 +351,40 @@ export function getAutoSalvageDescription(filter: AutoSalvageFilter): string {
   return '自动分解稀有及以下掉落（跳过空槽英雄），仅保留史诗与传奇极品。';
 }
 
+export interface EnhanceAllPreview {
+  upgrades: number;
+  goldCost: number;
+}
+
+export function previewEnhanceAllEquipped(equippedWeapons: EquippedWeapons, gold: number): EnhanceAllPreview {
+  let remGold = Math.max(0, Number.isFinite(gold) ? gold : 0);
+  const sim: { rarity: WeaponRarity; enhanceLevel: number }[] = [];
+  for (const w of Object.values(equippedWeapons)) {
+    if (w) sim.push({ rarity: w.rarity, enhanceLevel: w.enhanceLevel ?? 0 });
+  }
+  let upgrades = 0;
+  let goldCost = 0;
+  while (sim.length > 0) {
+    let bestIdx = -1;
+    let bestCost = Infinity;
+    for (let i = 0; i < sim.length; i++) {
+      const item = sim[i];
+      if (item.enhanceLevel >= MAX_WEAPON_ENHANCE) continue;
+      const cost = weaponEnhanceCost(item as Weapon);
+      if (cost <= remGold && cost < bestCost) {
+        bestCost = cost;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    remGold -= bestCost;
+    goldCost += bestCost;
+    sim[bestIdx].enhanceLevel += 1;
+    upgrades += 1;
+  }
+  return { upgrades, goldCost };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

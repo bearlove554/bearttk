@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -8254,5 +8254,21 @@ describe('Z187 weapon rarity filter counts', () => {
       rare: 2,
       ascendable: 3,
     });
+  });
+});
+
+describe('Z188 previewEnhanceAllEquipped greedy forecast', () => {
+  test('matches real enhanceAllEquippedWeapons upgrade count and total gold spent', () => {
+    const w1 = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), id: 'eq1', heroId: 'laosi' as const, rarity: 'rare' as const, enhanceLevel: 0 };
+    const w2 = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'epic' }), id: 'eq2', heroId: 'yanxiong' as const, rarity: 'epic' as const, enhanceLevel: 0 };
+    const startGold = 3_000;
+    const preview = previewEnhanceAllEquipped({ laosi: w1, yanxiong: w2 }, startGold);
+    assert.isAbove(preview.upgrades, 0);
+    assert.isAtMost(preview.goldCost, startGold);
+
+    setState({ equippedWeapons: { laosi: w1, yanxiong: w2 }, gold: startGold });
+    const actualUpgrades = getState().enhanceAllEquippedWeapons();
+    assert.equal(actualUpgrades, preview.upgrades);
+    assert.equal(startGold - getState().gold, preview.goldCost);
   });
 });

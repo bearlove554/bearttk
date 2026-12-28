@@ -60,7 +60,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewBagSummary, previewBestEquipChanges, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -783,9 +783,15 @@ function WeaponArmory({ state, hero, selectHero }: {
           ⚡ 一键最强换装{preview.count > 0 ? ` (${preview.count}件 +${preview.totalDelta})` : ''}
         </button>;
       })()}
-      <button className="weapon-auto"
-        disabled={!Object.values(equippedWeapons).some(w => w && (w.enhanceLevel ?? 0) < MAX_WEAPON_ENHANCE && state.gold >= weaponEnhanceCost(w))}
-        onClick={state.enhanceAllEquippedWeapons}>⚒️ 一键全强装备</button>
+      {(() => {
+        const enh = previewEnhanceAllEquipped(equippedWeapons, state.gold);
+        return <button className="weapon-auto"
+          disabled={enh.upgrades === 0}
+          title={enh.upgrades > 0 ? `消耗 🪙${formatNum(enh.goldCost)}，为已装备武器累计强化 +${enh.upgrades} 级` : '金币不足或已装备武器全部满级'}
+          onClick={state.enhanceAllEquippedWeapons}>
+          ⚒️ 一键全强装备{enh.upgrades > 0 ? ` (+${enh.upgrades})` : ''}
+        </button>;
+      })()}
       <button className="weapon-auto"
         disabled={!Object.values(equippedWeapons).some(w => {
           const cost = w && WEAPON_ASCEND_COST[w.rarity];
