@@ -49,7 +49,7 @@ import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELI
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
 import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress, isEliteWave } from '../src/data/stages';
-import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip } from '../src/data/mutators';
+import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip, getMutatorFocusTag } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
 import { freshSupplyWheel, getPrizeProbabilityPct, getSupplyWheelStatus, rollSupplyWheel, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '../src/data/supplyWheel';
 import { SYNERGIES, activeSynergies, applyStatusDamage, getNextSynergyGoal, synergyBonuses } from '../src/data/synergies';
@@ -8660,5 +8660,14 @@ describe('Z211 facility next-level upgrade delta preview', () => {
     assert.include(getFacilityUpgradeDelta('teslaGrid', 2) ?? '', '目标 +1');
     assert.include(getFacilityUpgradeDelta('sentryTurret', 1) ?? '', '射速 +0.35/s');
     assert.include(getFacilityUpgradeDelta('repairDrone', 5) ?? '', '1→2 HP');
+  });
+});
+
+describe('Z212 daily mutator focus tag', () => {
+  test('provides a distinct Chinese focus tag for every daily endless mutator', () => {
+    const tags = DAILY_MUTATORS.map(m => getMutatorFocusTag(m));
+    assert.equal(tags.length, DAILY_MUTATORS.length);
+    assert.equal(new Set(tags).size, DAILY_MUTATORS.length);
+    assert.equal(getMutatorFocusTag({ id: 'gold-rush' }), '💰 刷金红利日');
   });
 });

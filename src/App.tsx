@@ -105,7 +105,7 @@ import { getCollectionMastery, getNextMasteryGoal } from '@/data/collectionMaste
 import CareerProfile from '@/components/CareerProfile';
 import DefensePower from '@/components/BuildBreakdown';
 import { StoryGallery, StoryPanel } from '@/components/StoryComics';
-import { getDailyMutator, getMutatorCounterTip } from '@/data/mutators';
+import { getDailyMutator, getMutatorCounterTip, getMutatorFocusTag } from '@/data/mutators';
 import { ENDLESS_MILESTONES, getEndlessHallStats, getNextEndlessMilestone } from '@/data/endlessMilestones';
 import { nextStory } from '@/data/storyComics';
 
@@ -391,7 +391,10 @@ function StageSelector({ state, dialog, today }: { state: TowerGameState; dialog
           <span>无尽深渊 · Endless</span><small className="text-amber-200">最高 {state.bestEndlessWave} 波</small>
         </span>
         <span className="mt-1 block text-xs text-violet-200">每 5 波挑战首领 · 首胜 +10 💎</span>
-        <span className="mt-2 block text-xs font-bold text-violet-100">今日异变　<span className="mutator-pill">{mutator.icon} {mutator.name}</span></span>
+        <span className="mt-2 flex flex-wrap items-center gap-1.5 text-xs font-bold text-violet-100">
+          今日异变 <span className="mutator-pill">{mutator.icon} {mutator.name}</span>
+          <span className="rounded bg-amber-300/20 px-1.5 py-0.5 text-[10px] font-black text-amber-200">{getMutatorFocusTag(mutator)}</span>
+        </span>
         <span className="mt-1.5 block text-xs leading-relaxed text-violet-100">{mutator.description}</span>
         <span className="mt-1 block text-[11px] leading-snug text-cyan-200/90">💡 对策：{getMutatorCounterTip(mutator)}</span>
         {(() => {

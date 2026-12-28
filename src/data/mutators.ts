@@ -68,3 +68,15 @@ const MUTATOR_TIPS: Record<string, string> = {
 export function getMutatorCounterTip(mutator: Pick<DailyMutator, 'id'>): string {
   return MUTATOR_TIPS[mutator.id] ?? '灵活切换阵型与索敌策略，合理搭配局内芯片应对异变';
 }
+
+const MUTATOR_FOCUS_TAGS: Record<string, string> = {
+  'blood-moon': '🩸 高危高爆日',
+  'overclock-grid': '⚡ 技能速刷日',
+  'cryo-storm': '❄️ 暴击清群日',
+  'gold-rush': '💰 刷金红利日',
+  'forge-fury': '🔥 爆发冲波日',
+};
+
+export function getMutatorFocusTag(mutator: Pick<DailyMutator, 'id'>): string {
+  return MUTATOR_FOCUS_TAGS[mutator.id] ?? '✨ 异变挑战日';
+}
