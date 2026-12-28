@@ -1,5 +1,5 @@
 import { afterEach, assert, beforeEach, describe, test, vi } from 'vitest';
-import { pickNextAutoUpgrade } from '../src/data/autoUpgrade';
+import { describeNextAutoUpgradeGoal, pickNextAutoUpgrade } from '../src/data/autoUpgrade';
 import { recommendTargetPriority, selectTargetZombie } from '../src/data/targeting';
 import { buildPosterRows } from '../src/engine/battlePoster';
 import { BATTLE_PASS_TIERS, getBattlePassSummary, getClaimablePassTiers, getPassProgress, MAX_PASS_XP } from '../src/data/battlePass';
@@ -8393,5 +8393,19 @@ describe('Z195 previewUpgradeAllSkills batch forecast', () => {
     const actual = getState().upgradeAllAffordableSkills();
     assert.equal(actual, preview.upgrades);
     assert.equal(startGems - getState().gems, preview.gemCost);
+  });
+});
+
+describe('Z196 describeNextAutoUpgradeGoal quartermaster preview', () => {
+  test('prioritizes damaged wall below 70% and computes exact gold shortfall otherwise', () => {
+    const damaged = describeNextAutoUpgradeGoal({ ...getState(), gold: 0, breachHp: 5, breachMaxHp: 20 });
+    assert.isNotNull(damaged);
+    assert.include(damaged!.label, '抢修加固高楼');
+    assert.isFalse(damaged!.affordable);
+    assert.equal(damaged!.goldNeeded, damaged!.cost);
+
+    const healthy = describeNextAutoUpgradeGoal({ ...getState(), gold: 10, breachHp: 20, breachMaxHp: 20 });
+    assert.isNotNull(healthy);
+    assert.equal(healthy!.goldNeeded, Math.max(0, healthy!.cost - 10));
   });
 });

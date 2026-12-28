@@ -8,6 +8,7 @@ import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
 import { recommendTargetPriority, TARGET_PRIORITIES } from '@/data/targeting';
+import { describeNextAutoUpgradeGoal } from '@/data/autoUpgrade';
 import { getFormationDef, recommendFormation } from '@/data/formations';
 import { getBreachHealthStatus, isLastStandActive } from '@/data/lastStand';
 import { bossMomentumBonusPct, getBossMomentumProgress } from '@/data/bossMomentum';
@@ -1133,8 +1134,12 @@ function AutoPickSwitch({ state }: { state: TowerGameState }) {
 
 function AutoUpgradeSwitch({ state, compact = false }: { state: TowerGameState; compact?: boolean }) {
   const enabled = state.autoUpgradeEnabled;
+  const nextGoal = describeNextAutoUpgradeGoal(state);
+  const goalHint = nextGoal
+    ? (nextGoal.affordable ? ` · 即将${nextGoal.label} (🪙${formatNum(nextGoal.cost)})` : ` · 下一步：${nextGoal.label}（还差 🪙${formatNum(nextGoal.goldNeeded)}）`)
+    : '';
   return <button type="button" role="switch" aria-label="自动强化" aria-checked={enabled}
-    title={`智能军需官 · 自动强化已${enabled ? '开启' : '关闭'}`}
+    title={`智能军需官 · 自动强化已${enabled ? '开启' : '关闭'}${goalHint}`}
     className={compact ? 'defense-pill' : undefined}
     onClick={() => state.setSettings({ autoUpgradeEnabled: !enabled })}>
     {compact ? <>自动<span className="upgrade-label">强化</span></> : enabled ? '已开启' : '已关闭'}
