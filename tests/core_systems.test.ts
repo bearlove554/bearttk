@@ -29,7 +29,7 @@ import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUl
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist, getDailyChecklistProgress } from '../src/data/dailyChecklist';
-import { COMMANDER_TITLES, formatBattleReport, getCommanderRank, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
+import { COMMANDER_TITLES, formatBattleReport, getCareerHighlightBadge, getCommanderRank, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '../src/data/careerProfile';
 import { isThemeUnlocked, THEMES } from '../src/data/themes';
 import { isWallSkinUnlocked, WALL_SKINS } from '../src/data/wallSkins';
 import { getCollectionMastery, getNextMasteryGoal } from '../src/data/collectionMastery';
@@ -8440,5 +8440,16 @@ describe('Z198 previewUnlockAllUnits recruit forecast', () => {
     const actual = getState().unlockAllAffordableUnits();
     assert.equal(actual, preview.count);
     assert.equal(startGold - getState().gold, preview.goldCost);
+  });
+});
+
+describe('Z199 career highlight badge selector', () => {
+  test('picks highest-prestige highlight badge from endless, campaign, boss kills, and combo', () => {
+    assert.include(getCareerHighlightBadge({ bestEndlessWave: 35, highestStageIndex: 15, bossKills: 40, maxComboRecord: 99 }), '无尽第35波主宰');
+    assert.include(getCareerHighlightBadge({ bestEndlessWave: 12, highestStageIndex: 15, bossKills: 40, maxComboRecord: 99 }), '无尽第12波悍将');
+    assert.include(getCareerHighlightBadge({ bestEndlessWave: 0, highestStageIndex: 15, bossKills: 40, maxComboRecord: 99 }), '16关末日全制霸');
+    assert.include(getCareerHighlightBadge({ bestEndlessWave: 0, highestStageIndex: 3, bossKills: 25, maxComboRecord: 99 }), '首领猎手');
+    assert.include(getCareerHighlightBadge({ bestEndlessWave: 0, highestStageIndex: 3, bossKills: 5, maxComboRecord: 60 }), '60连杀狂潮');
+    assert.include(getCareerHighlightBadge({ bestEndlessWave: 0, highestStageIndex: 0, bossKills: 0, maxComboRecord: 0 }), '末日防线新锐');
   });
 });

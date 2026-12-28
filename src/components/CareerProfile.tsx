@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCommanderRank, getEquippedTitle, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
+import { careerSummary, COMMANDER_TITLES, formatBattleReport, getCareerHighlightBadge, getCommanderRank, getEquippedTitle, getNextTitleProgress, getTitleCollectionProgress, getUnlockedTitles } from '@/data/careerProfile';
 import { computeAccountScore, getNextAccountGradeGoal } from '@/data/accountScore';
 import { getLowestCompletionItem, getOverallCompletion } from '@/data/completion';
 import { CHRONICLE_ICONS, CHRONICLE_KINDS, deriveCareerChronicle, getChronicleKindCounts } from '@/data/chronicle';
@@ -119,9 +119,14 @@ export default function CareerProfile({ stats }: { stats: TowerGameState }) {
   };
 
   return <section className="border-y border-cyan-300/20 py-3 text-left text-sm" aria-labelledby="career-title">
-    <div className="mb-2 flex items-center justify-between">
+    <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5">
       <h3 id="career-title" className="font-black hud-accent">🏅 战绩档案</h3>
-      <span className="rounded border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-xs font-black text-amber-200">{rank.rank}</span>
+      <div className="flex items-center gap-1.5">
+        <span className="rounded border border-cyan-300/35 bg-cyan-300/10 px-2 py-0.5 text-[11px] font-bold text-cyan-200">
+          {getCareerHighlightBadge(stats)}
+        </span>
+        <span className="rounded border border-amber-300/40 bg-amber-300/10 px-2 py-1 text-xs font-black text-amber-200">{rank.rank}</span>
+      </div>
     </div>
     <div className="mb-1 flex justify-between text-xs text-slate-300">
       <span>{rank.nextRank ? `下一军衔 · ${rank.nextRank}（差 ${rank.pointsToNextRank} 分）` : '已达最高军衔'}</span>

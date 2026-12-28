@@ -137,3 +137,12 @@ export function formatBattleReport(stats: Progress, collectionPct = getCollectio
     `成就：${achievements}　这座楼还在，你能守到第几波？`,
   ].join('\n');
 }
+
+export function getCareerHighlightBadge(stats: Pick<Progress, 'bestEndlessWave' | 'highestStageIndex' | 'bossKills' | 'maxComboRecord'>): string {
+  if (stats.bestEndlessWave >= 30) return `👑 无尽第${stats.bestEndlessWave}波主宰`;
+  if (stats.bestEndlessWave >= 10) return `🔥 无尽第${stats.bestEndlessWave}波悍将`;
+  if (stats.highestStageIndex >= STAGE_NAMES.length - 1) return `⚔️ ${STAGE_NAMES.length}关末日全制霸`;
+  if (stats.bossKills >= 20) return `💀 首领猎手 (${stats.bossKills}斩)`;
+  if (stats.maxComboRecord >= 50) return `⚡ ${stats.maxComboRecord}连杀狂潮`;
+  return '🛡️ 末日防线新锐';
+}
