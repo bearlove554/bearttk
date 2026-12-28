@@ -34,3 +34,19 @@ export function getUltimateReadiness(
     estimatedDamage: computeUltimateDamage(teamDps, unlockedHeroesCount),
   };
 }
+
+export interface UltimateChargeSteps {
+  normalKills: number;
+  eliteKills: number;
+  skillCasts: number;
+}
+
+export function estimateUltimateChargeSteps(energy: number): UltimateChargeSteps {
+  const missing = Math.max(0, ULTIMATE_MAX_ENERGY - clampUltimateEnergy(energy));
+  if (missing <= 0) return { normalKills: 0, eliteKills: 0, skillCasts: 0 };
+  return {
+    normalKills: Math.ceil(missing / ENERGY_GAIN.normal),
+    eliteKills: Math.ceil(missing / ENERGY_GAIN.elite),
+    skillCasts: Math.ceil(missing / ENERGY_GAIN.cast),
+  };
+}

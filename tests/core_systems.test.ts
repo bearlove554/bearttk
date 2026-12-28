@@ -25,7 +25,7 @@ import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '../src/data/besti
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
 import { triggerHaptic } from '../src/engine/haptics';
 import { BOSS_ABILITIES, computeBossHealAmount, computeBossShieldHp, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue, resolveBossShieldHit } from '../src/data/bossAbilities';
-import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
+import { chargeUltimateEnergy, clampUltimateEnergy, computeUltimateDamage, estimateUltimateChargeSteps, getUltimateReadiness, ULTIMATE_MAX_ENERGY } from '../src/data/ultimate';
 import { BOUNTIES, canClaimBounty, canClaimBountyChest, freshBounties, getDailyBountySummary } from '../src/data/bounties';
 import { BOSS_BOUNTY_REWARD, canClaimBossBounty, getDailyBossBounty, getDailyBossBountyStatus } from '../src/data/bossBounty';
 import { countPendingDailyTasks, getDailyChecklist, getDailyChecklistProgress } from '../src/data/dailyChecklist';
@@ -8750,5 +8750,13 @@ describe('Z217 battle pass max-level XP gap calculator', () => {
 
     const max = getPassMaxLevelGap(MAX_PASS_XP + 500);
     assert.deepEqual(max, { xpToMax: 0, clearsEquivalent: 0, trialsEquivalent: 0, isMax: true });
+  });
+});
+
+describe('Z218 ultimate charge steps estimator', () => {
+  test('computes normal kills, elite kills and skill casts needed to reach 100 energy', () => {
+    assert.deepEqual(estimateUltimateChargeSteps(100), { normalKills: 0, eliteKills: 0, skillCasts: 0 });
+    assert.deepEqual(estimateUltimateChargeSteps(80), { normalKills: 10, eliteKills: 3, skillCasts: 2 });
+    assert.deepEqual(estimateUltimateChargeSteps(0), { normalKills: 50, eliteKills: 13, skillCasts: 10 });
   });
 });
