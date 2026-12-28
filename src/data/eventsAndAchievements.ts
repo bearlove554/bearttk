@@ -142,3 +142,30 @@ export function formatRewardBadge(count: number): string {
   if (n <= 0) return '';
   return n > 9 ? '9+' : String(n);
 }
+
+export interface ClosestAchievementGoal {
+  def: AchievementDef;
+  percent: number;
+  remaining: number;
+}
+
+export function getClosestAchievementGoal<T extends { def: AchievementDef; progress: number; claimed: boolean; ready: boolean }>(
+  items: readonly T[],
+): ClosestAchievementGoal | null {
+  let best: { def: AchievementDef; ratio: number; remaining: number } | null = null;
+  for (const item of items) {
+    if (item.claimed || item.ready) continue;
+    const target = Math.max(1, item.def.target);
+    const ratio = Math.min(1, Math.max(0, item.progress / target));
+    const remaining = Math.max(1, target - item.progress);
+    if (!best || ratio > best.ratio) {
+      best = { def: item.def, ratio, remaining };
+    }
+  }
+  if (!best) return null;
+  return {
+    def: best.def,
+    percent: Math.round(best.ratio * 100),
+    remaining: best.remaining,
+  };
+}

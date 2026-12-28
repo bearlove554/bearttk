@@ -38,7 +38,7 @@ import { calculateMvp, getDefeatAdvice, getDefeatHighlight, rankDamageSources } 
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getNewlyReachedTrialMilestones, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES } from '../src/data/dpsTrial';
 import { isNewEndlessHallRecord, recordEndlessHallEntry, type EndlessHallEntry } from '../src/data/endlessHall';
 import { ENDLESS_MILESTONES, getClaimableEndlessMilestones, getEndlessHallStats, getEndlessMilestonesSummary, getNextEndlessMilestone } from '../src/data/endlessMilestones';
-import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
+import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardBadge, getClosestAchievementGoal, getSevenDaySupplySummary, localDateKey, remainingAchievementGems, sortAchievementsByPriority } from '../src/data/eventsAndAchievements';
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, getStreakStatusLabel, previousDateKey } from '../src/data/dailyStreak';
 import { formatPerfectStreakBadge, getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, getFacilityUpgradeDelta, previewUpgradeAllFacilities } from '../src/data/facilities';
@@ -9188,5 +9188,24 @@ describe('Z246 weapon power grade badge', () => {
       ],
     };
     assert.equal(getWeaponPowerGrade(highEx).grade, 'EX');
+  });
+});
+
+describe('Z247 closest achievement sprint goal', () => {
+  test('picks highest-progress unfinished achievement and returns null when all claimed or ready', () => {
+    const items = [
+      { def: ACHIEVEMENT_DEFS[0], progress: ACHIEVEMENT_DEFS[0].target, claimed: true, ready: false },
+      { def: ACHIEVEMENT_DEFS[1], progress: Math.floor(ACHIEVEMENT_DEFS[1].target * 0.2), claimed: false, ready: false },
+      { def: ACHIEVEMENT_DEFS[2], progress: Math.floor(ACHIEVEMENT_DEFS[2].target * 0.8), claimed: false, ready: false },
+    ];
+    const closest = getClosestAchievementGoal(items);
+    assert.isNotNull(closest);
+    assert.equal(closest!.def.id, ACHIEVEMENT_DEFS[2].id);
+    assert.isAbove(closest!.percent, 70);
+
+    assert.isNull(getClosestAchievementGoal([
+      { def: ACHIEVEMENT_DEFS[0], progress: ACHIEVEMENT_DEFS[0].target, claimed: true, ready: false },
+      { def: ACHIEVEMENT_DEFS[1], progress: ACHIEVEMENT_DEFS[1].target, claimed: false, ready: true },
+    ]));
   });
 });

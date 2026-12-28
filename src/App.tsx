@@ -57,7 +57,7 @@ import {
   wallUpgradeCost,
 } from '@/data/towerData';
 import {
-  ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, formatRewardBadge, getSevenDaySupplySummary, localDateKey,
+  ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementMultiplier, achievementProgress, canClaimSupply, formatRewardBadge, getClosestAchievementGoal, getSevenDaySupplySummary, localDateKey,
   remainingAchievementGems, sortAchievementsByPriority,
 } from '@/data/eventsAndAchievements';
 import { canClaimBestiary, canClaimBossCodex, cheapestFacilityUpgrade, cheapestRelicUpgrade, cheapestSkillUpgrade, cheapestTalentUpgrade, cheapestUnitUpgrade, chestGold, comboBonus, flareGold, getActivityPlan, useTowerStore, WALL_AEGIS_MS, type TowerGameState } from '@/store/towerStore';
@@ -2076,6 +2076,12 @@ function Armory({ state, today }: { state: TowerGameState; today: string }) {
             <span>每项 +3% 攻击（当前 <b className="text-amber-200">+{bonus}%</b>）· 已领 {state.claimedAchievements.length}/{achievements.length} · 剩余 <b className="text-cyan-200">💎{remainingAchievementGems(state.claimedAchievements)}</b></span>
             {achievementReady && <button type="button" className="defense-pill"
               onClick={() => { if (state.claimAllAchievements() > 0) playSfx('coin'); }}>⚡ 一键全领</button>}
+            {(() => {
+              const closest = getClosestAchievementGoal(achievements);
+              return closest && <span className="w-full text-center text-[11px] font-bold text-amber-200/90">
+                🎯 最接近达成：「{closest.def.name}」({closest.percent}% · 差 {closest.remaining})
+              </span>;
+            })()}
           </div>
           <div className="space-y-2 overflow-y-auto overscroll-contain">
             {sortAchievementsByPriority(achievements).map(({ def, progress, claimed, ready }) => {
