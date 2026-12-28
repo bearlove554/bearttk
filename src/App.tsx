@@ -66,7 +66,7 @@ import { getActiveResonances, RESONANCE_DEFS } from '@/data/resonances';
 import { BOSS_ENRAGE_HP_RATIO, getBossAbility, getBossEnrageProgress, getBossPhaseCounterCue } from '@/data/bossAbilities';
 import {
   FORGE_COST, WEAPON_ASCEND_COST, WEAPON_CAPACITY, WEAPON_RARITIES,
-  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
+  MAX_WEAPON_ENHANCE, formatAffix, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponCost, salvageValue, weaponEnhanceCost, weaponHeroes, weaponLabel, weaponName,
   weaponPowerDelta, weaponPowerScore, weaponRarities, weaponRollQuality, type Weapon,
 } from '@/data/weapons';
 import { getCodexOverview } from '@/data/codexOverview';
@@ -584,10 +584,16 @@ function WeaponCard({ state, weapon, equipped = false }: { state: TowerGameState
         title="每级提升原始词缀的 10%，分解返还一半强化金币" onClick={() => state.enhanceWeapon(weapon.id)}>
         <span>🔨 {maxed ? '强化已满' : '强化'}</span>{!maxed && <span> ({cost}金)</span>}
       </button>}
-      {equipped && !maxed && <button className="weapon-enhance" disabled={state.gold < cost}
-        title="一口气将武器强化至当前金币可负担的最高等级（上限 +10）" onClick={() => state.enhanceWeaponMax(weapon.id)}>
-        <span>⚡ 连升MAX</span>
-      </button>}
+      {equipped && !maxed && (() => {
+        const maxPrev = previewEnhanceWeaponMax(weapon, state.gold);
+        return <button className="weapon-enhance" disabled={maxPrev.upgrades === 0}
+          title={maxPrev.upgrades > 0
+            ? `消耗 🪙${formatNum(maxPrev.goldCost)}，连升 +${maxPrev.upgrades} 级直达 +${maxPrev.targetLevel}`
+            : '一口气将武器强化至当前金币可负担的最高等级（上限 +10）'}
+          onClick={() => state.enhanceWeaponMax(weapon.id)}>
+          <span>⚡ 连升MAX{maxPrev.upgrades > 0 ? ` (+${maxPrev.upgrades})` : ''}</span>
+        </button>;
+      })()}
       {weapon.rarity !== 'common' && <button className="weapon-reforge" disabled={!useShard && state.gems < reforgeCost.gems}
         aria-label={`重铸 ${weaponLabel(weapon)} · ${price}`} title="保留强化等级和锁定词条，随机刷新其余词条，评分可能升降"
         onClick={() => {

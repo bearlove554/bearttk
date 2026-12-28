@@ -452,6 +452,28 @@ export function previewCleanBagSafely(weapons: readonly Weapon[], minGodRollPerc
   return { toLock, toSalvage, gold, shards };
 }
 
+export interface EnhanceWeaponMaxPreview {
+  upgrades: number;
+  targetLevel: number;
+  goldCost: number;
+}
+
+export function previewEnhanceWeaponMax(weapon: Weapon, gold: number): EnhanceWeaponMaxPreview {
+  let remGold = Math.max(0, Number.isFinite(gold) ? gold : 0);
+  let level = Math.min(MAX_WEAPON_ENHANCE, Math.max(0, weapon.enhanceLevel ?? 0));
+  let upgrades = 0;
+  let goldCost = 0;
+  while (level < MAX_WEAPON_ENHANCE) {
+    const cost = weaponEnhanceCost({ ...weapon, enhanceLevel: level });
+    if (cost > remGold) break;
+    remGold -= cost;
+    goldCost += cost;
+    level += 1;
+    upgrades += 1;
+  }
+  return { upgrades, targetLevel: level, goldCost };
+}
+
 export function isWeapon(item: unknown): item is Weapon {
   if (!item || typeof item !== 'object') return false;
   const { id, heroId, name, rarity, rollProgress, enhanceLevel = 0, locked = false, affixes } = item as Weapon;

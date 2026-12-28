@@ -61,7 +61,7 @@ import {
   FORGE_COST, WEAPON_CAPACITY, aggregateWeaponBonuses, formatAffix, rollWeapon, salvageValue, shouldAutoSalvageWeapon,
   MAX_WEAPON_ENHANCE, getEnhancedAffixValue, weaponEnhanceCost, weaponPowerDelta,
   WEAPON_ASCEND_COST, ascendWeaponRarity, isWeapon,
-  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
+  REFORGE_GEM_COST, REFORGE_SHARD_COST, getAutoSalvageDescription, getBagCapacityStatus, getEquippedGearSummary, getForgeAffordability, previewAscendAllEquipped, previewBagSummary, previewBestEquipChanges, previewCleanBagSafely, previewEnhanceAllEquipped, previewEnhanceWeaponMax, previewUnusedSalvage, reforgeWeaponAffixes, reforgeWeaponCost, weaponPowerScore, weaponRollQuality, type Weapon, type WeaponRarity,
 } from '../src/data/weapons';
 import {
   ACTIVE_SKILLS, HERO_BUFF_SKILLS, MAX_SKILL_LEVEL, MAX_TALENT_LEVEL, MAX_WALL_LEVEL, TALENT_DEFS, UNIT_DEFS,
@@ -8687,5 +8687,22 @@ describe('Z213 challenge medals remaining gems and crit potential summary', () =
     assert.equal(done.currentCritPct, 16);
     assert.equal(done.remainingGems, 0);
     assert.isTrue(done.allClaimed);
+  });
+});
+
+describe('Z214 previewEnhanceWeaponMax single-weapon forecast', () => {
+  test('matches real enhanceWeaponMax upgrade count, target level and gold spent', () => {
+    const w = { ...rollWeapon({ stageIndex: 0, endlessWave: 0, minRarity: 'rare' }), id: 'emax1', heroId: 'laosi' as const, rarity: 'rare' as const, enhanceLevel: 0 };
+    const startGold = 2_000;
+    const preview = previewEnhanceWeaponMax(w, startGold);
+    assert.isAbove(preview.upgrades, 0);
+    assert.equal(preview.targetLevel, preview.upgrades);
+    assert.isAtMost(preview.goldCost, startGold);
+
+    setState({ equippedWeapons: { laosi: w }, gold: startGold });
+    const actual = getState().enhanceWeaponMax(w.id);
+    assert.equal(actual, preview.upgrades);
+    assert.equal(getState().equippedWeapons.laosi?.enhanceLevel, preview.targetLevel);
+    assert.equal(startGold - getState().gold, preview.goldCost);
   });
 });
