@@ -83,6 +83,7 @@ import { getPrizeProbabilityPct, getSupplyWheelStatus, SUPPLY_WHEEL_PRIZES, WHEE
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
 import { isNewEndlessHallRecord } from '@/data/endlessHall';
+import { getFieldEventDescription } from '@/data/fieldEvents';
 import { endlessWaveConfig, getCampaignProgressSummary, getChapterClearProgress, getEndlessThreatTier, getStageWaveProgress } from '@/data/stages';
 import { DPS_TRIAL_DURATION_SEC, estimateTrialTierProgress, getTrialMilestonesSummary, getTrialRating, TRIAL_MILESTONES, type TrialResult } from '@/data/dpsTrial';
 import { chipById, chipSummary, getTopStackedChip, pickBestChip, TACTICAL_CHIPS } from '@/data/tacticalChips';
@@ -2433,11 +2434,12 @@ export default function App(): ReactElement {
             <div><strong>{advisor.portrait.startsWith('whale') ? '鲸鱼补给官' : '龙娘副官'}</strong>{advisor.message}</div>
           </div>}
           {overclock && <div className="pointer-events-none absolute bottom-2 left-2 z-30 rounded-full border border-amber-300 bg-slate-950/95 px-2 py-1 text-xs font-black text-amber-200"
-            title="全队射速 +35% · 暴击率 +15%">
+            title={getFieldEventDescription('ammo-overclock')}>
             <span className="absolute inset-0 rounded-full ring-2 ring-amber-300/70 motion-safe:animate-pulse" />
             ⚡ {overclock.title} {Math.ceil((overclock.pausedMs ?? (overclock.expiresAt - combatNow)) / 1000)}s
           </div>}
           {overdrive && <div className="pointer-events-none absolute left-2 z-30 rounded-full border border-cyan-300 bg-slate-950/90 px-2 py-1 text-xs font-black text-cyan-200"
+            title="全队射速 ×1.6"
             style={{ bottom: overclock ? 40 : 8 }}>
             ⚡ {overdrive.title} · {Math.ceil((overdrive.expiresAt - combatNow) / 1000)}s
           </div>}

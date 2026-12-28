@@ -41,7 +41,7 @@ import { ACHIEVEMENT_DEFS, DAILY_SUPPLY_DAYS, achievementProgress, formatRewardB
 import { advanceDailyStreak, getNextStreakTier, getStreakGoldBonus, previousDateKey } from '../src/data/dailyStreak';
 import { getPerfectStreakProgress, isPerfectStreakMilestone, nextPerfectStreak, perfectStreakGoldBonusPct } from '../src/data/perfectStreak';
 import { FACILITY_DEFS, MAX_FACILITY_LEVEL, facilityUpgradeCost, getFacilityStats, getFacilitySummary, previewUpgradeAllFacilities } from '../src/data/facilities';
-import { computeGoldenRaiderGold, FIELD_EVENTS, pickFieldEvent } from '../src/data/fieldEvents';
+import { computeGoldenRaiderGold, FIELD_EVENTS, getFieldEventDescription, pickFieldEvent } from '../src/data/fieldEvents';
 import { HERO_BANTER, pickFormationBanter, pickHeroBanter } from '../src/data/heroBanter';
 import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_SLOTS } from '../src/data/loadouts';
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
@@ -8613,5 +8613,14 @@ describe('Z208 endless hall live record-breaker detector', () => {
     assert.isFalse(isNewEndlessHallRecord(hall, 18, 420));
     assert.isTrue(isNewEndlessHallRecord(hall, 18, 421));
     assert.isTrue(isNewEndlessHallRecord(hall, 19, 10));
+  });
+});
+
+describe('Z209 field event descriptions', () => {
+  test('returns distinct non-empty Chinese tactical descriptions for all field events', () => {
+    const descs = FIELD_EVENTS.map(ev => getFieldEventDescription(ev.id));
+    assert.equal(descs.length, FIELD_EVENTS.length);
+    assert.equal(new Set(descs).size, FIELD_EVENTS.length);
+    assert.include(getFieldEventDescription('ammo-overclock'), '射速 +35%');
   });
 });
