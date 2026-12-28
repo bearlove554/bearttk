@@ -3,7 +3,7 @@ import Phaser from 'phaser';
 import { createTowerGame } from '@/game/PhaserTowerGame';
 import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
 import { useHoldRepeat } from '@/hooks/useHoldRepeat';
-import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
+import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, getPrestigeUnlockStatus, previewPrestigeGain } from '@/data/prestige';
 import { getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
@@ -288,7 +288,7 @@ function PrestigeCard({ state }: { state: TowerGameState }) {
   const pending = computePendingPrestigeMedals(state);
   const { atkMult, goldMult } = getPrestigeBonuses(state.prestigeMedals);
   const preview = previewPrestigeGain(state);
-  const locked = state.highestStageIndex < PRESTIGE_UNLOCK_STAGE_INDEX;
+  const unlockStatus = getPrestigeUnlockStatus(state);
   return <article className="mb-2 rounded-xl border border-amber-300/40 bg-linear-to-br from-amber-950/70 via-slate-900 to-cyan-950 p-3">
     <div className="flex flex-wrap items-center justify-between gap-1">
       <h3 className="text-sm font-black text-amber-100">🎖️ 战术重部署 · 军功转生</h3>
@@ -310,7 +310,7 @@ function PrestigeCard({ state }: { state: TowerGameState }) {
     })()}
     <div className="flex flex-wrap items-center justify-between gap-1 border-t border-white/10 pt-2">
       <div className="text-xs font-bold text-cyan-200">本次重部署可获 +{pending} 🎖️
-        <p className="mt-1 text-[10px] text-slate-400">{locked ? '最高防区达到港口 2-4 解锁' : !pending ? '本轮需通关 2-1 或更高防区' : `已重部署 ${state.prestigeCount} 次`}</p>
+        <p className="mt-1 text-[10px] text-slate-400">{unlockStatus.label}</p>
       </div>
       <button className="purchase" disabled={!pending} aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>申请重部署</button>
     </div>

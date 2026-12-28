@@ -65,3 +65,45 @@ export function getNextPrestigeMedalHint(state: PrestigeProgress): NextPrestigeM
   if (stagesNeeded === null && endlessWavesNeeded === null) return null;
   return { nextTotalMedals: current + 1, stagesNeeded, endlessWavesNeeded };
 }
+
+export interface PrestigeUnlockStatus {
+  unlocked: boolean;
+  ready: boolean;
+  stagesToUnlock: number;
+  stagesToReady: number;
+  label: string;
+}
+
+export function getPrestigeUnlockStatus(state: PrestigeProgress & { prestigeCount?: number }): PrestigeUnlockStatus {
+  const unlocked = state.highestStageIndex >= PRESTIGE_UNLOCK_STAGE_INDEX;
+  if (!unlocked) {
+    const stagesToUnlock = Math.max(1, PRESTIGE_UNLOCK_STAGE_INDEX - Math.max(0, state.highestStageIndex));
+    return {
+      unlocked: false,
+      ready: false,
+      stagesToUnlock,
+      stagesToReady: stagesToUnlock,
+      label: `最高防区还差 ${stagesToUnlock} 关解锁（目标港口 2-4）`,
+    };
+  }
+  const pending = computePendingPrestigeMedals(state);
+  if (pending <= 0) {
+    const stagesToReady = state.prestigeNeedsClear
+      ? Math.max(1, PRESTIGE_RUN_CLEAR_INDEX + 1 - Math.max(0, state.stageIndex))
+      : Math.max(1, PRESTIGE_RUN_CLEAR_INDEX + 1 - Math.max(0, state.stageIndex));
+    return {
+      unlocked: true,
+      ready: false,
+      stagesToUnlock: 0,
+      stagesToReady,
+      label: `本轮再推 ${stagesToReady} 关即可重部署领取军功勋章`,
+    };
+  }
+  return {
+    unlocked: true,
+    ready: true,
+    stagesToUnlock: 0,
+    stagesToReady: 0,
+    label: `已重部署 ${state.prestigeCount ?? 0} 次`,
+  };
+}

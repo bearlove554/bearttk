@@ -74,7 +74,7 @@ import { getBgmModeLabel } from '../src/engine/bgm';
 import { formatCompactDamage, getComboVisualTier, getProjectileVisualTier, getWallVisualTier, SKILL_CALLOUTS } from '../src/game/combatVisuals';
 import { createHoldRepeat } from '../src/hooks/useHoldRepeat';
 import { ZombieTowerScene } from '../src/game/ZombieTowerScene';
-import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, previewPrestigeGain } from '../src/data/prestige';
+import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, getPrestigeUnlockStatus, previewPrestigeGain } from '../src/data/prestige';
 import { comboBonus, computeTabAwayGold, flareGold, getActivityPlan, useTowerStore } from '../src/store/towerStore';
 
 const { getState, setState, getInitialState } = useTowerStore;
@@ -8713,5 +8713,24 @@ describe('Z215 daily streak status label formatter', () => {
     assert.equal(getStreakStatusLabel(2), '2 天 (+2%金 · 差1天升+5%)');
     assert.equal(getStreakStatusLabel(5), '5 天 (+5%金 · 差2天升+10%)');
     assert.equal(getStreakStatusLabel(9), '9 天 (+10%金 · 满档)');
+  });
+});
+
+describe('Z216 prestige unlock & readiness countdown status', () => {
+  test('reports exact stages remaining to unlock and stages remaining in current run', () => {
+    const locked = getPrestigeUnlockStatus({ highestStageIndex: 4, stageIndex: 4, bestEndlessWave: 0 });
+    assert.isFalse(locked.unlocked);
+    assert.equal(locked.stagesToUnlock, 3);
+    assert.include(locked.label, '还差 3 关解锁');
+
+    const needRun = getPrestigeUnlockStatus({ highestStageIndex: 8, stageIndex: 2, bestEndlessWave: 0 });
+    assert.isTrue(needRun.unlocked);
+    assert.isFalse(needRun.ready);
+    assert.equal(needRun.stagesToReady, 3);
+    assert.include(needRun.label, '再推 3 关');
+
+    const ready = getPrestigeUnlockStatus({ highestStageIndex: 8, stageIndex: 6, bestEndlessWave: 0, prestigeCount: 2 });
+    assert.isTrue(ready.ready);
+    assert.include(ready.label, '2 次');
   });
 });
