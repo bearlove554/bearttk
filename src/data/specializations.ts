@@ -66,3 +66,20 @@ export function getSpecCompletionSummary(
     pendingCount: Math.max(0, eligibleCount - assignedCount),
   };
 }
+
+const SPEC_ROLE_TAGS: Record<string, string> = {
+  pierce: '🎯 穿透暴击',
+  barrage: '⚡ 充能清群',
+  quake: '🛡️ 强力击退',
+  dragonbreath: '🔥 破甲灼烧',
+  'absolute-zero': '❄️ 硬控冰封',
+  'aurora-shatter': '💥 碎冰爆发',
+  executioner: '☠️ 首领斩杀',
+  'bounty-hunter': '💰 刷金减CD',
+  inferno: '🌋 范围灼烧',
+  'flame-aegis': '💚 续航增伤',
+};
+
+export function getSpecRoleTag(specId: string): string {
+  return SPEC_ROLE_TAGS[specId] ?? '✨ 觉醒专精';
+}

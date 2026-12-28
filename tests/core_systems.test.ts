@@ -47,7 +47,7 @@ import { applyLoadoutWeapons, getArchetypeMatchCount, getLoadoutSlotsSummary, LO
 import { CHALLENGE_MEDALS, sortMedalsByPriority } from '../src/data/medals';
 import { BOSS_DEFS, CODEX_REWARD, getBossCodexSummary, getRelicSummary, MAX_RELIC_LEVEL, previewUpgradeAllRelics, RELIC_COST, RELIC_DEFS, targetDamage } from '../src/data/relics';
 import { aggregateResonanceBonuses, getActiveResonances, getNextResonanceGoal, RESONANCE_DEFS } from '../src/data/resonances';
-import { getSpecCompletionSummary, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
+import { getSpecCompletionSummary, getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { battleWave, endlessWaveConfig, FINAL_STAGE as lastStage, getCampaignProgressSummary, getChapterClearProgress, getStageWaveProgress, isEliteWave } from '../src/data/stages';
 import { DAILY_MUTATORS, getDailyMutator, getMutatorCounterTip } from '../src/data/mutators';
 import { getStoryGallerySummary, STORY_COMICS, nextStory, storyUnlocked } from '../src/data/storyComics';
@@ -8522,5 +8522,14 @@ describe('Z201 boss phase counterplay cue', () => {
     assert.include(getBossPhaseCounterCue(2, 'meteor', 0) ?? '', '陨石');
     assert.include(getBossPhaseCounterCue(3, 'shielded', 500) ?? '', '破盾');
     assert.include(getBossPhaseCounterCue(0, 'weakened', 0) ?? '', '爆发窗口');
+  });
+});
+
+describe('Z202 specialization role tags', () => {
+  test('provides a distinct Chinese tactical role tag for all 10 hero specialization branches', () => {
+    const tags = Object.values(SPECIALIZATIONS).flat().map(branch => getSpecRoleTag(branch.id));
+    assert.equal(tags.length, 10);
+    assert.equal(new Set(tags).size, 10);
+    assert.equal(getSpecRoleTag('unknown-spec'), '✨ 觉醒专精');
   });
 });

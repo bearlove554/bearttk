@@ -4,7 +4,7 @@ import { createTowerGame } from '@/game/PhaserTowerGame';
 import { getComboVisualTier, getProjectileVisualTier, getWallVisualTier } from '@/game/combatVisuals';
 import { useHoldRepeat } from '@/hooks/useHoldRepeat';
 import { computePendingPrestigeMedals, getNextPrestigeMedalHint, getPrestigeBonuses, PRESTIGE_UNLOCK_STAGE_INDEX, previewPrestigeGain } from '@/data/prestige';
-import { SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
+import { getSpecRoleTag, SPECIALIZATIONS, SPEC_UNLOCK_LEVEL } from '@/data/specializations';
 import { getArchetypeMatchCount, getLoadoutSlotsSummary, LOADOUT_NAMES, SMART_BUILD_PRESETS, type LoadoutSlot } from '@/data/loadouts';
 import { getNextSkillRune, SKILL_RUNES } from '@/data/skillRunes';
 import { recommendTargetPriority, TARGET_PRIORITIES } from '@/data/targeting';
@@ -2929,11 +2929,13 @@ export default function App(): ReactElement {
                     <div className="hero-specs" role="group" aria-label={`${heroNames[def.heroId]} · 觉醒专精`}>
                       <span>专精 · 免费切换</span>
                       {specs.map(spec => <button key={spec.id} type="button" aria-pressed={activeSpec?.id === spec.id}
-                        title={spec.description} aria-label={`${spec.name} · ${spec.description}`}
+                        title={`${getSpecRoleTag(spec.id)} · ${spec.description}`} aria-label={`${spec.name} · ${spec.description}`}
                         onClick={() => { if (state.selectHeroSpec(def.id, spec.id)) playSfx('level'); }}>
                         {spec.icon} {spec.name}
                       </button>)}
-                      <div className="spec-effect" aria-live="polite">{activeSpec?.description ?? '选择一项专精，立即生效'}</div>
+                      <div className="spec-effect" aria-live="polite">
+                        {activeSpec ? `【${getSpecRoleTag(activeSpec.id)}】${activeSpec.description}` : '选择一项专精，立即生效'}
+                      </div>
                     </div>
                   ))}
                 </div>
