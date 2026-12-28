@@ -74,7 +74,7 @@ import { getNextWeaponCodexGoal, getWeaponCodex, getWeaponCodexRewardPool, weapo
 import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARITY_FILTERS, WEAPON_SORT_MODES, type WeaponRarityFilter, type WeaponSortMode } from '@/data/weaponSort';
 import {
   countCombinableGems, formatGemBonus, formatGemLabel, GEM_COMBINE_COUNT, GEM_CRAFT_SHARD_COST,
-  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getGemCollectionStats, getGemCraftAffordability, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
+  GEM_DEFS, GEM_TIER_NAMES, GEM_TIERS, GEM_TYPES, getEmptyGemSlotsCount, getGemCollectionStats, getGemCraftAffordability, getGemKey, getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getNextGemResonanceGoal, MAX_GEM_TIER,
   previewGemCombineResult, type GemTier, type GemType,
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
@@ -694,7 +694,13 @@ function GemWorkshop({ state, hero, selectHero }: {
   }
   return <section className="gem-workshop" aria-label="元素宝石工坊">
     <div className="gem-head">
-      <strong>💎 元素宝石工坊{gemStats.totalGems > 0 ? ` · ${gemStats.totalGems}颗(最高T${gemStats.highestTier})` : ''}{globalGold > 0 ? ` · 金币+${globalGold}%` : ''}</strong>
+      <strong>
+        💎 元素宝石工坊{gemStats.totalGems > 0 ? ` · ${gemStats.totalGems}颗(最高T${gemStats.highestTier})` : ''}{globalGold > 0 ? ` · 金币+${globalGold}%` : ''}
+        {(() => {
+          const emptySlots = getEmptyGemSlotsCount(state.equippedGems);
+          return emptySlots > 0 && ownedEntries.length > 0 ? <small className="ml-1.5 font-bold text-amber-300">· {emptySlots}空槽待镶</small> : null;
+        })()}
+      </strong>
       <div className="gem-actions">
         <button type="button" disabled={ownedEntries.length === 0 && resonance.socketedCount === 0}
           onClick={() => state.optimizeAllGems('dps')}>

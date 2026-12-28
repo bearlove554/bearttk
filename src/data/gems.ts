@@ -340,3 +340,8 @@ export function getGemCraftAffordability(relicShards: number): GemCraftAffordabi
     shardsToBatch5: Math.max(0, batchCost - safe),
   };
 }
+
+export function getEmptyGemSlotsCount(equippedGems: EquippedGems | undefined): number {
+  const filled = AUTO_SOCKET_HEROES.filter(heroId => Boolean(equippedGems?.[heroId])).length;
+  return Math.max(0, AUTO_SOCKET_HEROES.length - filled);
+}

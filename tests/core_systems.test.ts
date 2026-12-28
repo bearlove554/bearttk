@@ -17,7 +17,7 @@ import { filterWeaponsByRarity, getWeaponFilterCounts, sortWeapons, WEAPON_RARIT
 import { CHRONICLE_MAX_ENTRIES, deriveCareerChronicle, getChronicleKindCounts, recordChronicleEntry } from '../src/data/chronicle';
 import { FORMATION_DEFS, getFormationDef, nextFormationId, recommendFormation } from '../src/data/formations';
 import {
-  countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemCraftAffordability, getGemKey,
+  countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getEmptyGemSlotsCount, getGemBonusValue, getGemCollectionStats, getGemCraftAffordability, getGemKey,
   getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, getNextGemResonanceGoal, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
 import { getDailyMarketOffers, getDailyMarketSummary, getMarketOfferTag } from '../src/data/blackMarket';
@@ -8954,5 +8954,19 @@ describe('Z230 milestone: v8.0 build snapshot sync and Z221-Z230 integrated chec
     assert.equal(getMasteryRewardPoolSummary([]).maxAttackPercent, 25);
     assert.equal(getWeaponCodexRewardPool([]).maxCritPct, 8);
     assert.include(getCodexNextActionHint(getCodexOverview(newGame())), '最易补齐');
+  });
+});
+
+describe('Z231 empty gem slots counter', () => {
+  test('counts unfilled hero gem sockets accurately from 5 down to 0', () => {
+    assert.equal(getEmptyGemSlotsCount({}), 5);
+    assert.equal(getEmptyGemSlotsCount({ laosi: { type: 'ruby', tier: 1 }, yanxiong: { type: 'sapphire', tier: 2 } }), 3);
+    assert.equal(getEmptyGemSlotsCount({
+      laosi: { type: 'ruby', tier: 1 },
+      yanxiong: { type: 'sapphire', tier: 1 },
+      laopeng: { type: 'emerald', tier: 1 },
+      wangmengxin: { type: 'amethyst', tier: 1 },
+      xiaoshuo: { type: 'topaz', tier: 1 },
+    }), 0);
   });
 });
