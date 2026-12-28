@@ -20,7 +20,7 @@ import {
   countCombinableGems, GEM_CRAFT_SHARD_COST, GEM_DEFS, GEM_TYPES, getGemBonusValue, getGemCollectionStats, getGemCraftAffordability, getGemKey,
   getGemResonance, getGemTierDistribution, getGlobalGemGoldBonus, getHeroGemBonuses, getNextGemResonanceGoal, planAutoSocketGems, previewGemCombineResult,
 } from '../src/data/gems';
-import { getDailyMarketOffers, getDailyMarketSummary } from '../src/data/blackMarket';
+import { getDailyMarketOffers, getDailyMarketSummary, getMarketOfferTag } from '../src/data/blackMarket';
 import { BESTIARY, BESTIARY_REWARD, getBestiarySummary } from '../src/data/bestiary';
 import { resolveBgmTrack, setBgmTempo, stopBgm, syncBgm } from '../src/engine/bgm';
 import { triggerHaptic } from '../src/engine/haptics';
@@ -8866,5 +8866,15 @@ describe('Z224 daily bounty chest countdown', () => {
     });
     assert.isTrue(claimed.claimed);
     assert.include(claimed.label, '已开启');
+  });
+});
+
+describe('Z225 black market offer value tags', () => {
+  test('provides distinct Chinese value badges for every daily market offer', () => {
+    const offers = getDailyMarketOffers('2026-12-28', 0);
+    const tags = offers.map(o => getMarketOfferTag(o.id));
+    assert.equal(tags.length, offers.length);
+    assert.equal(new Set(tags).size, offers.length);
+    assert.equal(getMarketOfferTag('exchange'), '必买换钻');
   });
 });

@@ -79,7 +79,7 @@ import {
 } from '@/data/gems';
 import { DAMAGE_NUMBER_MODES, downloadSaveFile, exportGame, getOfflineCapProgress, getSaveHealthSummary, importGame, newGame, offlineSupplyBonus, previewNextStageOfflineBoost, previewOfflineYields } from '@/engine/save';
 import { BGM_MODES, getBgmModeLabel, syncBgm, stopBgm } from '@/engine/bgm';
-import { getDailyMarketOffers, getDailyMarketSummary } from '@/data/blackMarket';
+import { getDailyMarketOffers, getDailyMarketSummary, getMarketOfferTag } from '@/data/blackMarket';
 import { getPrizeProbabilityPct, getSupplyWheelStatus, SUPPLY_WHEEL_PRIZES, WHEEL_MAX_PAID_SPINS, WHEEL_PAID_COST } from '@/data/supplyWheel';
 import { playSfx, setSfxMuted, setSfxVolume } from '@/engine/sfx';
 import { broadcasts } from '@/data/advisors';
@@ -1077,7 +1077,9 @@ function ShopCards({ state, openMap }: { state: TowerGameState; openMap?: () => 
         const label = claimed ? '已购 ✓' : bagFull ? '背包已满' : price;
         return <div className="market-offer" key={offer.id} data-claimed={claimed}>
           <span aria-hidden="true" className="text-xl">{offer.icon}</span>
-          <div className="min-w-0 text-xs font-bold">{offer.name}
+          <div className="min-w-0 text-xs font-bold">
+            {offer.name}
+            <span className="ml-1.5 rounded bg-amber-300/20 px-1 py-0.5 text-[9px] font-black text-amber-200">{getMarketOfferTag(offer.id)}</span>
             <small className="block text-[11px] font-medium text-slate-300">
               {offer.id === 'shard' ? <><s>原价 15 💎</s> · 省 40%</> : offer.id === 'exchange' ? `立即获得 +${offer.gems} 💎` : '必出史诗+ · 立即开箱'}
             </small>

@@ -50,3 +50,13 @@ export function getDailyMarketSummary(
     affordableGoldOffers,
   };
 }
+
+const MARKET_OFFER_TAGS: Record<MarketOfferId, string> = {
+  shard: '6折特惠',
+  exchange: '必买换钻',
+  crate: '保底史诗+',
+};
+
+export function getMarketOfferTag(id: MarketOfferId): string {
+  return MARKET_OFFER_TAGS[id];
+}
